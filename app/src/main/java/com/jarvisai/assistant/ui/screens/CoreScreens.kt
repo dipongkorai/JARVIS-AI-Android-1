@@ -733,6 +733,20 @@ fun HolographicOrbScreen(
                         }
                     )
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Background command mode")
+                        Text(
+                            "After opening YouTube, Instagram or another app, JARVIS keeps listening for wake-word commands.",
+                            fontSize = 11.sp,
+                            color = JarvisColors.TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = settings.backgroundCommandMode,
+                        onCheckedChange = { settingsViewModel.setBackgroundCommandMode(it) }
+                    )
+                }
                 OutlinedTextField(
                     value = wakePhrase,
                     onValueChange = { wakePhrase = it },

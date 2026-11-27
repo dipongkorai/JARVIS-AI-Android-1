@@ -28,14 +28,27 @@ sealed interface AssistantIntent {
     data class SaveNote(val content: String) : AssistantIntent
     data object OpenOcrScanner : AssistantIntent
     data object OpenQrScanner : AssistantIntent
+    data object OpenInstagramReels : AssistantIntent
+    data class WhatsAppVideoCallConfirm(val target: String) : AssistantIntent
+    data class SetAlarm(
+        val triggerAtMillis: Long,
+        val label: String,
+        val hasExplicitDate: Boolean
+    ) : AssistantIntent
+    data object EnableBackgroundMode : AssistantIntent
+    data object DisableBackgroundMode : AssistantIntent
     data object None : AssistantIntent
 }
 
 object IntentParser {
 
-    fun parse(input: String): AssistantIntent {
+    fun parse(
+        input: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): AssistantIntent {
         val raw = input.trim()
         val lower = raw.lowercase()
+        val parsedAlarm = AlarmTimeParser.parse(raw, nowMillis)
 
         return when {
             // Volume (English / Bengali / Hindi phrases)
@@ -68,6 +81,12 @@ object IntentParser {
             containsAny(lower, "bluetooth settings", "open bluetooth", "ব্লুটুথ সেটিংস") ->
                 AssistantIntent.OpenBluetoothSettings
 
+            // Background command mode
+            containsAny(lower, "ব্যাকগ্রাউন্ড মোড অন", "ব্যাকগ্রাউন্ডে চলো", "পেছনে থেকে শুনো", "background mode on", "keep listening in background") ->
+                AssistantIntent.EnableBackgroundMode
+            containsAny(lower, "ব্যাকগ্রাউন্ড মোড অফ", "ব্যাকগ্রাউন্ড বন্ধ", "background mode off") ->
+                AssistantIntent.DisableBackgroundMode
+
             // YouTube Voice Search & App
             lower.startsWith("search youtube for ") ->
                 AssistantIntent.SearchYouTube(raw.substringAfter("for ", "").trim())
@@ -83,7 +102,9 @@ object IntentParser {
                 AssistantIntent.MediaNext
 
             // Instagram
-            containsAny(lower, "open instagram", "open reels", "ইনস্টাগ্রাম খোলো", "इंस्टाग्राम खोलो") ->
+            containsAny(lower, "open reels", "instagram reels", "রেলসে যাও", "রেলস খোলো", "রিলস খোলো", "ইনস্টাগ্রাম রেলস", "रील्स") ->
+                AssistantIntent.OpenInstagramReels
+            containsAny(lower, "open instagram", "ইনস্টাগ্রাম খোলো", "इंस्टाग्राम खोलो") ->
                 AssistantIntent.OpenInstagram
 
             // Accessibility actions (only active when user explicitly enables Accessibility Service)
@@ -100,6 +121,21 @@ object IntentParser {
             lower.startsWith("take a note:") || lower.startsWith("save note:") ->
                 AssistantIntent.SaveNote(raw.substringAfter(":").trim())
 
+            // Date/time alarm or reminder — parsed locally before any AI request.
+            parsedAlarm != null -> AssistantIntent.SetAlarm(
+                triggerAtMillis = parsedAlarm.triggerAtMillis,
+                label = parsedAlarm.label,
+                hasExplicitDate = parsedAlarm.hasExplicitDate
+            )
+
+            // WhatsApp video call always needs explicit confirmation.
+            containsAny(
+                lower,
+                "whatsapp video call", "whatsapp call", "hvvdh",
+                "ভিডিও কল", "ওয়াটসঅ্যাপে কল", "ওয়াটসঅ্যাপ ভিডিও কল",
+                "वीडियो कॉल"
+            ) -> AssistantIntent.WhatsAppVideoCallConfirm(CallTargetParser.extract(raw))
+
             // Confirmed Calls & SMS
             lower.startsWith("call ") && raw.length > 5 ->
                 AssistantIntent.CallContactConfirm(raw.substringAfter("call ").trim())
@@ -114,6 +150,22 @@ object IntentParser {
                 AssistantIntent.LaunchAppByName(raw.substringAfter("open app ").trim())
 
             else -> AssistantIntent.None
+        }
+    }
+
+    /** Removes the wake phrase from a recognized utterance so the rest can be executed directly. */
+    fun stripWakePhrase(transcript: String, wakePhrase: String): String {
+        val phrase = wakePhrase.trim()
+        if (phrase.isEmpty()) return transcript.trim()
+        val cleaned = transcript.trim()
+        if (cleaned.startsWith(phrase, ignoreCase = true)) {
+            return cleaned.substring(phrase.length).trimStart(' ', ',', '.', '।', '-')
+        }
+        val index = cleaned.lowercase().indexOf(phrase.lowercase())
+        return if (index >= 0) {
+            (cleaned.substring(0, index) + " " + cleaned.substring(index + phrase.length)).trim()
+        } else {
+            cleaned
         }
     }
 

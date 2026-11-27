@@ -293,6 +293,8 @@ class ChatViewModel(
         val outcome = when (pending) {
             is PendingSensitiveAction.Call -> automationManager.executeConfirmedCall(pending.target)
             is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(pending.recipient, pending.body)
+            is PendingSensitiveAction.WhatsAppVideoCall ->
+                automationManager.executeConfirmedWhatsAppVideoCall(pending.target)
         }
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
@@ -578,6 +580,17 @@ class SettingsViewModel(
         viewModelScope.launch { settingsStore.setWakeWordPhrase(phrase) }
     }
 
+    fun setProfessionalBengaliVoice(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setProfessionalBengaliVoice(enabled)
+            voiceOutput.refreshVoiceStatus()
+        }
+    }
+
+    fun setBackgroundCommandMode(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setBackgroundCommandMode(enabled) }
+    }
+
     fun setStreamingEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setStreamingEnabled(enabled) }
     }
@@ -714,6 +727,8 @@ class AutomationViewModel(
         _lastOutcome.value = when (action) {
             is PendingSensitiveAction.Call -> automationManager.executeConfirmedCall(action.target)
             is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(action.recipient, action.body)
+            is PendingSensitiveAction.WhatsAppVideoCall ->
+                automationManager.executeConfirmedWhatsAppVideoCall(action.target)
         }
     }
 

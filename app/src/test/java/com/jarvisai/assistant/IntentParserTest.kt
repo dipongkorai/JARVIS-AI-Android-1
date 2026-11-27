@@ -5,6 +5,7 @@ import com.jarvisai.assistant.domain.IntentParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 
 class IntentParserTest {
 
@@ -44,5 +45,59 @@ class IntentParserTest {
     fun rejectsArbitraryUnallowlistedCommands() {
         assertEquals(AssistantIntent.None, IntentParser.parse("rm -rf /"))
         assertEquals(AssistantIntent.None, IntentParser.parse("transfer money to account"))
+    }
+
+    @Test
+    fun parsesNewBengaliBackgroundAndReelsCommands() {
+        assertEquals(AssistantIntent.EnableBackgroundMode, IntentParser.parse("ব্যাকগ্রাউন্ডে চলো"))
+        assertEquals(AssistantIntent.DisableBackgroundMode, IntentParser.parse("ব্যাকগ্রাউন্ড বন্ধ"))
+        assertEquals(AssistantIntent.OpenInstagramReels, IntentParser.parse("রেলসে যাও"))
+        assertEquals(AssistantIntent.OpenInstagramReels, IntentParser.parse("instagram reels"))
+    }
+
+    @Test
+    fun parsesWhatsAppVideoCallAndExtractsTarget() {
+        val byNumber = IntentParser.parse("whatsapp video call 01712345678")
+        assertTrue(byNumber is AssistantIntent.WhatsAppVideoCallConfirm)
+        assertEquals("01712345678", (byNumber as AssistantIntent.WhatsAppVideoCallConfirm).target)
+
+        val banglaNumber = IntentParser.parse("এই ভিডিও কল করো ভাই ০১৭১২৩৪৫৬৭৮ নাম্বারে")
+        assertTrue(banglaNumber is AssistantIntent.WhatsAppVideoCallConfirm)
+        assertEquals("01712345678", (banglaNumber as AssistantIntent.WhatsAppVideoCallConfirm).target)
+
+        val byName = IntentParser.parse("ওয়াটসঅ্যাপ ভিডিও কল রাহুল")
+        assertTrue(byName is AssistantIntent.WhatsAppVideoCallConfirm)
+        assertEquals("রাহুল", (byName as AssistantIntent.WhatsAppVideoCallConfirm).target)
+    }
+
+    @Test
+    fun parsesDatedBengaliAlarmWithFixedClock() {
+        val now = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 27, 9, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val parsed = IntentParser.parse("২৫ তারিখ সন্ধ্যা ৬:৩০ এলার্ম সেট করো", now)
+        assertTrue(parsed is AssistantIntent.SetAlarm)
+        val alarm = parsed as AssistantIntent.SetAlarm
+        val calendar = Calendar.getInstance().apply { timeInMillis = alarm.triggerAtMillis }
+        assertEquals(25, calendar.get(Calendar.DAY_OF_MONTH))
+        assertEquals(18, calendar.get(Calendar.HOUR_OF_DAY))
+        assertEquals(30, calendar.get(Calendar.MINUTE))
+        assertTrue(alarm.hasExplicitDate)
+
+        val tomorrow = IntentParser.parse("আগামীকাল সকাল ৭টা এলার্ম সেট করো", now)
+        assertTrue(tomorrow is AssistantIntent.SetAlarm)
+        val tomorrowCalendar = Calendar.getInstance().apply {
+            timeInMillis = (tomorrow as AssistantIntent.SetAlarm).triggerAtMillis
+        }
+        assertEquals(28, tomorrowCalendar.get(Calendar.DAY_OF_MONTH))
+        assertEquals(7, tomorrowCalendar.get(Calendar.HOUR_OF_DAY))
+    }
+
+    @Test
+    fun stripsWakePhraseBeforeBackgroundExecution() {
+        assertEquals("open YouTube", IntentParser.stripWakePhrase("Hey Jarvis, open YouTube", "Hey Jarvis"))
+        assertEquals("রেলসে যাও", IntentParser.stripWakePhrase("Hey Jarvis রেলসে যাও", "Hey Jarvis"))
     }
 }

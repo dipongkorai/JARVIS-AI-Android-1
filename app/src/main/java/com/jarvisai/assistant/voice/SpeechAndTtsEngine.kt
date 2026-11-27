@@ -14,6 +14,7 @@ import com.jarvisai.assistant.data.preferences.AssistantLanguage
 import com.jarvisai.assistant.data.preferences.JarvisSettings
 import com.jarvisai.assistant.data.repository.ProductivityRepository
 import com.jarvisai.assistant.database.JarvisDatabase
+import com.jarvisai.assistant.domain.ProfessionalVoice
 import com.jarvisai.assistant.network.ElevenLabsClient
 import com.jarvisai.assistant.security.SecretStore
 import kotlinx.coroutines.CoroutineScope
@@ -412,8 +413,14 @@ class VoiceOutputEngine(
             if (settings.systemVoiceName.isNotBlank()) {
                 tts.voices?.firstOrNull { it.name == settings.systemVoiceName }?.let { tts.voice = it }
             }
-            tts.setSpeechRate(settings.speechRate)
-            tts.setPitch(settings.speechPitch)
+            val cadence = ProfessionalVoice.cadence(
+                enabled = settings.professionalBengaliVoice,
+                languageCode = settings.language.code,
+                baseRate = settings.speechRate,
+                basePitch = settings.speechPitch
+            )
+            tts.setSpeechRate(cadence.rate)
+            tts.setPitch(cadence.pitch)
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_${System.currentTimeMillis()}")
         }.onFailure { err ->
             _isSpeaking.value = false

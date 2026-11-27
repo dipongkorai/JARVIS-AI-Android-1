@@ -392,6 +392,8 @@ fun SensitiveActionDialog(
             "Confirm Phone Call" to "JARVIS requests confirmation before calling \"${action.target}\". Proceed?"
         is PendingSensitiveAction.Sms ->
             "Confirm SMS Composer" to "Open SMS composer to \"${action.recipient}\" with message:\n\"${action.body}\"?"
+        is PendingSensitiveAction.WhatsAppVideoCall ->
+            "Confirm WhatsApp Video Call" to "Open WhatsApp for a video call to \"${action.target}\"? JARVIS will open the chat; tap the video-call button to start it."
     }
     AlertDialog(
         onDismissRequest = onDismiss,

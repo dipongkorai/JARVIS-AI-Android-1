@@ -56,6 +56,8 @@ data class JarvisSettings(
     val bootRecoveryPending: Boolean = false,
     val wakeWordEnabled: Boolean = false,
     val wakeWordPhrase: String = "Hey Jarvis",
+    val professionalBengaliVoice: Boolean = false,
+    val backgroundCommandMode: Boolean = false,
     val streamingEnabled: Boolean = true,
     val memoryEnabled: Boolean = true,
     val customSystemPrompt: String = ""
@@ -82,6 +84,8 @@ class AppSettingsStore(private val context: Context) {
         val BOOT_RECOVERY_PENDING = booleanPreferencesKey("boot_recovery_pending")
         val WAKE_WORD_ENABLED = booleanPreferencesKey("wake_word_enabled")
         val WAKE_WORD_PHRASE = stringPreferencesKey("wake_word_phrase")
+        val PROFESSIONAL_BENGALI_VOICE = booleanPreferencesKey("professional_bengali_voice")
+        val BACKGROUND_COMMAND_MODE = booleanPreferencesKey("background_command_mode")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
         val CUSTOM_SYSTEM_PROMPT = stringPreferencesKey("custom_system_prompt")
@@ -110,6 +114,8 @@ class AppSettingsStore(private val context: Context) {
             bootRecoveryPending = prefs[Keys.BOOT_RECOVERY_PENDING] ?: false,
             wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: false,
             wakeWordPhrase = prefs[Keys.WAKE_WORD_PHRASE] ?: "Hey Jarvis",
+            professionalBengaliVoice = prefs[Keys.PROFESSIONAL_BENGALI_VOICE] ?: false,
+            backgroundCommandMode = prefs[Keys.BACKGROUND_COMMAND_MODE] ?: false,
             streamingEnabled = prefs[Keys.STREAMING_ENABLED] ?: true,
             memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
             customSystemPrompt = prefs[Keys.CUSTOM_SYSTEM_PROMPT] ?: ""
@@ -210,6 +216,14 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setWakeWordPhrase(phrase: String) {
         context.dataStore.edit { it[Keys.WAKE_WORD_PHRASE] = phrase.trim().ifBlank { "Hey Jarvis" } }
+    }
+
+    suspend fun setProfessionalBengaliVoice(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PROFESSIONAL_BENGALI_VOICE] = enabled }
+    }
+
+    suspend fun setBackgroundCommandMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.BACKGROUND_COMMAND_MODE] = enabled }
     }
 
     suspend fun setStreamingEnabled(enabled: Boolean) {

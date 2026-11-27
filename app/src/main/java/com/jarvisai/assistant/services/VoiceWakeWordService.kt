@@ -18,7 +18,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import com.jarvisai.assistant.JarvisApplication
 import com.jarvisai.assistant.R
+import com.jarvisai.assistant.automation.BackgroundCommandDispatcher
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
+import com.jarvisai.assistant.domain.IntentParser
 import com.jarvisai.assistant.presentation.MainActivity
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +59,7 @@ class VoiceWakeWordService : LifecycleService() {
 
     private val settingsStore: AppSettingsStore by inject()
     private val recognizer: VoiceRecognizerManager by inject()
+    private val backgroundCommandDispatcher: BackgroundCommandDispatcher by inject()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var loopJob: Job? = null
     private var foregroundStarted = false
@@ -163,15 +166,37 @@ class VoiceWakeWordService : LifecycleService() {
                 recognizer.startListening(
                     language = settings.language,
                     onFinalResult = { text ->
-                        cycleCompleted = true
-                        if (targetPhrase in text.lowercase()) {
-                            WakeWordEventBus.emitWake(text)
-                            val launchIntent = Intent(this@VoiceWakeWordService, MainActivity::class.java).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                putExtra(EXTRA_WAKE_TRIGGERED, true)
-                                putExtra(EXTRA_WAKE_TRANSCRIPT, text)
+                        if (targetPhrase !in text.lowercase()) {
+                            cycleCompleted = true
+                            return@onFinalResult
+                        }
+
+                        WakeWordEventBus.emitWake(text)
+                        val command = IntentParser.stripWakePhrase(text, settings.wakeWordPhrase)
+                        if (command.isBlank()) {
+                            // Only the wake phrase was spoken. Listen once more for the actual
+                            // command and execute it without pulling JARVIS to the foreground.
+                            recognizer.startListening(
+                                language = settings.language,
+                                onFinalResult = { spokenCommand ->
+                                    serviceScope.launch {
+                                        try {
+                                            backgroundCommandDispatcher.process(spokenCommand)
+                                        } finally {
+                                            cycleCompleted = true
+                                        }
+                                    }
+                                },
+                                onError = { cycleCompleted = true }
+                            )
+                        } else {
+                            serviceScope.launch {
+                                try {
+                                    backgroundCommandDispatcher.process(command)
+                                } finally {
+                                    cycleCompleted = true
+                                }
                             }
-                            startActivity(launchIntent)
                         }
                     },
                     onError = { message ->

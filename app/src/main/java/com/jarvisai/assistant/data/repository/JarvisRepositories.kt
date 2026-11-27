@@ -15,6 +15,7 @@ import com.jarvisai.assistant.database.VoiceProfileDao
 import com.jarvisai.assistant.database.VoiceProfileEntity
 import com.jarvisai.assistant.domain.PersonalizationPrompt
 import com.jarvisai.assistant.domain.PersonalizationSettings
+import com.jarvisai.assistant.domain.ProfessionalVoice
 import com.jarvisai.assistant.network.ChatMessageDto
 import com.jarvisai.assistant.network.LlmChatClient
 import com.jarvisai.assistant.network.StreamChunk
@@ -109,7 +110,8 @@ class ChatRepository(
             language = settings.language,
             customPrompt = settings.customSystemPrompt,
             memoryEnabled = settings.memoryEnabled,
-            personalization = personalization
+            personalization = personalization,
+            professionalBengaliVoice = settings.professionalBengaliVoice
         )
 
         val dtoMessages = buildList {
@@ -146,11 +148,15 @@ class ChatRepository(
         language: AssistantLanguage,
         customPrompt: String,
         memoryEnabled: Boolean,
-        personalization: PersonalizationSettings
+        personalization: PersonalizationSettings,
+        professionalBengaliVoice: Boolean
     ): String {
         val base = StringBuilder()
         base.append("You are JARVIS, a refined, intelligent, concise personal AI assistant. ")
         base.append("Primary user language preference: ${language.displayName}. Respond naturally in the language the user uses. ")
+        ProfessionalVoice.systemInstruction(professionalBengaliVoice, language.code)?.let { instruction ->
+            base.append('\n').append(instruction).append('\n')
+        }
         PersonalizationPrompt.systemInstruction(personalization, language.code)?.let { instruction ->
             base.append('\n').append(instruction).append('\n')
         }

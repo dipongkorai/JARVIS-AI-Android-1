@@ -609,6 +609,22 @@ fun LanguageSettingsScreen(
             }
 
             GlassCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("পেশাদার বাংলা ভয়েস", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "শুদ্ধ, ভদ্র ও সংক্ষিপ্ত বাংলা উত্তর; কৃত্রিম পুনরাবৃত্তি বা অপ্রয়োজনীয় ইংরেজি মিশ্রণ নয়। বাংলা ভাষা নির্বাচন থাকলে কণ্ঠস্বরও একটু ধীর ও স্থির হয়।",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Switch(
+                        checked = settings.professionalBengaliVoice,
+                        onCheckedChange = { settingsViewModel.setProfessionalBengaliVoice(it) }
+                    )
+                }
+            }
+
+            GlassCard {
                 Text("DEVICE SPEECH SERVICE NOTE", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(

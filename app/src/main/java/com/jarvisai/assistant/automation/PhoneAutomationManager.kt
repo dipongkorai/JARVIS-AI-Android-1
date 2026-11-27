@@ -1,6 +1,7 @@
 package com.jarvisai.assistant.automation
 
 import android.Manifest
+import android.app.AlarmClock
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -14,10 +15,21 @@ import android.os.Build
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
+import com.jarvisai.assistant.data.preferences.AppSettingsStore
+import com.jarvisai.assistant.data.preferences.JarvisSettings
 import com.jarvisai.assistant.domain.AssistantIntent
+import com.jarvisai.assistant.services.AlarmScheduler
+import com.jarvisai.assistant.services.JarvisServiceController
+import com.jarvisai.assistant.utils.VisionScannerHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.util.Calendar
 
 data class AutomationOutcome(
     val success: Boolean,
@@ -28,9 +40,22 @@ data class AutomationOutcome(
 sealed interface PendingSensitiveAction {
     data class Call(val target: String) : PendingSensitiveAction
     data class Sms(val recipient: String, val body: String) : PendingSensitiveAction
+    data class WhatsAppVideoCall(val target: String) : PendingSensitiveAction
 }
 
-class PhoneAutomationManager(private val context: Context) {
+class PhoneAutomationManager(
+    private val context: Context,
+    private val settingsStore: AppSettingsStore
+) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var lastSettings = JarvisSettings()
+
+    init {
+        scope.launch {
+            settingsStore.settingsFlow.collect { lastSettings = it }
+        }
+    }
 
     private val _flashlightOn = MutableStateFlow(false)
     val flashlightOn: StateFlow<Boolean> = _flashlightOn.asStateFlow()
@@ -46,11 +71,40 @@ class PhoneAutomationManager(private val context: Context) {
             AssistantIntent.BatteryStatus -> readBatteryStatus()
             AssistantIntent.OpenWifiSettings -> openWifiPanel()
             AssistantIntent.OpenBluetoothSettings -> openBluetoothSettings()
-            AssistantIntent.OpenYouTube -> launchPackageOrWeb("com.google.android.youtube", "https://www.youtube.com", "YouTube")
-            is AssistantIntent.SearchYouTube -> searchYouTube(intent.query)
+            AssistantIntent.OpenYouTube -> {
+                val outcome = launchPackageOrWeb("com.google.android.youtube", "https://www.youtube.com", "YouTube")
+                keepBackgroundReady()
+                if (lastSettings.backgroundCommandMode) {
+                    outcome.copy(message = "YouTube opened. JARVIS will keep listening in the background.")
+                } else {
+                    outcome
+                }
+            }
+            is AssistantIntent.SearchYouTube -> {
+                val outcome = searchYouTube(intent.query)
+                keepBackgroundReady()
+                outcome
+            }
             AssistantIntent.MediaPlayPause -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, "Toggled media playback.")
             AssistantIntent.MediaNext -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Skipped to next track.")
-            AssistantIntent.OpenInstagram -> launchPackageOrWeb("com.instagram.android", "https://www.instagram.com/reels/", "Instagram")
+            AssistantIntent.OpenInstagram -> {
+                val outcome = launchPackageOrWeb("com.instagram.android", "https://www.instagram.com/reels/", "Instagram")
+                keepBackgroundReady()
+                outcome
+            }
+            AssistantIntent.OpenInstagramReels -> {
+                val outcome = openInstagramReels()
+                keepBackgroundReady()
+                outcome
+            }
+            AssistantIntent.EnableBackgroundMode -> enableBackgroundMode()
+            AssistantIntent.DisableBackgroundMode -> disableBackgroundMode()
+            is AssistantIntent.SetAlarm -> setAlarm(intent)
+            is AssistantIntent.WhatsAppVideoCallConfirm -> AutomationOutcome(
+                success = true,
+                message = "Confirmation required before opening a WhatsApp video call to ${intent.target}.",
+                pendingConfirmation = PendingSensitiveAction.WhatsAppVideoCall(intent.target)
+            )
             AssistantIntent.TakeScreenshot -> triggerAccessibilityScreenshot()
             AssistantIntent.OpenPowerMenu -> triggerAccessibilityPowerMenu()
             is AssistantIntent.CallContactConfirm -> AutomationOutcome(
@@ -251,6 +305,127 @@ class PhoneAutomationManager(private val context: Context) {
         }
         context.startActivity(intent)
         return AutomationOutcome(true, "Opened messaging composer for $recipient with your message pre-filled.")
+    }
+
+    fun executeConfirmedWhatsAppVideoCall(target: String): AutomationOutcome {
+        val digits = target.filter { it.isDigit() || it == '+' }
+        if (digits.replace("+", "").length >= 7) {
+            val chatUri = Uri.parse("https://wa.me/${digits.trimStart('+')}")
+            val appIntent = Intent(Intent.ACTION_VIEW, chatUri).apply {
+                setPackage("com.whatsapp")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return runCatching {
+                context.startActivity(appIntent)
+                AutomationOutcome(
+                    true,
+                    "WhatsApp chat with $digits is open. Tap the video-call button to start the call."
+                )
+            }.getOrElse {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, chatUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    AutomationOutcome(true, "Opened WhatsApp chat link for $digits in a browser.")
+                }.getOrElse { err ->
+                    AutomationOutcome(false, "Could not open WhatsApp: ${err.message}")
+                }
+            }
+        }
+
+        val launch = context.packageManager.getLaunchIntentForPackage("com.whatsapp")
+            ?: return AutomationOutcome(false, "WhatsApp is not installed. Install it to place a video call.")
+        return runCatching {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launch)
+            AutomationOutcome(true, "WhatsApp is open. Find \"$target\" and tap the video-call button.")
+        }.getOrElse { err ->
+            AutomationOutcome(false, "Could not open WhatsApp: ${err.message}")
+        }
+    }
+
+    private fun keepBackgroundReady() {
+        if (!lastSettings.backgroundCommandMode) return
+        JarvisServiceController.resumeWake(context)
+        if (lastSettings.floatingOrbEnabled) JarvisServiceController.resumeOrb(context)
+    }
+
+    private fun enableBackgroundMode(): AutomationOutcome {
+        scope.launch {
+            settingsStore.setBackgroundCommandMode(true)
+            settingsStore.setWakeWordEnabled(true)
+        }
+        JarvisServiceController.startWake(context)
+        if (lastSettings.floatingOrbEnabled) JarvisServiceController.resumeOrb(context)
+        return AutomationOutcome(
+            true,
+            "Background command mode is on. I will keep listening for your commands."
+        )
+    }
+
+    private fun disableBackgroundMode(): AutomationOutcome {
+        scope.launch { settingsStore.setBackgroundCommandMode(false) }
+        JarvisServiceController.stopWake(context)
+        return AutomationOutcome(true, "Background command mode is off.")
+    }
+
+    private fun openInstagramReels(): AutomationOutcome {
+        val deepLink = Intent(Intent.ACTION_VIEW, Uri.parse("instagram://reels")).apply {
+            setPackage("com.instagram.android")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(deepLink)
+            AutomationOutcome(true, "Opened Instagram Reels.")
+        }.getOrElse {
+            val launcher = context.packageManager.getLaunchIntentForPackage("com.instagram.android")
+            if (launcher != null) {
+                runCatching {
+                    launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(launcher)
+                    AutomationOutcome(true, "Instagram is open. Reels is available from the bottom bar.")
+                }.getOrElse {
+                    openReelsWebFallback()
+                }
+            } else {
+                openReelsWebFallback()
+            }
+        }
+    }
+
+    private fun openReelsWebFallback(): AutomationOutcome = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/reels/"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        AutomationOutcome(true, "Opened Instagram Reels in your browser.")
+    }.getOrElse { err ->
+        AutomationOutcome(false, "Could not open Instagram Reels: ${err.message}")
+    }
+
+    private fun setAlarm(intent: AssistantIntent.SetAlarm): AutomationOutcome {
+        val calendar = Calendar.getInstance().apply { timeInMillis = intent.triggerAtMillis }
+        val hour = calendar.get(Calendar.HOUR_OF_DAY)
+        val minute = calendar.get(Calendar.MINUTE)
+        val formatted = VisionScannerHelper.formatTimestamp(intent.triggerAtMillis)
+
+        // Android's Clock intent sets a time but cannot carry a calendar date. Use it only for
+        // time-only requests; dated commands go straight to the exact in-app alarm.
+        if (!intent.hasExplicitDate) {
+            val clockIntent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(AlarmClock.EXTRA_HOUR, hour)
+                putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                putExtra(AlarmClock.EXTRA_MESSAGE, intent.label.take(80))
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (clockIntent.resolveActivity(context.packageManager) != null) {
+                return runCatching {
+                    context.startActivity(clockIntent)
+                    AutomationOutcome(true, "System Clock alarm set for $formatted.")
+                }.getOrElse {
+                    AlarmScheduler.schedule(context, intent.triggerAtMillis, intent.label)
+                }
+            }
+        }
+        return AlarmScheduler.schedule(context, intent.triggerAtMillis, intent.label)
     }
 
     private fun openWriteSettingsPermission() {

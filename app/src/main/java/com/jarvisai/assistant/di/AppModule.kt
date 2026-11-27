@@ -2,6 +2,7 @@ package com.jarvisai.assistant.di
 
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.jarvisai.assistant.automation.BackgroundCommandDispatcher
 import com.jarvisai.assistant.automation.PhoneAutomationManager
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.repository.ChatRepository
@@ -60,7 +61,8 @@ val appModule = module {
 
     single { ChatRepository(get(), get(), get(), get(), get(), get()) }
     single { ProductivityRepository(get(), get(), get(), get()) }
-    single { PhoneAutomationManager(androidContext()) }
+    single { PhoneAutomationManager(androidContext(), get()) }
+    single { BackgroundCommandDispatcher(androidContext(), get(), get(), get(), get(), get()) }
     single { VoiceRecognizerManager(androidContext()) }
     single { TtsVoiceInspector(androidContext()) }
     single { OnlineTtsClient(androidContext(), get()) }
