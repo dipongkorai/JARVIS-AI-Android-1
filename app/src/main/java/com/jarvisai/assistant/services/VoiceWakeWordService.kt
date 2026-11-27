@@ -234,7 +234,11 @@ class VoiceWakeWordService : LifecycleService() {
     private fun promoteToForeground(statusText: String, microphonePermitted: Boolean) {
         val notification = buildNotification(statusText)
         if (foregroundStarted) {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+            try {
+                NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+            } catch (_: SecurityException) {
+                ServiceStatusBus.recordWakeError("Notification update blocked")
+            }
             ServiceStatusBus.updateWakeRuntime(foregroundActive = true)
             return
         }
@@ -256,7 +260,11 @@ class VoiceWakeWordService : LifecycleService() {
             foregroundStarted = false
         }
         ServiceStatusBus.updateWakeRuntime(foregroundActive = false)
-        NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(statusText))
+        try {
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(statusText))
+        } catch (_: SecurityException) {
+            ServiceStatusBus.recordWakeError("Notification update blocked")
+        }
     }
 
     private fun cancelNotification() {

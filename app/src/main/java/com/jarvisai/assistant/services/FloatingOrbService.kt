@@ -300,7 +300,11 @@ class FloatingOrbService : Service() {
     private fun promoteToForeground(statusText: String) {
         val notification = buildNotification(statusText)
         if (foregroundStarted) {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+            try {
+                NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
+            } catch (_: SecurityException) {
+                ServiceStatusBus.recordOrbError("Notification update blocked")
+            }
             ServiceStatusBus.updateOrbRuntime(foregroundActive = true)
             return
         }
@@ -319,7 +323,11 @@ class FloatingOrbService : Service() {
             foregroundStarted = false
         }
         ServiceStatusBus.updateOrbRuntime(foregroundActive = false)
-        NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(statusText))
+        try {
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(statusText))
+        } catch (_: SecurityException) {
+            ServiceStatusBus.recordOrbError("Notification update blocked")
+        }
     }
 
     private fun cancelNotification() {
