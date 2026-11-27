@@ -211,7 +211,7 @@ fun JarvisReactorOrb(
             if (!lowPower || visualState == OrbVisualState.LISTENING || visualState == OrbVisualState.SPEAKING) {
                 val particleCount = if (lowPower) 6 else 14
                 repeat(particleCount) { index ->
-                    val angleRad = Math.toRadians((index * 360f / particleCount) + rotation * 1.15f)
+                    val angleRad = Math.toRadians((index * 360f / particleCount).toDouble() + rotation.toDouble() * 1.15).toFloat()
                     val orbit = radius * (0.84f + 0.05f * kotlin.math.sin(rotation * 0.03f + index))
                     val particle = androidx.compose.ui.geometry.Offset(
                         center.x + kotlin.math.cos(angleRad) * orbit,
@@ -232,7 +232,7 @@ fun JarvisReactorOrb(
                 }
                 if (waveStrength > 0.1f) {
                     repeat(28) { index ->
-                        val angleRad = Math.toRadians(index * (360f / 28f))
+                        val angleRad = Math.toRadians((index * (360f / 28f)).toDouble()).toFloat()
                         val wave = 0.6f + 0.4f * kotlin.math.sin(index * 0.8f + rotation * 0.07f)
                         val inner = radius * 0.62f
                         val outer = inner + radius * 0.16f * waveStrength * wave

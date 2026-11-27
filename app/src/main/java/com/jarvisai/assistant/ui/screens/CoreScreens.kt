@@ -719,14 +719,14 @@ fun HolographicOrbScreen(
                             if (enabled) {
                                 if (!JarvisServiceController.hasMicrophone(context)) {
                                     micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    return@onCheckedChange
+                                } else {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    JarvisServiceController.startWake(context)
                                 }
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                                JarvisServiceController.startWake(context)
                             } else {
                                 JarvisServiceController.stopWake(context)
                             }
