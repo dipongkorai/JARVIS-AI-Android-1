@@ -1,0 +1,205 @@
+package com.jarvisai.assistant.data.repository
+
+import com.jarvisai.assistant.data.preferences.AppSettingsStore
+import com.jarvisai.assistant.data.preferences.AssistantLanguage
+import com.jarvisai.assistant.database.ConversationDao
+import com.jarvisai.assistant.database.ConversationEntity
+import com.jarvisai.assistant.database.MemoryDao
+import com.jarvisai.assistant.database.MemoryFactEntity
+import com.jarvisai.assistant.database.MessageEntity
+import com.jarvisai.assistant.database.NoteDao
+import com.jarvisai.assistant.database.NoteEntity
+import com.jarvisai.assistant.database.ReminderDao
+import com.jarvisai.assistant.database.ReminderEntity
+import com.jarvisai.assistant.database.VoiceProfileDao
+import com.jarvisai.assistant.database.VoiceProfileEntity
+import com.jarvisai.assistant.domain.PersonalizationPrompt
+import com.jarvisai.assistant.domain.PersonalizationSettings
+import com.jarvisai.assistant.network.ChatMessageDto
+import com.jarvisai.assistant.network.LlmChatClient
+import com.jarvisai.assistant.network.StreamChunk
+import com.jarvisai.assistant.providers.AiProviderType
+import com.jarvisai.assistant.providers.ProviderRuntimeConfig
+import com.jarvisai.assistant.security.PersonalizationStore
+import com.jarvisai.assistant.security.SecretStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+
+class ChatRepository(
+    private val conversationDao: ConversationDao,
+    private val memoryDao: MemoryDao,
+    private val settingsStore: AppSettingsStore,
+    private val secretStore: SecretStore,
+    private val personalizationStore: PersonalizationStore,
+    private val llmChatClient: LlmChatClient
+) {
+    fun observeConversations(): Flow<List<ConversationEntity>> =
+        conversationDao.observeAllConversations()
+
+    fun observeMessages(conversationId: Long): Flow<List<MessageEntity>> =
+        conversationDao.observeMessages(conversationId)
+
+    suspend fun createConversation(
+        title: String,
+        provider: AiProviderType,
+        model: String
+    ): Long {
+        return conversationDao.insertConversation(
+            ConversationEntity(
+                title = title.take(60).ifBlank { "New Conversation" },
+                providerId = provider.id,
+                modelName = model
+            )
+        )
+    }
+
+    suspend fun saveMessage(
+        conversationId: Long,
+        role: String,
+        content: String,
+        providerName: String? = null
+    ): Long {
+        val id = conversationDao.insertMessage(
+            MessageEntity(
+                conversationId = conversationId,
+                role = role,
+                content = content,
+                providerName = providerName
+            )
+        )
+        if (role == "user") {
+            val msgs = conversationDao.getMessagesSnapshot(conversationId)
+            if (msgs.count { it.role == "user" } == 1) {
+                conversationDao.updateTitle(conversationId, content.take(48))
+            }
+        }
+        return id
+    }
+
+    suspend fun deleteConversation(conversationId: Long) {
+        conversationDao.deleteConversation(conversationId)
+    }
+
+    fun sendPromptStreaming(
+        conversationId: Long,
+        userText: String
+    ): Flow<StreamChunk> = flow {
+        val settings = settingsStore.settingsFlow.first()
+        val provider = settings.activeProvider
+        val model = settingsStore.providerModelFlow(provider).first()
+        val endpoint = settingsStore.providerEndpointFlow(provider).first()
+        val apiKey = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
+        val personalization = personalizationStore.current()
+
+        if (apiKey.isBlank()) {
+            emit(StreamChunk.Failure("No API key configured for ${provider.displayName}. Open API Key Management to add one."))
+            return@flow
+        }
+
+        val config = ProviderRuntimeConfig(
+            provider = provider,
+            model = model,
+            customEndpoint = endpoint,
+            hasApiKey = true
+        )
+
+        val history = conversationDao.getMessagesSnapshot(conversationId).takeLast(14)
+        val systemPrompt = buildSystemPrompt(
+            language = settings.language,
+            customPrompt = settings.customSystemPrompt,
+            memoryEnabled = settings.memoryEnabled,
+            personalization = personalization
+        )
+
+        val dtoMessages = buildList {
+            add(ChatMessageDto("system", systemPrompt))
+            history.forEach { msg ->
+                if (msg.role == "user" || msg.role == "assistant") {
+                    add(ChatMessageDto(msg.role, msg.content))
+                }
+            }
+            if (history.lastOrNull()?.content != userText) {
+                add(ChatMessageDto("user", userText))
+            }
+        }
+
+        if (settings.streamingEnabled && provider.supportsStreaming) {
+            llmChatClient.streamChat(config, apiKey, dtoMessages).collect { chunk ->
+                emit(chunk)
+            }
+        } else {
+            val result = llmChatClient.completeWithRetry(config, apiKey, dtoMessages)
+            result.fold(
+                onSuccess = { fullText ->
+                    emit(StreamChunk.Token(fullText))
+                    emit(StreamChunk.Completed)
+                },
+                onFailure = { err ->
+                    emit(StreamChunk.Failure(err.message ?: "Request failed"))
+                }
+            )
+        }
+    }
+
+    private suspend fun buildSystemPrompt(
+        language: AssistantLanguage,
+        customPrompt: String,
+        memoryEnabled: Boolean,
+        personalization: PersonalizationSettings
+    ): String {
+        val base = StringBuilder()
+        base.append("You are JARVIS, a refined, intelligent, concise personal AI assistant. ")
+        base.append("Primary user language preference: ${language.displayName}. Respond naturally in the language the user uses. ")
+        PersonalizationPrompt.systemInstruction(personalization, language.code)?.let { instruction ->
+            base.append('\n').append(instruction).append('\n')
+        }
+        if (customPrompt.isNotBlank()) {
+            base.append("\nCustom instructions: ").append(customPrompt).append("\n")
+        }
+        if (memoryEnabled) {
+            val facts = memoryDao.getEnabledFacts()
+            if (facts.isNotEmpty()) {
+                base.append("\nUser-approved memory context:\n")
+                facts.take(15).forEach { fact ->
+                    base.append("- ${fact.factKey}: ${fact.factValue}\n")
+                }
+            }
+        }
+        return base.toString().trim()
+    }
+}
+
+class ProductivityRepository(
+    private val noteDao: NoteDao,
+    private val reminderDao: ReminderDao,
+    private val memoryDao: MemoryDao,
+    private val voiceProfileDao: VoiceProfileDao
+) {
+    fun observeNotes(): Flow<List<NoteEntity>> = noteDao.observeAll()
+    suspend fun saveNote(title: String, content: String, id: Long = 0) {
+        noteDao.upsert(NoteEntity(id = id, title = title.ifBlank { "Quick Note" }, content = content))
+    }
+    suspend fun deleteNote(note: NoteEntity) = noteDao.delete(note)
+
+    fun observeReminders(): Flow<List<ReminderEntity>> = reminderDao.observeAll()
+    suspend fun saveReminder(title: String, triggerAtMillis: Long) {
+        reminderDao.upsert(ReminderEntity(title = title, triggerAtMillis = triggerAtMillis))
+    }
+    suspend fun toggleReminder(id: Long, completed: Boolean) = reminderDao.setCompleted(id, completed)
+    suspend fun deleteReminder(reminder: ReminderEntity) = reminderDao.delete(reminder)
+
+    fun observeMemoryFacts(): Flow<List<MemoryFactEntity>> = memoryDao.observeAll()
+    suspend fun saveMemoryFact(key: String, value: String) {
+        memoryDao.upsert(MemoryFactEntity(factKey = key.trim(), factValue = value.trim()))
+    }
+    suspend fun toggleMemoryFact(fact: MemoryFactEntity) {
+        memoryDao.update(fact.copy(enabled = !fact.enabled, updatedAt = System.currentTimeMillis()))
+    }
+    suspend fun deleteMemoryFact(fact: MemoryFactEntity) = memoryDao.delete(fact)
+
+    fun observeVoiceProfiles(): Flow<List<VoiceProfileEntity>> = voiceProfileDao.observeAll()
+    suspend fun getVoiceProfile(voiceId: String): VoiceProfileEntity? = voiceProfileDao.getById(voiceId)
+    suspend fun saveVoiceProfile(profile: VoiceProfileEntity) = voiceProfileDao.upsert(profile)
+    suspend fun deleteVoiceProfile(profile: VoiceProfileEntity) = voiceProfileDao.delete(profile)
+}

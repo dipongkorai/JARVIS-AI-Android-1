@@ -1,0 +1,25 @@
+# Architecture Guide
+
+JARVIS AI follows **MVVM + Clean Architecture** principles with unidirectional data flow (`StateFlow`).
+
+## Package Breakdown
+- `di/` — `AppModule.kt` configures Koin dependency injection for singletons and ViewModels.
+- `security/` — `SecretStore.kt` wraps `AndroidKeyStore` (`AES/GCM/NoPadding`, 256-bit key) with isolated key slots per provider.
+- `database/` — Room database (`JarvisDatabase`) storing conversations, messages, notes, reminders, user memory facts, and ElevenLabs voice profiles.
+- `providers/` — Typed definitions for OpenAI, Groq, OpenRouter, DeepSeek, Mistral, Together AI, and Cerebras.
+- `network/` — `LlmChatClient` (OkHttp SSE streaming + retries), `ElevenLabsClient`, `WebResearchClient`, and `OnlineTtsClient` (configurable cloud TTS with validated network checks).
+- `domain/` — `AssistantIntent` and `IntentParser` enforcing strict client-side allowlists (never executing arbitrary AI model output).
+- `voice/` — `VoiceRecognizerManager` (multilingual STT + RMS stream), `SpeechAndTtsEngine` (hybrid output), `TtsVoiceInspector` (installed voice measurement), and pure `VoiceRouting` (JVM-testable decisions).
+- `data/preferences/` — `AppSettingsStore` persists language, engine, voice, gestures, desired service state, and opt-in boot recovery.
+- `automation/` — `PhoneAutomationManager` and `JarvisAccessibilityService`.
+- `services/` — `FloatingOrbService` (`WindowManager` overlay), `VoiceWakeWordService` (foreground mic service), `JarvisNotificationListenerService`, `ServiceStatusBus` (shared explicit states), `JarvisServiceController` (single control path), `BatteryOptimizationHelper`, and opt-in `BootRecoveryReceiver`.
+- `presentation/` — `MainActivity` and ViewModels (`ChatViewModel`, `SettingsViewModel`, `ProductivityViewModel`, `AutomationViewModel`).
+- `ui/` — Material 3 theme, reusable HUD components, state-driven `JarvisReactorOrb`, `OrbStateBus`, and Jetpack Compose screens including Service Diagnostics and Quick Actions.
+
+## Shared State Boundaries
+- **Voice:** `SpeechAndTtsEngine` publishes measured `VoiceStatusSnapshot`; settings and diagnostics consume the same snapshot.
+- **Services:** `ServiceStatusBus` publishes `RUNNING`, `PAUSED`, `STOPPED`, or `PERMISSION_REQUIRED` plus runtime detail, last error, FGS/wake-lock flags, and update time.
+- **Orb:** `OrbStateBus` publishes `IDLE`, `LISTENING`, `PROCESSING`, `SPEAKING`, `ERROR`, `STOPPED` and low-power mode; the in-app orb and floating overlay react to the same state.
+
+## Testability Rule
+Decision logic that does not need Android APIs (`VoiceRouting`, `ServiceStateReducer`, orb state/waveform helpers) stays in pure Kotlin files under `src/main` and is covered by JVM unit tests. Android-facing wrappers remain thin.

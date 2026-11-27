@@ -1,0 +1,73 @@
+package com.jarvisai.assistant.di
+
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.jarvisai.assistant.automation.PhoneAutomationManager
+import com.jarvisai.assistant.data.preferences.AppSettingsStore
+import com.jarvisai.assistant.data.repository.ChatRepository
+import com.jarvisai.assistant.data.repository.ProductivityRepository
+import com.jarvisai.assistant.database.JarvisDatabase
+import com.jarvisai.assistant.network.ElevenLabsClient
+import com.jarvisai.assistant.network.LlmChatClient
+import com.jarvisai.assistant.network.WebResearchClient
+import com.jarvisai.assistant.presentation.AutomationViewModel
+import com.jarvisai.assistant.presentation.ChatViewModel
+import com.jarvisai.assistant.presentation.ProductivityViewModel
+import com.jarvisai.assistant.presentation.SettingsViewModel
+import com.jarvisai.assistant.security.PersonalizationStore
+import com.jarvisai.assistant.security.SecretStore
+import com.jarvisai.assistant.voice.OnlineTtsClient
+import com.jarvisai.assistant.voice.TtsVoiceInspector
+import com.jarvisai.assistant.voice.VoiceOutputEngine
+import com.jarvisai.assistant.voice.VoiceRecognizerManager
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+import java.util.concurrent.TimeUnit
+
+val appModule = module {
+    single { SecretStore(androidContext()) }
+    single { PersonalizationStore(get()) }
+    single { AppSettingsStore(androidContext()) }
+    single { JarvisDatabase.build(androidContext()) }
+    single { get<JarvisDatabase>().conversationDao() }
+    single { get<JarvisDatabase>().noteDao() }
+    single { get<JarvisDatabase>().reminderDao() }
+    single { get<JarvisDatabase>().memoryDao() }
+    single { get<JarvisDatabase>().voiceProfileDao() }
+
+    single<Gson> { GsonBuilder().setLenient().create() }
+
+    single {
+        val logger = HttpLoggingInterceptor().apply {
+            level = HttpLoggingInterceptor.Level.BASIC
+            redactHeader("Authorization")
+            redactHeader("xi-api-key")
+        }
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(logger)
+            .build()
+    }
+
+    single { LlmChatClient(get(), get()) }
+    single { ElevenLabsClient(androidContext(), get(), get()) }
+    single { WebResearchClient(get()) }
+
+    single { ChatRepository(get(), get(), get(), get(), get(), get()) }
+    single { ProductivityRepository(get(), get(), get(), get()) }
+    single { PhoneAutomationManager(androidContext()) }
+    single { VoiceRecognizerManager(androidContext()) }
+    single { TtsVoiceInspector(androidContext()) }
+    single { OnlineTtsClient(androidContext(), get()) }
+    single { VoiceOutputEngine(androidContext(), get(), get(), get(), get(), get(), get()) }
+
+    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ProductivityViewModel(get(), get()) }
+    viewModel { AutomationViewModel(get()) }
+}

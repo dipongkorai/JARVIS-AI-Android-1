@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JARVIS AI</string>
+    <string name="app_tagline">Holographic Personal Voice Assistant</string>
+    <string name="accessibility_service_label">JARVIS AI Device Automation</string>
+    <string name="accessibility_service_description">Allows JARVIS AI to assist with user-approved system actions such as opening the power menu, capturing screenshots, or controlling media playback when explicitly requested.</string>
+    <string name="notification_listener_label">JARVIS AI Notification Reader</string>
+    <string name="voice_channel_name">JARVIS Voice Listening</string>
+    <string name="orb_channel_name">JARVIS Holographic Orb</string>
+    <string name="reminder_channel_name">JARVIS Reminders</string>
+</resources>

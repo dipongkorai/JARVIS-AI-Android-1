@@ -1,0 +1,723 @@
+package com.jarvisai.assistant.presentation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.jarvisai.assistant.automation.AutomationOutcome
+import com.jarvisai.assistant.automation.PendingSensitiveAction
+import com.jarvisai.assistant.automation.PhoneAutomationManager
+import com.jarvisai.assistant.data.preferences.AppSettingsStore
+import com.jarvisai.assistant.data.preferences.AssistantLanguage
+import com.jarvisai.assistant.data.preferences.JarvisSettings
+import com.jarvisai.assistant.data.repository.ChatRepository
+import com.jarvisai.assistant.data.repository.ProductivityRepository
+import com.jarvisai.assistant.database.ConversationEntity
+import com.jarvisai.assistant.database.MemoryFactEntity
+import com.jarvisai.assistant.database.MessageEntity
+import com.jarvisai.assistant.database.NoteEntity
+import com.jarvisai.assistant.database.ReminderEntity
+import com.jarvisai.assistant.database.VoiceProfileEntity
+import com.jarvisai.assistant.domain.AssistantIntent
+import com.jarvisai.assistant.domain.IntentParser
+import com.jarvisai.assistant.domain.PersonalizationReply
+import com.jarvisai.assistant.domain.PersonalizationSettings
+import com.jarvisai.assistant.network.ElevenLabsClient
+import com.jarvisai.assistant.network.ElevenLabsRemoteVoice
+import com.jarvisai.assistant.network.LlmChatClient
+import com.jarvisai.assistant.network.StreamChunk
+import com.jarvisai.assistant.network.WebResearchClient
+import com.jarvisai.assistant.network.WebResearchResult
+import com.jarvisai.assistant.providers.AiProviderType
+import com.jarvisai.assistant.providers.ProviderRuntimeConfig
+import com.jarvisai.assistant.security.PersonalizationStore
+import com.jarvisai.assistant.security.SecretStore
+import com.jarvisai.assistant.ui.components.OrbStateBus
+import com.jarvisai.assistant.ui.components.OrbVisualState
+import com.jarvisai.assistant.voice.TtsVoiceOption
+import com.jarvisai.assistant.voice.VoiceEnginePreference
+import com.jarvisai.assistant.voice.VoiceOutputEngine
+import com.jarvisai.assistant.voice.VoiceRecognizerManager
+import com.jarvisai.assistant.voice.VoiceStatusSnapshot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class ChatUiState(
+    val activeConversationId: Long? = null,
+    val streamingBuffer: String = "",
+    val isGenerating: Boolean = false,
+    val statusBanner: String = "Systems Ready",
+    val errorBanner: String? = null,
+    val pendingSensitiveAction: PendingSensitiveAction? = null,
+    val navigationTrigger: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatViewModel(
+    private val chatRepository: ChatRepository,
+    private val productivityRepository: ProductivityRepository,
+    private val settingsStore: AppSettingsStore,
+    private val automationManager: PhoneAutomationManager,
+    private val voiceRecognizer: VoiceRecognizerManager,
+    private val voiceOutput: VoiceOutputEngine,
+    private val webResearchClient: WebResearchClient,
+    private val personalizationStore: PersonalizationStore
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ChatUiState())
+    val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    val conversations: StateFlow<List<ConversationEntity>> =
+        chatRepository.observeConversations()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeMessages: StateFlow<List<MessageEntity>> =
+        _uiState.flatMapLatest { state ->
+            val id = state.activeConversationId
+            if (id == null) flowOf(emptyList()) else chatRepository.observeMessages(id)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val isListening: StateFlow<Boolean> = voiceRecognizer.isListening
+    val rmsLevel: StateFlow<Float> = voiceRecognizer.rmsLevel
+    val partialTranscript: StateFlow<String> = voiceRecognizer.partialTranscript
+    val isSpeaking: StateFlow<Boolean> = voiceOutput.isSpeaking
+    val ttsEngineNote: StateFlow<String> = voiceOutput.lastEngineNote
+    val voiceStatus: StateFlow<VoiceStatusSnapshot> = voiceOutput.voiceStatus
+    val availableVoices: StateFlow<List<TtsVoiceOption>> = voiceOutput.availableVoices
+
+    private var streamJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            combine(isListening, isSpeaking, uiState) { listening, speaking, state ->
+                Triple(listening, speaking, state)
+            }.collect { (listening, speaking, state) ->
+                val next = when {
+                    state.errorBanner != null -> OrbVisualState.ERROR
+                    listening -> OrbVisualState.LISTENING
+                    speaking -> OrbVisualState.SPEAKING
+                    state.isGenerating -> OrbVisualState.PROCESSING
+                    else -> OrbVisualState.IDLE
+                }
+                OrbStateBus.setState(next)
+            }
+        }
+        viewModelScope.launch {
+            rmsLevel.collect { OrbStateBus.setWaveform(it) }
+        }
+    }
+
+    fun selectConversation(conversationId: Long?) {
+        _uiState.value = _uiState.value.copy(
+            activeConversationId = conversationId,
+            errorBanner = null,
+            streamingBuffer = ""
+        )
+    }
+
+    fun startNewConversation() {
+        _uiState.value = _uiState.value.copy(
+            activeConversationId = null,
+            streamingBuffer = "",
+            errorBanner = null
+        )
+    }
+
+    fun deleteConversation(conversationId: Long) {
+        viewModelScope.launch {
+            chatRepository.deleteConversation(conversationId)
+            if (_uiState.value.activeConversationId == conversationId) {
+                _uiState.value = _uiState.value.copy(activeConversationId = null)
+            }
+        }
+    }
+
+    fun sendUserMessage(rawText: String, speakReply: Boolean = false) {
+        val text = rawText.trim()
+        if (text.isEmpty() || _uiState.value.isGenerating) return
+
+        viewModelScope.launch {
+            val settings = settingsStore.settingsFlow.first()
+            val personalization = personalizationStore.current()
+            val model = settingsStore.providerModelFlow(settings.activeProvider).first()
+            val convId = _uiState.value.activeConversationId ?: chatRepository.createConversation(
+                title = text.take(48),
+                provider = settings.activeProvider,
+                model = model
+            )
+            _uiState.value = _uiState.value.copy(
+                activeConversationId = convId,
+                errorBanner = null
+            )
+
+            chatRepository.saveMessage(convId, "user", text)
+
+            // 1. Check allowlisted local device actions first (never triggers arbitrary LLM execution)
+            val intent = IntentParser.parse(text)
+            if (intent != AssistantIntent.None) {
+                if (intent is AssistantIntent.SaveNote) {
+                    productivityRepository.saveNote("Voice Note", intent.content)
+                    val reply = PersonalizationReply.decorate(
+                        "Saved your note: \"${intent.content}\"",
+                        personalization,
+                        settings.language.code
+                    )
+                    chatRepository.saveMessage(convId, "assistant", reply, "Local Engine")
+                    if (speakReply) voiceOutput.speak(reply)
+                    return@launch
+                }
+                if (intent == AssistantIntent.OpenOcrScanner) {
+                    _uiState.value = _uiState.value.copy(navigationTrigger = "ocr")
+                    return@launch
+                }
+                if (intent == AssistantIntent.OpenQrScanner) {
+                    _uiState.value = _uiState.value.copy(navigationTrigger = "qr")
+                    return@launch
+                }
+
+                val outcome = automationManager.execute(intent)
+                val reply = PersonalizationReply.decorate(
+                    outcome.message,
+                    personalization,
+                    settings.language.code
+                )
+                chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                _uiState.value = _uiState.value.copy(
+                    statusBanner = outcome.message,
+                    pendingSensitiveAction = outcome.pendingConfirmation
+                )
+                if (speakReply) voiceOutput.speak(reply)
+                return@launch
+            }
+
+            // 2. Check explicit web research prefix
+            if (text.lowercase().startsWith("research ") || text.lowercase().startsWith("search web ")) {
+                val query = text.substringAfter(" ").trim()
+                _uiState.value = _uiState.value.copy(isGenerating = true, statusBanner = "Researching web...")
+                val res = webResearchClient.search(query)
+                val rawReply = res.fold(
+                    onSuccess = { "${it.sourceTitle}: ${it.summary}\n\nSource: ${it.sourceUrl}" },
+                    onFailure = { "Web research failed: ${it.message}" }
+                )
+                val reply = PersonalizationReply.decorate(rawReply, personalization, settings.language.code)
+                chatRepository.saveMessage(convId, "assistant", reply, "Web Research")
+                _uiState.value = _uiState.value.copy(isGenerating = false, statusBanner = "Research complete")
+                if (speakReply) voiceOutput.speak(reply.substringBefore("\n\nSource:"))
+                return@launch
+            }
+
+            // 3. Stream from configured AI provider
+            streamJob?.cancel()
+            _uiState.value = _uiState.value.copy(
+                isGenerating = true,
+                streamingBuffer = "",
+                statusBanner = "${settings.activeProvider.displayName} thinking..."
+            )
+
+            val accumulated = StringBuilder()
+            streamJob = viewModelScope.launch {
+                chatRepository.sendPromptStreaming(convId, text).collect { chunk ->
+                    when (chunk) {
+                        is StreamChunk.Token -> {
+                            accumulated.append(chunk.text)
+                            _uiState.value = _uiState.value.copy(streamingBuffer = accumulated.toString())
+                        }
+                        StreamChunk.Completed -> {
+                            val finalReply = PersonalizationReply.decorate(
+                                accumulated.toString().ifBlank { "No response received." },
+                                personalization,
+                                settings.language.code
+                            )
+                            chatRepository.saveMessage(
+                                convId,
+                                "assistant",
+                                finalReply,
+                                settings.activeProvider.displayName
+                            )
+                            _uiState.value = _uiState.value.copy(
+                                isGenerating = false,
+                                streamingBuffer = "",
+                                statusBanner = "Ready"
+                            )
+                            if (speakReply) voiceOutput.speak(finalReply)
+                        }
+                        is StreamChunk.Failure -> {
+                            _uiState.value = _uiState.value.copy(
+                                isGenerating = false,
+                                streamingBuffer = "",
+                                errorBanner = chunk.message,
+                                statusBanner = "Error"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun startVoiceCapture(autoSendAndSpeak: Boolean = true) {
+        viewModelScope.launch {
+            val lang = settingsStore.settingsFlow.first().language
+            _uiState.value = _uiState.value.copy(
+                statusBanner = "Listening (${lang.displayName})...",
+                errorBanner = null
+            )
+            voiceRecognizer.startListening(
+                language = lang,
+                onFinalResult = { transcript ->
+                    _uiState.value = _uiState.value.copy(statusBanner = "Heard: $transcript")
+                    if (autoSendAndSpeak) {
+                        sendUserMessage(transcript, speakReply = true)
+                    }
+                },
+                onError = { msg ->
+                    _uiState.value = _uiState.value.copy(statusBanner = msg, errorBanner = msg)
+                }
+            )
+        }
+    }
+
+    fun stopVoiceCapture() = voiceRecognizer.stopListening()
+    fun stopSpeaking() = voiceOutput.stop()
+
+    fun confirmSensitiveAction() {
+        val pending = _uiState.value.pendingSensitiveAction ?: return
+        val outcome = when (pending) {
+            is PendingSensitiveAction.Call -> automationManager.executeConfirmedCall(pending.target)
+            is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(pending.recipient, pending.body)
+        }
+        _uiState.value = _uiState.value.copy(
+            pendingSensitiveAction = null,
+            statusBanner = outcome.message
+        )
+    }
+
+    fun dismissSensitiveAction() {
+        _uiState.value = _uiState.value.copy(
+            pendingSensitiveAction = null,
+            statusBanner = "Sensitive action cancelled by user."
+        )
+    }
+
+    fun clearNavigationTrigger() {
+        _uiState.value = _uiState.value.copy(navigationTrigger = null)
+    }
+
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(errorBanner = null)
+    }
+}
+
+data class ProviderUiItem(
+    val type: AiProviderType,
+    val model: String,
+    val customEndpoint: String,
+    val hasApiKey: Boolean
+)
+
+class SettingsViewModel(
+    private val settingsStore: AppSettingsStore,
+    private val secretStore: SecretStore,
+    private val llmChatClient: LlmChatClient,
+    private val elevenLabsClient: ElevenLabsClient,
+    private val voiceOutput: VoiceOutputEngine,
+    private val productivityRepository: ProductivityRepository,
+    private val personalizationStore: PersonalizationStore
+) : ViewModel() {
+
+    val settings: StateFlow<JarvisSettings> = settingsStore.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), JarvisSettings())
+
+    val personalization: StateFlow<PersonalizationSettings> = personalizationStore.settings
+
+    val voiceStatus: StateFlow<VoiceStatusSnapshot> = voiceOutput.voiceStatus
+    val availableVoices: StateFlow<List<TtsVoiceOption>> = voiceOutput.availableVoices
+
+    init {
+        viewModelScope.launch {
+            settings.collect { OrbStateBus.setLowPower(it.lowPowerMode) }
+        }
+    }
+
+    val voiceProfiles: StateFlow<List<VoiceProfileEntity>> =
+        productivityRepository.observeVoiceProfiles()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _providerRefreshTick = MutableStateFlow(0)
+
+    val providerConfigs: StateFlow<List<ProviderUiItem>> = combine(
+        settingsStore.settingsFlow,
+        _providerRefreshTick
+    ) { _, _ ->
+        AiProviderType.entries.map { type ->
+            ProviderUiItem(
+                type = type,
+                model = settingsStore.providerModelFlow(type).first(),
+                customEndpoint = settingsStore.providerEndpointFlow(type).first(),
+                hasApiKey = secretStore.hasSecret(SecretStore.providerSlot(type.id))
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _remoteModels = MutableStateFlow<List<String>>(emptyList())
+    val remoteModels: StateFlow<List<String>> = _remoteModels.asStateFlow()
+
+    private val _remoteVoices = MutableStateFlow<List<ElevenLabsRemoteVoice>>(emptyList())
+    val remoteVoices: StateFlow<List<ElevenLabsRemoteVoice>> = _remoteVoices.asStateFlow()
+
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+    val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
+    fun completeOnboarding() {
+        viewModelScope.launch { settingsStore.setOnboardingCompleted(true) }
+    }
+
+    fun selectProvider(provider: AiProviderType) {
+        viewModelScope.launch {
+            settingsStore.setActiveProvider(provider)
+            _remoteModels.value = emptyList()
+        }
+    }
+
+    fun updateProviderModel(provider: AiProviderType, model: String) {
+        viewModelScope.launch { settingsStore.setProviderModel(provider, model) }
+    }
+
+    fun updateProviderEndpoint(provider: AiProviderType, endpoint: String) {
+        viewModelScope.launch { settingsStore.setProviderEndpoint(provider, endpoint) }
+    }
+
+    fun saveProviderApiKey(provider: AiProviderType, key: String) {
+        secretStore.writeSecret(SecretStore.providerSlot(provider.id), key)
+        _providerRefreshTick.value += 1
+        _feedbackMessage.value = if (key.isBlank()) {
+            "Cleared key for ${provider.displayName}"
+        } else {
+            "Encrypted key saved for ${provider.displayName}"
+        }
+    }
+
+    fun readProviderKeyMasked(provider: AiProviderType): String {
+        return secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
+    }
+
+    fun discoverModelsFor(provider: AiProviderType) {
+        viewModelScope.launch {
+            val key = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
+            if (key.isBlank()) {
+                _feedbackMessage.value = "Enter a ${provider.displayName} API key first to fetch live models."
+                return@launch
+            }
+            val model = settingsStore.providerModelFlow(provider).first()
+            val endpoint = settingsStore.providerEndpointFlow(provider).first()
+            val cfg = ProviderRuntimeConfig(provider, model, endpoint, true)
+            llmChatClient.fetchAvailableModels(cfg, key).fold(
+                onSuccess = {
+                    _remoteModels.value = it
+                    _feedbackMessage.value = "Loaded ${it.size} models from ${provider.displayName}."
+                },
+                onFailure = {
+                    _feedbackMessage.value = "Model fetch failed: ${it.message}"
+                }
+            )
+        }
+    }
+
+    fun saveElevenLabsKey(key: String) {
+        secretStore.writeSecret(SecretStore.SLOT_ELEVENLABS, key)
+        _providerRefreshTick.value += 1
+        _feedbackMessage.value = if (key.isBlank()) "ElevenLabs API key cleared" else "ElevenLabs API key encrypted"
+    }
+
+    fun hasElevenLabsKey(): Boolean = secretStore.hasSecret(SecretStore.SLOT_ELEVENLABS)
+
+    fun setElevenLabsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setElevenLabsEnabled(enabled)
+            if (!enabled && settings.value.voiceEngine == VoiceEnginePreference.ELEVENLABS_PREMIUM) {
+                settingsStore.setVoiceEngine(VoiceEnginePreference.SYSTEM_TTS)
+            }
+            voiceOutput.refreshVoiceStatus()
+        }
+    }
+
+    fun selectVoiceProfile(voiceId: String) {
+        viewModelScope.launch { settingsStore.setActiveVoiceProfileId(voiceId) }
+    }
+
+    fun previewVoiceProfile(voiceId: String) {
+        voiceOutput.previewElevenLabsProfile(voiceId)
+    }
+
+    fun addCustomVoiceProfile(voiceId: String, name: String, description: String) {
+        viewModelScope.launch {
+            if (voiceId.isBlank() || name.isBlank()) return@launch
+            productivityRepository.saveVoiceProfile(
+                VoiceProfileEntity(
+                    voiceId = voiceId.trim(),
+                    name = name.trim(),
+                    description = description.ifBlank { "Custom ElevenLabs Voice ID" },
+                    isCustom = true
+                )
+            )
+            _feedbackMessage.value = "Saved custom voice profile '$name'"
+        }
+    }
+
+    fun deleteVoiceProfile(profile: VoiceProfileEntity) {
+        viewModelScope.launch { productivityRepository.deleteVoiceProfile(profile) }
+    }
+
+    fun syncAccountVoices() {
+        viewModelScope.launch {
+            val key = secretStore.readSecret(SecretStore.SLOT_ELEVENLABS).orEmpty()
+            if (key.isBlank()) {
+                _feedbackMessage.value = "Enter an ElevenLabs API key first."
+                return@launch
+            }
+            elevenLabsClient.fetchAccountVoices(key).fold(
+                onSuccess = { voices ->
+                    _remoteVoices.value = voices
+                    voices.take(12).forEach { v ->
+                        productivityRepository.saveVoiceProfile(
+                            VoiceProfileEntity(
+                                voiceId = v.voiceId,
+                                name = v.name,
+                                description = v.description ?: v.category ?: "ElevenLabs Voice",
+                                isCustom = false
+                            )
+                        )
+                    }
+                    _feedbackMessage.value = "Synced ${voices.size} voices from ElevenLabs account."
+                },
+                onFailure = {
+                    _feedbackMessage.value = "Voice sync failed: ${it.message}"
+                }
+            )
+        }
+    }
+
+    fun setLanguage(lang: AssistantLanguage) {
+        viewModelScope.launch {
+            settingsStore.setLanguage(lang)
+            voiceOutput.refreshVoiceStatus()
+        }
+    }
+
+    fun setSpeechRate(rate: Float) {
+        viewModelScope.launch { settingsStore.setSpeechRate(rate) }
+    }
+
+    fun setSpeechPitch(pitch: Float) {
+        viewModelScope.launch { settingsStore.setSpeechPitch(pitch) }
+    }
+
+    fun setVoiceEngine(engine: VoiceEnginePreference) {
+        viewModelScope.launch {
+            settingsStore.setVoiceEngine(engine)
+            voiceOutput.refreshVoiceStatus()
+        }
+    }
+
+    fun setSystemVoiceName(name: String) {
+        viewModelScope.launch {
+            settingsStore.setSystemVoiceName(name)
+            voiceOutput.refreshVoiceStatus()
+        }
+    }
+
+    fun setOnlineTtsEndpoint(endpoint: String) {
+        viewModelScope.launch {
+            settingsStore.setOnlineTtsEndpoint(endpoint)
+            voiceOutput.refreshVoiceStatus()
+        }
+    }
+
+    fun setLowPowerMode(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setLowPowerMode(enabled)
+            OrbStateBus.setLowPower(enabled)
+        }
+    }
+
+    fun setOrbDoubleTapEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setOrbDoubleTapEnabled(enabled) }
+    }
+
+    fun setOrbLongPressEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setOrbLongPressEnabled(enabled) }
+    }
+
+    fun setFloatingOrbEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setFloatingOrbEnabled(enabled) }
+    }
+
+    fun setResumeAfterBoot(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setResumeAfterBoot(enabled) }
+    }
+
+    fun clearBootRecoveryPending() {
+        viewModelScope.launch { settingsStore.setBootRecoveryPending(false) }
+    }
+
+    fun refreshVoiceDiagnostics() = voiceOutput.refreshVoiceStatus()
+
+    fun setWakeWordEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setWakeWordEnabled(enabled) }
+    }
+
+    fun setWakeWordPhrase(phrase: String) {
+        viewModelScope.launch { settingsStore.setWakeWordPhrase(phrase) }
+    }
+
+    fun setStreamingEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setStreamingEnabled(enabled) }
+    }
+
+    fun setMemoryEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setMemoryEnabled(enabled) }
+    }
+
+    fun setCustomSystemPrompt(prompt: String) {
+        viewModelScope.launch { settingsStore.setCustomSystemPrompt(prompt) }
+    }
+
+    fun savePreferredName(name: String) {
+        personalizationStore.setPreferredName(name)
+        _feedbackMessage.value = if (name.isBlank()) {
+            "Preferred name cleared; JARVIS will reply normally."
+        } else {
+            "Preferred name saved."
+        }
+    }
+
+    fun setAlwaysAddress(enabled: Boolean) {
+        personalizationStore.setAlwaysAddress(enabled)
+    }
+
+    fun clearFeedback() {
+        _feedbackMessage.value = null
+    }
+}
+
+class ProductivityViewModel(
+    private val repository: ProductivityRepository,
+    private val webResearchClient: WebResearchClient
+) : ViewModel() {
+
+    val notes: StateFlow<List<NoteEntity>> = repository.observeNotes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val reminders: StateFlow<List<ReminderEntity>> = repository.observeReminders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val memoryFacts: StateFlow<List<MemoryFactEntity>> = repository.observeMemoryFacts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _researchResult = MutableStateFlow<WebResearchResult?>(null)
+    val researchResult: StateFlow<WebResearchResult?> = _researchResult.asStateFlow()
+
+    private val _researchLoading = MutableStateFlow(false)
+    val researchLoading: StateFlow<Boolean> = _researchLoading.asStateFlow()
+
+    fun addNote(title: String, content: String) {
+        viewModelScope.launch { repository.saveNote(title, content) }
+    }
+
+    fun deleteNote(note: NoteEntity) {
+        viewModelScope.launch { repository.deleteNote(note) }
+    }
+
+    fun addReminder(title: String, delayMinutes: Long) {
+        viewModelScope.launch {
+            val trigger = System.currentTimeMillis() + (delayMinutes.coerceAtLeast(1) * 60_000L)
+            repository.saveReminder(title, trigger)
+        }
+    }
+
+    fun toggleReminder(reminder: ReminderEntity) {
+        viewModelScope.launch { repository.toggleReminder(reminder.id, !reminder.isCompleted) }
+    }
+
+    fun deleteReminder(reminder: ReminderEntity) {
+        viewModelScope.launch { repository.deleteReminder(reminder) }
+    }
+
+    fun addMemoryFact(key: String, value: String) {
+        viewModelScope.launch {
+            if (key.isNotBlank() && value.isNotBlank()) {
+                repository.saveMemoryFact(key, value)
+            }
+        }
+    }
+
+    fun toggleMemoryFact(fact: MemoryFactEntity) {
+        viewModelScope.launch { repository.toggleMemoryFact(fact) }
+    }
+
+    fun deleteMemoryFact(fact: MemoryFactEntity) {
+        viewModelScope.launch { repository.deleteMemoryFact(fact) }
+    }
+
+    fun runWebResearch(query: String) {
+        if (query.isBlank()) return
+        viewModelScope.launch {
+            _researchLoading.value = true
+            webResearchClient.search(query).onSuccess {
+                _researchResult.value = it
+            }
+            _researchLoading.value = false
+        }
+    }
+}
+
+class AutomationViewModel(
+    private val automationManager: PhoneAutomationManager
+) : ViewModel() {
+
+    val flashlightOn: StateFlow<Boolean> = automationManager.flashlightOn
+
+    private val _lastOutcome = MutableStateFlow<AutomationOutcome?>(null)
+    val lastOutcome: StateFlow<AutomationOutcome?> = _lastOutcome.asStateFlow()
+
+    fun getVolumePercent(): Int = automationManager.getCurrentVolumePercent()
+    fun setVolumePercent(pct: Int) {
+        _lastOutcome.value = automationManager.setVolumePercent(pct)
+    }
+
+    fun getBrightnessPercent(): Int = automationManager.getCurrentBrightnessPercent()
+    fun setBrightnessPercent(pct: Int) {
+        _lastOutcome.value = automationManager.setBrightnessPercent(pct)
+    }
+
+    fun toggleFlashlight() {
+        _lastOutcome.value = automationManager.setFlashlight(!flashlightOn.value)
+    }
+
+    fun checkBattery() {
+        _lastOutcome.value = automationManager.readBatteryStatus()
+    }
+
+    fun runIntent(intent: AssistantIntent) {
+        _lastOutcome.value = automationManager.execute(intent)
+    }
+
+    fun confirmAction(action: PendingSensitiveAction) {
+        _lastOutcome.value = when (action) {
+            is PendingSensitiveAction.Call -> automationManager.executeConfirmedCall(action.target)
+            is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(action.recipient, action.body)
+        }
+    }
+
+    fun dismissPending() {
+        _lastOutcome.value = _lastOutcome.value?.copy(pendingConfirmation = null)
+    }
+}

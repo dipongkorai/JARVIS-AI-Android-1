@@ -1,0 +1,26 @@
+package com.jarvisai.assistant.navigation
+
+object JarvisRoutes {
+    const val SPLASH = "splash"
+    const val ONBOARDING = "onboarding"
+    const val HOME = "home"
+    const val CHAT = "chat"
+    const val VOICE_ASSISTANT = "voice_assistant"
+    const val HOLOGRAPHIC_ORB = "holographic_orb"
+    const val PROVIDER_SETTINGS = "provider_settings"
+    const val API_KEY_MANAGEMENT = "api_key_management"
+    const val ELEVENLABS_SETTINGS = "elevenlabs_settings"
+    const val VOICE_PROFILE_MANAGER = "voice_profile_manager"
+    const val LANGUAGE_SETTINGS = "language_settings"
+    const val PERSONALIZATION = "personalization"
+    const val PHONE_AUTOMATION = "phone_automation"
+    const val PERMISSION_DASHBOARD = "permission_dashboard"
+    const val SERVICE_DIAGNOSTICS = "service_diagnostics"
+    const val QUICK_ACTIONS = "quick_actions"
+    const val NOTES_REMINDERS = "notes_reminders"
+    const val CONVERSATION_HISTORY = "conversation_history"
+    const val USER_MEMORY = "user_memory"
+    const val OCR_QR_TOOLS = "ocr_qr_tools"
+    const val WEB_RESEARCH = "web_research"
+    const val ABOUT = "about"
+}

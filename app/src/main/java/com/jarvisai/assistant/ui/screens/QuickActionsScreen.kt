@@ -1,0 +1,92 @@
+package com.jarvisai.assistant.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jarvisai.assistant.navigation.JarvisRoutes
+import com.jarvisai.assistant.services.AssistantServiceState
+import com.jarvisai.assistant.services.JarvisServiceController
+import com.jarvisai.assistant.services.ServiceStatusBus
+import com.jarvisai.assistant.ui.components.GlassCard
+import com.jarvisai.assistant.ui.components.JarvisHudBackground
+import com.jarvisai.assistant.ui.components.JarvisReactorOrb
+import com.jarvisai.assistant.ui.components.JarvisTopBar
+import com.jarvisai.assistant.ui.components.OrbStateBus
+import com.jarvisai.assistant.ui.theme.JarvisColors
+
+/** Quick actions opened by a single tap on the floating orb. */
+@Composable
+fun QuickActionsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
+    val context = LocalContext.current
+    val orbState by OrbStateBus.state.collectAsState()
+    val lowPower by OrbStateBus.lowPower.collectAsState()
+    val wake by ServiceStatusBus.wake.collectAsState()
+
+    JarvisHudBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            JarvisTopBar(title = "JARVIS Quick Actions", subtitle = "Tap shortcut from the floating orb", onBack = onBack)
+
+            JarvisReactorOrb(size = 120.dp, state = orbState, lowPower = lowPower)
+
+            GlassCard {
+                Text("VOICE", style = MaterialTheme.typography.labelMedium, color = JarvisColors.NeonCyan)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(modifier = Modifier.weight(1f), onClick = { onNavigate(JarvisRoutes.VOICE_ASSISTANT) }) {
+                        Text("Voice Console")
+                    }
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = { onNavigate(JarvisRoutes.CHAT) }) {
+                        Text("AI Chat")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("CURRENT VOICE MODE: ${orbState.name}", fontSize = 12.sp, color = JarvisColors.TextSecondary)
+            }
+
+            GlassCard {
+                Text("BACKGROUND", style = MaterialTheme.typography.labelMedium, color = JarvisColors.ElectricPurple)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (wake.state == AssistantServiceState.PAUSED) JarvisServiceController.resumeWake(context)
+                            else JarvisServiceController.pauseWake(context)
+                        }
+                    ) { Text(if (wake.state == AssistantServiceState.PAUSED) "Resume mic" else "Pause mic") }
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = { onNavigate(JarvisRoutes.SERVICE_DIAGNOSTICS) }) {
+                        Text("Diagnostics")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { JarvisServiceController.stopOrb(context) }) {
+                    Text("Hide floating orb")
+                }
+            }
+        }
+    }
+}
