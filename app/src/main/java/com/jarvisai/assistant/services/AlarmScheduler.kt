@@ -86,6 +86,10 @@ class AlarmReceiver : BroadcastReceiver() {
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
             .setSound(Settings.System.DEFAULT_ALARM_ALERT_URI)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(trigger.toInt(), notification) }
+        try {
+            NotificationManagerCompat.from(context).notify(trigger.toInt(), notification)
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS can be revoked; the exact alarm still fired silently.
+        }
     }
 }
