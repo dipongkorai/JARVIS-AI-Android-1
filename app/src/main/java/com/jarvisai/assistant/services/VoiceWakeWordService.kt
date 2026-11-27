@@ -166,37 +166,36 @@ class VoiceWakeWordService : LifecycleService() {
                 recognizer.startListening(
                     language = settings.language,
                     onFinalResult = { text ->
-                        if (targetPhrase !in text.lowercase()) {
-                            cycleCompleted = true
-                            return@onFinalResult
-                        }
-
-                        WakeWordEventBus.emitWake(text)
-                        val command = IntentParser.stripWakePhrase(text, settings.wakeWordPhrase)
-                        if (command.isBlank()) {
-                            // Only the wake phrase was spoken. Listen once more for the actual
-                            // command and execute it without pulling JARVIS to the foreground.
-                            recognizer.startListening(
-                                language = settings.language,
-                                onFinalResult = { spokenCommand ->
-                                    serviceScope.launch {
-                                        try {
-                                            backgroundCommandDispatcher.process(spokenCommand)
-                                        } finally {
-                                            cycleCompleted = true
+                        if (targetPhrase in text.lowercase()) {
+                            WakeWordEventBus.emitWake(text)
+                            val command = IntentParser.stripWakePhrase(text, settings.wakeWordPhrase)
+                            if (command.isBlank()) {
+                                // Only the wake phrase was spoken. Listen once more for the actual
+                                // command and execute it without pulling JARVIS to the foreground.
+                                recognizer.startListening(
+                                    language = settings.language,
+                                    onFinalResult = { spokenCommand ->
+                                        serviceScope.launch {
+                                            try {
+                                                backgroundCommandDispatcher.process(spokenCommand)
+                                            } finally {
+                                                cycleCompleted = true
+                                            }
                                         }
+                                    },
+                                    onError = { cycleCompleted = true }
+                                )
+                            } else {
+                                serviceScope.launch {
+                                    try {
+                                        backgroundCommandDispatcher.process(command)
+                                    } finally {
+                                        cycleCompleted = true
                                     }
-                                },
-                                onError = { cycleCompleted = true }
-                            )
-                        } else {
-                            serviceScope.launch {
-                                try {
-                                    backgroundCommandDispatcher.process(command)
-                                } finally {
-                                    cycleCompleted = true
                                 }
                             }
+                        } else {
+                            cycleCompleted = true
                         }
                     },
                     onError = { message ->
