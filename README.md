@@ -1,45 +1,93 @@
-# JARVIS AI — Complete Android Voice & Holographic Assistant
+<div align="center">
 
-<p align="center">
-  <img src="branding/banners/jarvis-banner.png" alt="JARVIS AI Banner" width="760" />
-</p>
+# JARVIS AI
 
-**JARVIS AI** (`com.jarvisai.assistant`) is a modern, production-structured native Android AI assistant built with **Kotlin**, **Jetpack Compose (Material 3)**, **MVVM + Clean Architecture**, **Koin DI**, **Room Database**, **OkHttp SSE Streaming**, **ElevenLabs Neural TTS**, **ML Kit Vision (OCR & QR)**, and **Android Keystore AES-256-GCM** credential encryption.
+**A native Android voice & holographic assistant with seven AI providers.**
 
----
+![Developer](https://img.shields.io/badge/Developer-DIPONGKOR-2F6BFF?style=for-the-badge)
+![Role](https://img.shields.io/badge/App%20Developer%20%7C%20Web%20Developer%20%7C%20AI%20Enthusiast-3DE0FF?style=flat-square&color=3DE0FF)
+![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 
-## Core Capabilities
+<img src="branding/banners/jarvis-banner.png" alt="JARVIS AI banner" width="760" />
 
-- **7 AI Providers with Independent Encrypted Keys:** OpenAI, Groq, OpenRouter, DeepSeek, Mistral, Together AI, and Cerebras — each with isolated Android Keystore slots, custom model IDs, live `/models` discovery, custom endpoints, and Server-Sent Events (SSE) token streaming.
-- **Hybrid Multilingual Voice Engine:** Selectable **Bengali (`bn-BD`, priority)**, **English (`en-US`)**, and **Hindi (`hi-IN`)** speech recognition with real-time RMS audio visualization. Android `TextToSpeech` is primary and offline-capable; configurable cloud TTS is a fallback; ElevenLabs is optional premium synthesis. Status reports the *measured* offline/online voice mode, never a guessed one.
-- **Voice Settings & Installation Guidance:** Choose voice engine, installed system voice, speed, pitch, ElevenLabs enable/key/profile, and online endpoint. Bengali voice availability is checked live, with a shortcut to system voice installation when a `bn-BD` voice is missing.
-- **ElevenLabs + Native Android TTS Fallback:** Neural voice synthesis via `eleven_multilingual_v2`, custom Voice IDs, voice profile management, account voice syncing, and graceful fallback to Android `TextToSpeech` or cloud TTS when disabled, unkeyed, or offline.
-- **Holographic Floating Orb & Wake-Word Service:** Draggable `WindowManager` overlay orb (`SYSTEM_ALERT_WINDOW`) with six animated states and optimized low-power mode, plus a permission-gated foreground microphone wake-word service (`Hey Jarvis`). Explicit Running / Paused / Stopped / Permission Required states, status notifications, and safe restart are shared across the UI and services.
-- **Service Diagnostics & Quick Actions:** One dashboard for FGS state, permissions, Bengali voice status, selected engine, battery optimization, wake-word state, wake lock, last error, and restart; a configurable quick-actions screen for common orb taps.
-- **Android-Compliant Phone Automation:** Volume, brightness (`WRITE_SETTINGS`), flashlight (`CameraManager`), battery telemetry, generic app launching, Wi-Fi/Bluetooth settings panels, Accessibility-based screenshot & power dialog, YouTube voice search, media controls, and confirmation-gated Calls/SMS.
-- **Productivity & Vision Suite:** Room-backed Conversation History, Notes & Reminders, User-Controlled Memory injection, DuckDuckGo/Wikipedia Web Research, and on-device Google ML Kit OCR + QR Scanner.
+</div>
 
 ---
 
-## Project Structure
+## Overview
 
-- `app/` — Full Android application (`presentation`, `domain`, `data`, `network`, `providers`, `voice`, `automation`, `security`, `database`, `services`, `permissions`, `navigation`, `ui`, `utils`)
-- `branding/` — Production logos, 512px icon, adaptive icon layers, holographic orb, HUD background, and branding banner
-- `docs/` — Detailed technical documentation (`ARCHITECTURE.md`, `API_SETUP.md`, `ELEVENLABS_SETUP.md`, `PERMISSIONS_GUIDE.md`, `BUILD_GUIDE.md`, `PROJECT_OVERVIEW.md`, `MASTER_UPDATE.md`, `TEST_REPORT.md`)
-- `.github/workflows/android.yml` — Automated unit tests, lint checks, and debug APK builds with Android SDK 35 provisioning
+JARVIS AI (`com.jarvisai.assistant`) is a production-structured native Android assistant built with Kotlin, Jetpack Compose (Material 3), MVVM + Clean Architecture, Koin DI, Room, OkHttp SSE streaming, ElevenLabs neural TTS, ML Kit vision and Android Keystore AES-256-GCM credential encryption.
 
----
+## Features
 
-## Quick Start
+- **7 AI providers** — OpenAI, Groq, OpenRouter, DeepSeek, Mistral, Together AI and Cerebras, each with an isolated encrypted key slot, custom model IDs, `/models` discovery, custom endpoints and SSE token streaming.
+- **Hybrid multilingual voice** — Bengali (`bn-BD`, priority), English (`en-US`) and Hindi (`hi-IN`) speech recognition, live RMS visualizer, native offline-capable `TextToSpeech`, optional cloud TTS and ElevenLabs premium synthesis.
+- **Voice settings** — engine, system voice, speed, pitch, ElevenLabs key/profile, plus live Bengali voice availability check and a shortcut to install a `bn-BD` voice.
+- **Holographic floating orb & wake word** — draggable `WindowManager` overlay with six animated states, and a permission-gated foreground microphone service ("Hey Jarvis") with explicit Running / Paused / Stopped / Permission Required states.
+- **Diagnostics & quick actions** — FGS state, permissions, voice status, battery optimization, wake-word state, wake lock, last error and restart in one dashboard.
+- **Phone automation** — volume, brightness, flashlight, battery telemetry, app launching, Wi-Fi/Bluetooth panels, screenshot/power dialog, YouTube voice search, media controls, and confirmation-gated Calls/SMS.
+- **Productivity & vision** — Room conversation history, notes & reminders, user-controlled memory injection, DuckDuckGo/Wikipedia research, and on-device ML Kit OCR + QR scanner.
 
-1. Open the root directory in **Android Studio** (Ladybug or newer) with **JDK 17** and **Android SDK Platform 35**.
-2. Build & run unit tests:
-   ```sh
-   ./gradlew testDebugUnitTest
-   ./gradlew assembleDebug
-   ```
-3. Launch the app, complete onboarding, add your provider API key(s) in **API Key Management**, and start chatting or speaking.
+## Technology stack
 
-See [docs/BUILD_GUIDE.md](docs/BUILD_GUIDE.md), [docs/MASTER_UPDATE.md](docs/MASTER_UPDATE.md), and [docs/API_SETUP.md](docs/API_SETUP.md) for full details. Build/test verification status is recorded honestly in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+| Layer | Technology |
+|---|---|
+| Language / UI | Kotlin, Jetpack Compose, Material 3 |
+| Architecture | MVVM, Clean Architecture, Koin DI |
+| Network | OkHttp SSE streaming |
+| Storage | Room, EncryptedSharedPreferences / Android Keystore |
+| AI / Voice | 7 LLM providers, ElevenLabs, Android TTS |
+| Build / CI | Gradle Kotlin DSL, GitHub Actions (SDK 35) |
 
-> **Force Stop note:** Android blocks app-initiated recovery after an explicit Force Stop. Opt-in boot recovery records a pending flag and restores services at the next app launch, only when permissions are still granted; Android 14+ does not allow microphone foreground service startup directly from `BOOT_COMPLETED`.
+## Project structure
+
+```
+app/          presentation, domain, data, network, providers, voice,
+              automation, security, database, services, permissions,
+              navigation, ui, utils
+branding/     logos, 512px icon, adaptive icons, orb, HUD background, banner
+docs/         ARCHITECTURE, API_SETUP, ELEVENLABS_SETUP, PERMISSIONS_GUIDE,
+              BUILD_GUIDE, PROJECT_OVERVIEW, MASTER_UPDATE, TEST_REPORT
+```
+
+## Installation
+
+1. Android Studio (Ladybug or newer), JDK 17 and Android SDK Platform 35.
+2. Clone/open the repository root.
+3. Build: `./gradlew testDebugUnitTest && ./gradlew assembleDebug`.
+4. Install `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Configuration
+
+Add provider keys in the in-app **API Key Management** screen; each provider is stored in its own Keystore slot. See [`docs/API_SETUP.md`](docs/API_SETUP.md) and [`docs/ELEVENLABS_SETUP.md`](docs/ELEVENLABS_SETUP.md). No key values are committed to this repository.
+
+## Usage
+
+Launch the app, complete onboarding, add at least one provider key, then chat or speak. Enable the overlay orb and wake-word service only after reviewing the permission prompts. The diagnostics dashboard reports actual service/voice state.
+
+## Security notes
+
+- Keys are encrypted with AES-256-GCM in Android Keystore and kept per provider.
+- Overlay (`SYSTEM_ALERT_WINDOW`), microphone and call/SMS access are opt-in; Calls/SMS require explicit confirmation.
+- Force-stopped apps cannot self-restart on Android; boot recovery is an opt-in flag and Android 14+ blocks microphone FGS startup from `BOOT_COMPLETED`.
+
+## Build and deployment
+
+GitHub Actions (`.github/workflows/android.yml`) provisions SDK 35, runs unit tests/lint and uploads a debug APK. See [`docs/BUILD_GUIDE.md`](docs/BUILD_GUIDE.md) and [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md).
+
+## Roadmap
+
+Planned work is tracked in [`docs/MASTER_UPDATE.md`](docs/MASTER_UPDATE.md); no unimplemented capability is presented as released here.
+
+## Contributing
+
+Issues and pull requests are welcome via the repository's Issues tab. Keep source changes small and verified; do not commit credentials.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+## Developer
+
+**DIPONGKOR** · App Developer | Web Developer | AI Enthusiast
+[GitHub](https://github.com/dipongkorray553-crypto)
