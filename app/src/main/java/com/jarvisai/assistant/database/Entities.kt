@@ -59,7 +59,12 @@ data class MemoryFactEntity(
     val factKey: String,
     val factValue: String,
     val enabled: Boolean = true,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val source: String = "manual",
+    val confidence: Double = 1.0,
+    val expiresAt: Long? = null,
+    val project: String = "",
+    val approved: Boolean = true
 )
 
 @Entity(tableName = "voice_profiles")

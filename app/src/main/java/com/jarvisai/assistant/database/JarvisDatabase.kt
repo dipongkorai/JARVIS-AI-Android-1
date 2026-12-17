@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,7 @@ import kotlinx.coroutines.launch
         MemoryFactEntity::class,
         VoiceProfileEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class JarvisDatabase : RoomDatabase() {
@@ -29,6 +30,17 @@ abstract class JarvisDatabase : RoomDatabase() {
     abstract fun voiceProfileDao(): VoiceProfileDao
 
     companion object {
+        /** Phase 3 typed memory columns; existing rows become approved manual facts. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE memory_facts ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+                db.execSQL("ALTER TABLE memory_facts ADD COLUMN confidence REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE memory_facts ADD COLUMN expiresAt INTEGER")
+                db.execSQL("ALTER TABLE memory_facts ADD COLUMN project TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE memory_facts ADD COLUMN approved INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun build(context: Context): JarvisDatabase {
             lateinit var instance: JarvisDatabase
             instance = Room.databaseBuilder(
@@ -36,6 +48,7 @@ abstract class JarvisDatabase : RoomDatabase() {
                 JarvisDatabase::class.java,
                 "jarvis_assistant.db"
             )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

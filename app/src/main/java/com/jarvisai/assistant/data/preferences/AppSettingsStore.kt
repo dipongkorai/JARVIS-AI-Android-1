@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.jarvisai.assistant.providers.AiProviderType
@@ -60,6 +61,7 @@ data class JarvisSettings(
     val backgroundCommandMode: Boolean = false,
     val streamingEnabled: Boolean = true,
     val memoryEnabled: Boolean = true,
+    val memoryRetentionDays: Int = 0,
     val customSystemPrompt: String = ""
 )
 
@@ -88,6 +90,7 @@ class AppSettingsStore(private val context: Context) {
         val BACKGROUND_COMMAND_MODE = booleanPreferencesKey("background_command_mode")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
+        val MEMORY_RETENTION_DAYS = intPreferencesKey("memory_retention_days")
         val CUSTOM_SYSTEM_PROMPT = stringPreferencesKey("custom_system_prompt")
 
         fun modelFor(providerId: String) = stringPreferencesKey("model_$providerId")
@@ -118,6 +121,7 @@ class AppSettingsStore(private val context: Context) {
             backgroundCommandMode = prefs[Keys.BACKGROUND_COMMAND_MODE] ?: false,
             streamingEnabled = prefs[Keys.STREAMING_ENABLED] ?: true,
             memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
+            memoryRetentionDays = prefs[Keys.MEMORY_RETENTION_DAYS] ?: 0,
             customSystemPrompt = prefs[Keys.CUSTOM_SYSTEM_PROMPT] ?: ""
         )
     }
@@ -232,6 +236,10 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setMemoryEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.MEMORY_ENABLED] = enabled }
+    }
+
+    suspend fun setMemoryRetentionDays(days: Int) {
+        context.dataStore.edit { it[Keys.MEMORY_RETENTION_DAYS] = days.coerceIn(0, 365) }
     }
 
     suspend fun setCustomSystemPrompt(prompt: String) {

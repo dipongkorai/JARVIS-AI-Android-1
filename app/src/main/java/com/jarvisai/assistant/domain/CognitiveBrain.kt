@@ -19,6 +19,10 @@ class CognitiveBrain {
     val contextEngine: ContextAwarenessEngine = ContextAwarenessEngine
     val workingMemory: WorkingMemory = WorkingMemory()
     val longTermMemory: LongTermMemory = InMemoryLongTermMemory()
+    val memoryRetrieval: MemoryRetrieval = MemoryRetrieval
+    val memoryRetention: MemoryRetention = MemoryRetention
+    val memoryExport: MemoryExport = MemoryExport
+    val memoryInferenceEngine: MemoryInferenceEngine = MemoryInferenceEngine
     val episodicMemory: EpisodicMemory = InMemoryEpisodicMemory()
     val knowledgeGraph: KnowledgeGraph = KnowledgeGraph()
     val planningEngine: PlanningEngine = PlanningEngine()

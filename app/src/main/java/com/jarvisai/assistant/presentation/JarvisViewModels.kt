@@ -12,6 +12,9 @@ import com.jarvisai.assistant.data.repository.ChatRepository
 import com.jarvisai.assistant.data.repository.ProductivityRepository
 import com.jarvisai.assistant.database.ConversationEntity
 import com.jarvisai.assistant.database.MemoryFactEntity
+import com.jarvisai.assistant.domain.brain.MemoryCandidate
+import com.jarvisai.assistant.domain.brain.MemoryRetention
+import com.jarvisai.assistant.domain.brain.PersonalityProfile
 import com.jarvisai.assistant.database.MessageEntity
 import com.jarvisai.assistant.database.NoteEntity
 import com.jarvisai.assistant.database.ReminderEntity
@@ -80,6 +83,9 @@ class ChatViewModel(
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private val _pendingMemoryCandidates = MutableStateFlow<List<MemoryCandidate>>(emptyList())
+    val pendingMemoryCandidates: StateFlow<List<MemoryCandidate>> = _pendingMemoryCandidates.asStateFlow()
 
     val conversations: StateFlow<List<ConversationEntity>> =
         chatRepository.observeConversations()
@@ -180,6 +186,17 @@ class ChatViewModel(
             )
 
             chatRepository.saveMessage(convId, "user", text)
+
+            // Conservative memory suggestions are only proposed; nothing is saved without user confirmation.
+            if (settings.memoryEnabled) {
+                val candidates = cognitiveBrain.memoryInferenceEngine.inferCandidates(text, System.currentTimeMillis())
+                if (candidates.isNotEmpty()) {
+                    val existing = _pendingMemoryCandidates.value
+                    _pendingMemoryCandidates.value = existing + candidates.filter { candidate ->
+                        existing.none { it.key == candidate.key && it.value == candidate.value }
+                    }
+                }
+            }
 
             // Explicit command chains are validated as a whole, then executed step by step.
             val commandSequence = (plan as? CognitivePlan.LocalActions)?.actions.orEmpty()
@@ -430,6 +447,27 @@ class ChatViewModel(
         )
     }
 
+    fun confirmMemoryCandidate(candidate: MemoryCandidate) {
+        viewModelScope.launch {
+            val settings = settingsStore.settingsFlow.first()
+            val expiresAt = MemoryRetention.expiryFor(System.currentTimeMillis(), settings.memoryRetentionDays)
+            productivityRepository.saveMemoryFact(
+                key = candidate.key,
+                value = candidate.value,
+                source = candidate.source,
+                confidence = candidate.confidence,
+                expiresAt = expiresAt
+            )
+            _pendingMemoryCandidates.value = _pendingMemoryCandidates.value.filterNot { it == candidate }
+            _uiState.value = _uiState.value.copy(statusBanner = "Saved to memory: ${candidate.key}")
+        }
+    }
+
+    fun dismissMemoryCandidate(candidate: MemoryCandidate) {
+        _pendingMemoryCandidates.value = _pendingMemoryCandidates.value.filterNot { it == candidate }
+        _uiState.value = _uiState.value.copy(statusBanner = "Memory suggestion dismissed.")
+    }
+
     fun clearNavigationTrigger() {
         _uiState.value = _uiState.value.copy(navigationTrigger = null)
     }
@@ -460,6 +498,7 @@ class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), JarvisSettings())
 
     val personalization: StateFlow<PersonalizationSettings> = personalizationStore.settings
+    val personality: StateFlow<PersonalityProfile> = personalizationStore.personality
 
     val voiceStatus: StateFlow<VoiceStatusSnapshot> = voiceOutput.voiceStatus
     val availableVoices: StateFlow<List<TtsVoiceOption>> = voiceOutput.availableVoices
@@ -720,6 +759,22 @@ class SettingsViewModel(
         viewModelScope.launch { settingsStore.setMemoryEnabled(enabled) }
     }
 
+    fun setMemoryRetentionDays(days: Int) {
+        viewModelScope.launch { settingsStore.setMemoryRetentionDays(days) }
+    }
+
+    fun setResponseLengthPolicy(policy: String) {
+        personalizationStore.setResponseLengthPolicy(policy)
+    }
+
+    fun setTone(tone: String) {
+        personalizationStore.setTone(tone)
+    }
+
+    fun setEmotionTonePreference(preference: String) {
+        personalizationStore.setEmotionTonePreference(preference)
+    }
+
     fun setCustomSystemPrompt(prompt: String) {
         viewModelScope.launch { settingsStore.setCustomSystemPrompt(prompt) }
     }
@@ -744,8 +799,13 @@ class SettingsViewModel(
 
 class ProductivityViewModel(
     private val repository: ProductivityRepository,
-    private val webResearchClient: WebResearchClient
+    private val webResearchClient: WebResearchClient,
+    private val settingsStore: AppSettingsStore
 ) : ViewModel() {
+
+    init {
+        viewModelScope.launch { repository.purgeExpiredMemoryFacts() }
+    }
 
     val notes: StateFlow<List<NoteEntity>> = repository.observeNotes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -785,10 +845,32 @@ class ProductivityViewModel(
         viewModelScope.launch { repository.deleteReminder(reminder) }
     }
 
-    fun addMemoryFact(key: String, value: String) {
+    fun addMemoryFact(key: String, value: String, project: String = "") {
         viewModelScope.launch {
             if (key.isNotBlank() && value.isNotBlank()) {
-                repository.saveMemoryFact(key, value)
+                val retentionDays = settingsStore.settingsFlow.first().memoryRetentionDays
+                repository.saveMemoryFact(
+                    key = key,
+                    value = value,
+                    project = project,
+                    source = "manual",
+                    confidence = 1.0,
+                    expiresAt = MemoryRetention.expiryFor(System.currentTimeMillis(), retentionDays)
+                )
+            }
+        }
+    }
+
+    fun updateMemoryFact(fact: MemoryFactEntity, key: String, value: String, project: String) {
+        viewModelScope.launch {
+            if (key.isNotBlank() && value.isNotBlank()) {
+                repository.updateMemoryFact(
+                    fact.copy(
+                        factKey = key.trim(),
+                        factValue = value.trim(),
+                        project = project.trim()
+                    )
+                )
             }
         }
     }
@@ -799,6 +881,14 @@ class ProductivityViewModel(
 
     fun deleteMemoryFact(fact: MemoryFactEntity) {
         viewModelScope.launch { repository.deleteMemoryFact(fact) }
+    }
+
+    fun forgetAllMemoryFacts() {
+        viewModelScope.launch { repository.forgetAllMemoryFacts() }
+    }
+
+    fun exportMemoryFacts(onReady: (String) -> Unit) {
+        viewModelScope.launch { onReady(repository.exportMemoryFacts()) }
     }
 
     fun runWebResearch(query: String) {

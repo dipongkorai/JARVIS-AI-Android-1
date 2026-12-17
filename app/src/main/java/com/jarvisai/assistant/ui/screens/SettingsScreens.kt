@@ -4,6 +4,7 @@ import android.content.Intent
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.jarvisai.assistant.R
 import com.jarvisai.assistant.data.preferences.AssistantLanguage
 import com.jarvisai.assistant.data.preferences.JarvisSettings
+import com.jarvisai.assistant.database.MemoryFactEntity
+import com.jarvisai.assistant.domain.brain.PersonalityEngine
 import com.jarvisai.assistant.navigation.JarvisRoutes
 import com.jarvisai.assistant.presentation.ProductivityViewModel
 import com.jarvisai.assistant.presentation.SettingsViewModel
@@ -659,6 +662,7 @@ fun PersonalizationSettingsScreen(
     onBack: () -> Unit
 ) {
     val personalization by settingsViewModel.personalization.collectAsState()
+    val personality by settingsViewModel.personality.collectAsState()
     val feedback by settingsViewModel.feedbackMessage.collectAsState()
     var nameDraft by remember(personalization.preferredName) {
         mutableStateOf(personalization.preferredName)
@@ -743,6 +747,64 @@ fun PersonalizationSettingsScreen(
                     color = JarvisColors.TextSecondary
                 )
             }
+
+            GlassCard(borderColor = JarvisColors.ElectricPurple.copy(alpha = 0.5f)) {
+                Text("PERSONALITY PROFILE", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Explicit style preferences only. JARVIS changes these only when you choose them and never claims emotions or consciousness.",
+                    fontSize = 11.sp,
+                    color = JarvisColors.TextSecondary
+                )
+                Spacer(Modifier.height(10.dp))
+
+                Text("Response length", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PersonalityEngine.LENGTH_POLICIES.forEach { policy ->
+                        FilterChip(
+                            selected = personality.responseLengthPolicy == policy,
+                            onClick = { settingsViewModel.setResponseLengthPolicy(policy) },
+                            label = { Text(policy.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text("Tone", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PersonalityEngine.TONES.forEach { tone ->
+                        FilterChip(
+                            selected = personality.tone == tone,
+                            onClick = { settingsViewModel.setTone(tone) },
+                            label = { Text(tone.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text("Emotion/tone style preference", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PersonalityEngine.EMOTION_TONE_PREFERENCES.forEach { preference ->
+                        FilterChip(
+                            selected = personality.emotionTonePreference == preference,
+                            onClick = { settingsViewModel.setEmotionTonePreference(preference) },
+                            label = { Text(preference.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -755,15 +817,22 @@ fun UserMemorySettingsScreen(
     onBack: () -> Unit
 ) {
     val facts by productivityViewModel.memoryFacts.collectAsState()
+    val context = LocalContext.current
     var keyInput by remember { mutableStateOf("") }
     var valInput by remember { mutableStateOf("") }
+    var projectInput by remember { mutableStateOf("") }
     var sysPrompt by remember(settings.customSystemPrompt) { mutableStateOf(settings.customSystemPrompt) }
+    var editingFact by remember { mutableStateOf<MemoryFactEntity?>(null) }
+    var editKey by remember { mutableStateOf("") }
+    var editValue by remember { mutableStateOf("") }
+    var editProject by remember { mutableStateOf("") }
+    var showForgetAll by remember { mutableStateOf(false) }
 
     JarvisHudBackground {
         Column(modifier = Modifier.fillMaxSize()) {
             JarvisTopBar(
                 title = "User Memory Settings",
-                subtitle = "Explicit User-Controlled Context Injection",
+                subtitle = "Typed, User-Approved Context",
                 onBack = onBack
             )
 
@@ -801,6 +870,49 @@ fun UserMemorySettingsScreen(
 
                 item {
                     GlassCard {
+                        Text("RETENTION & CONTROLS", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "New facts expire after the selected period. Expired facts are excluded from prompts and purged when this screen opens.",
+                            fontSize = 11.sp,
+                            color = JarvisColors.TextSecondary
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(0 to "Keep forever", 7 to "7 days", 30 to "30 days", 90 to "90 days").forEach { (days, label) ->
+                                FilterChip(
+                                    selected = settings.memoryRetentionDays == days,
+                                    onClick = { settingsViewModel.setMemoryRetentionDays(days) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                productivityViewModel.exportMemoryFacts { json ->
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "JARVIS AI Memory Export")
+                                        putExtra(Intent.EXTRA_TEXT, json)
+                                    }
+                                    context.startActivity(Intent.createChooser(share, "Export JARVIS memory"))
+                                }
+                            }) {
+                                Text("Export JSON")
+                            }
+                            OutlinedButton(onClick = { showForgetAll = true }) {
+                                Text("Forget All", color = JarvisColors.DangerRed)
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    GlassCard {
                         Text("ADD MEMORY FACT", style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
@@ -817,11 +929,20 @@ fun UserMemorySettingsScreen(
                             label = { Text("Fact Value") },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = projectInput,
+                            onValueChange = { projectInput = it },
+                            label = { Text("Project (optional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = {
-                            productivityViewModel.addMemoryFact(keyInput, valInput)
+                            productivityViewModel.addMemoryFact(keyInput, valInput, projectInput)
                             keyInput = ""
                             valInput = ""
+                            projectInput = ""
                         }) {
                             Text("Store Memory")
                         }
@@ -838,6 +959,33 @@ fun UserMemorySettingsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(fact.factKey, fontWeight = FontWeight.Bold, color = JarvisColors.NeonCyan)
                                 Text(fact.factValue, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Source: ${fact.source} • Confidence: ${(fact.confidence.coerceIn(0.0, 1.0) * 100).toInt()}%",
+                                    fontSize = 10.sp,
+                                    color = JarvisColors.TextSecondary
+                                )
+                                if (fact.project.isNotBlank()) {
+                                    Text(
+                                        "Project: ${fact.project}",
+                                        fontSize = 10.sp,
+                                        color = JarvisColors.TextSecondary
+                                    )
+                                }
+                                fact.expiresAt?.let { expiresAt ->
+                                    Text(
+                                        "Expires: ${android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", expiresAt)}",
+                                        fontSize = 10.sp,
+                                        color = JarvisColors.TextSecondary
+                                    )
+                                }
+                            }
+                            IconButton(onClick = {
+                                editKey = fact.factKey
+                                editValue = fact.factValue
+                                editProject = fact.project
+                                editingFact = fact
+                            }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = JarvisColors.NeonCyan)
                             }
                             IconButton(onClick = { productivityViewModel.deleteMemoryFact(fact) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete", tint = JarvisColors.DangerRed)
@@ -847,6 +995,81 @@ fun UserMemorySettingsScreen(
                 }
             }
         }
+    }
+
+    editingFact?.let { fact ->
+        AlertDialog(
+            onDismissRequest = { editingFact = null },
+            containerColor = JarvisColors.SurfaceDark,
+            title = { Text("Edit Memory Fact", color = JarvisColors.NeonCyan) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editKey,
+                        onValueChange = { editKey = it },
+                        label = { Text("Label") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editValue,
+                        onValueChange = { editValue = it },
+                        label = { Text("Fact Value") }
+                    )
+                    OutlinedTextField(
+                        value = editProject,
+                        onValueChange = { editProject = it },
+                        label = { Text("Project (optional)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    productivityViewModel.updateMemoryFact(fact, editKey, editValue, editProject)
+                    editingFact = null
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { editingFact = null }) {
+                    Text("Cancel", color = JarvisColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showForgetAll) {
+        AlertDialog(
+            onDismissRequest = { showForgetAll = false },
+            containerColor = JarvisColors.SurfaceDark,
+            title = { Text("Forget all memory?", color = JarvisColors.DangerRed) },
+            text = {
+                Text(
+                    "This permanently deletes every stored memory fact (enabled and disabled). This cannot be undone.",
+                    color = JarvisColors.TextPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        productivityViewModel.forgetAllMemoryFacts()
+                        showForgetAll = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = JarvisColors.DangerRed,
+                        contentColor = JarvisColors.TextPrimary
+                    )
+                ) {
+                    Text("Delete All")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showForgetAll = false }) {
+                    Text("Cancel", color = JarvisColors.TextSecondary)
+                }
+            }
+        )
     }
 }
 

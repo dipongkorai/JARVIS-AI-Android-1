@@ -379,6 +379,7 @@ fun ChatScreen(
     val messages by chatViewModel.activeMessages.collectAsState()
     val isListening by chatViewModel.isListening.collectAsState()
     val isSpeaking by chatViewModel.isSpeaking.collectAsState()
+    val pendingMemory by chatViewModel.pendingMemoryCandidates.collectAsState()
     var input by remember { mutableStateOf("") }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -399,6 +400,36 @@ fun ChatScreen(
             action = action,
             onConfirm = { chatViewModel.confirmSensitiveAction() },
             onDismiss = { chatViewModel.dismissSensitiveAction() }
+        )
+    }
+
+    pendingMemory.firstOrNull()?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { chatViewModel.dismissMemoryCandidate(candidate) },
+            containerColor = JarvisColors.SurfaceDark,
+            title = { Text("Save to long-term memory?", color = JarvisColors.NeonCyan) },
+            text = {
+                Text(
+                    "Possible personal fact from your message:\n\n${candidate.key}: ${candidate.value}\n\nSource: ${candidate.source} (confidence ${(candidate.confidence * 100).toInt()}%).\n\nSave as user-approved memory? Remembered facts are shared with your AI provider when memory is enabled.",
+                    color = JarvisColors.TextPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { chatViewModel.confirmMemoryCandidate(candidate) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = JarvisColors.NeonCyan,
+                        contentColor = JarvisColors.Obsidian
+                    )
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { chatViewModel.dismissMemoryCandidate(candidate) }) {
+                    Text("Dismiss", color = JarvisColors.TextSecondary)
+                }
+            }
         )
     }
 

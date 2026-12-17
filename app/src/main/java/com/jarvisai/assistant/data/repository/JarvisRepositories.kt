@@ -17,6 +17,12 @@ import com.jarvisai.assistant.domain.PersonalizationPrompt
 import com.jarvisai.assistant.domain.AssistantAgent
 import com.jarvisai.assistant.domain.PersonalizationSettings
 import com.jarvisai.assistant.domain.ProfessionalVoice
+import com.jarvisai.assistant.domain.brain.MemoryExport
+import com.jarvisai.assistant.domain.brain.MemoryFact
+import com.jarvisai.assistant.domain.brain.MemoryQuery
+import com.jarvisai.assistant.domain.brain.MemoryRetrieval
+import com.jarvisai.assistant.domain.brain.PersonalityEngine
+import com.jarvisai.assistant.domain.brain.PersonalityProfile
 import com.jarvisai.assistant.network.ChatMessageDto
 import com.jarvisai.assistant.network.LlmChatClient
 import com.jarvisai.assistant.network.StreamChunk
@@ -95,6 +101,7 @@ class ChatRepository(
         val endpoint = settingsStore.providerEndpointFlow(provider).first()
         val apiKey = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
         val personalization = personalizationStore.current()
+        val personality = personalizationStore.currentPersonalityProfile()
 
         if (apiKey.isBlank()) {
             emit(StreamChunk.Failure("No API key configured for ${provider.displayName}. Open API Key Management to add one."))
@@ -115,7 +122,9 @@ class ChatRepository(
             agentInstruction = agent.instruction,
             memoryEnabled = settings.memoryEnabled,
             personalization = personalization,
-            professionalBengaliVoice = settings.professionalBengaliVoice
+            personality = personality,
+            professionalBengaliVoice = settings.professionalBengaliVoice,
+            userText = userText
         )
 
         val dtoMessages = buildList {
@@ -158,7 +167,9 @@ class ChatRepository(
         agentInstruction: String,
         memoryEnabled: Boolean,
         personalization: PersonalizationSettings,
-        professionalBengaliVoice: Boolean
+        personality: PersonalityProfile,
+        professionalBengaliVoice: Boolean,
+        userText: String
     ): String {
         val base = StringBuilder()
         base.append("You are JARVIS, a refined, intelligent, concise personal AI assistant. ")
@@ -174,21 +185,40 @@ class ChatRepository(
         PersonalizationPrompt.systemInstruction(personalization, language.code)?.let { instruction ->
             base.append('\n').append(instruction).append('\n')
         }
+        base.append('\n').append(PersonalityEngine.instruction(personality, language.code)).append('\n')
         if (customPrompt.isNotBlank()) {
             base.append("\nCustom instructions: ").append(customPrompt).append("\n")
         }
         if (memoryEnabled) {
-            val facts = memoryDao.getEnabledFacts()
-            if (facts.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            val ranked = MemoryRetrieval.rank(
+                memoryDao.getEnabledFacts().map { it.toDomainMemoryFact() },
+                MemoryQuery(text = userText, limit = 15),
+                now
+            )
+            if (ranked.isNotEmpty()) {
                 base.append("\nUser-approved memory context:\n")
-                facts.take(15).forEach { fact ->
-                    base.append("- ${fact.factKey}: ${fact.factValue}\n")
+                ranked.forEach { fact ->
+                    base.append("- ${fact.text}\n")
                 }
             }
         }
         return base.toString().trim()
     }
 }
+
+private fun MemoryFactEntity.toDomainMemoryFact(): MemoryFact = MemoryFact(
+    id = id.toString(),
+    text = "$factKey: $factValue",
+    source = source,
+    timestamp = updatedAt,
+    approved = approved,
+    confidence = confidence,
+    expiresAt = expiresAt,
+    project = project,
+    keywords = MemoryRetrieval.keywords("$factKey $factValue $project"),
+    enabled = enabled
+)
 
 class ProductivityRepository(
     private val noteDao: NoteDao,
@@ -210,13 +240,46 @@ class ProductivityRepository(
     suspend fun deleteReminder(reminder: ReminderEntity) = reminderDao.delete(reminder)
 
     fun observeMemoryFacts(): Flow<List<MemoryFactEntity>> = memoryDao.observeAll()
-    suspend fun saveMemoryFact(key: String, value: String) {
-        memoryDao.upsert(MemoryFactEntity(factKey = key.trim(), factValue = value.trim()))
+
+    suspend fun saveMemoryFact(
+        key: String,
+        value: String,
+        project: String = "",
+        source: String = "manual",
+        confidence: Double = 1.0,
+        expiresAt: Long? = null
+    ) {
+        memoryDao.upsert(
+            MemoryFactEntity(
+                factKey = key.trim(),
+                factValue = value.trim(),
+                source = source.trim().ifBlank { "manual" },
+                confidence = confidence.coerceIn(0.0, 1.0),
+                expiresAt = expiresAt,
+                project = project.trim()
+            )
+        )
     }
+
+    suspend fun updateMemoryFact(fact: MemoryFactEntity) {
+        memoryDao.upsert(fact.copy(updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun toggleMemoryFact(fact: MemoryFactEntity) {
         memoryDao.update(fact.copy(enabled = !fact.enabled, updatedAt = System.currentTimeMillis()))
     }
+
     suspend fun deleteMemoryFact(fact: MemoryFactEntity) = memoryDao.delete(fact)
+
+    suspend fun forgetAllMemoryFacts() {
+        memoryDao.deleteAll()
+    }
+
+    suspend fun purgeExpiredMemoryFacts(now: Long = System.currentTimeMillis()): Int =
+        memoryDao.deleteExpired(now)
+
+    suspend fun exportMemoryFacts(): String =
+        MemoryExport.toJson(memoryDao.getAllFacts().map { it.toDomainMemoryFact() })
 
     fun observeVoiceProfiles(): Flow<List<VoiceProfileEntity>> = voiceProfileDao.observeAll()
     suspend fun getVoiceProfile(voiceId: String): VoiceProfileEntity? = voiceProfileDao.getById(voiceId)

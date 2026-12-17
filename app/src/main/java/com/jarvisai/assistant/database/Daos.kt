@@ -73,6 +73,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_facts WHERE enabled = 1 ORDER BY updatedAt DESC")
     suspend fun getEnabledFacts(): List<MemoryFactEntity>
 
+    @Query("SELECT * FROM memory_facts ORDER BY updatedAt DESC")
+    suspend fun getAllFacts(): List<MemoryFactEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(fact: MemoryFactEntity): Long
 
@@ -81,6 +84,12 @@ interface MemoryDao {
 
     @Delete
     suspend fun delete(fact: MemoryFactEntity)
+
+    @Query("DELETE FROM memory_facts")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM memory_facts WHERE expiresAt IS NOT NULL AND expiresAt <= :now")
+    suspend fun deleteExpired(now: Long): Int
 }
 
 @Dao
