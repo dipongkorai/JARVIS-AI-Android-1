@@ -63,6 +63,7 @@ fun ServiceDiagnosticsScreen(
     val voice by settingsViewModel.voiceStatus.collectAsState()
     val voiceSession by settingsViewModel.voiceSession.collectAsState()
     val providerConfigs by settingsViewModel.providerConfigs.collectAsState()
+    val termuxModels by settingsViewModel.termuxModels.collectAsState()
     val wake by ServiceStatusBus.wake.collectAsState()
     val orb by ServiceStatusBus.orb.collectAsState()
     var permissions by remember { mutableStateOf(PermissionDashboardHelper.snapshot(context)) }
@@ -127,6 +128,24 @@ fun ServiceDiagnosticsScreen(
                     settings.initiativeLevel,
                     settings.initiativeLevel != "OFF",
                     "Engine enforces quiet hours, cooldowns and duplicate prevention. It never uses the microphone or camera without permission."
+                )
+                DiagnosticsRow(
+                    "Active provider / model",
+                    settings.activeProvider.displayName,
+                    activeProviderItem?.hasApiKey == true || settings.activeProvider == com.jarvisai.assistant.providers.AiProviderType.TERMUX_LOCAL,
+                    "Model: ${activeProviderItem?.model ?: settings.activeProvider.defaultModel}. Fallback: Termux routes across discovered models on transient/unavailable errors; on Termux server outage chat falls back to local intelligence."
+                )
+                DiagnosticsRow(
+                    "Termux Local Server",
+                    "Loopback only",
+                    true,
+                    "Default endpoint http://127.0.0.1:3001/v1; cleartext HTTP allowed only for localhost. Gateway token optional and stored encrypted. Use provider settings for Test Connection / model refresh."
+                )
+                DiagnosticsRow(
+                    "Termux gateway models",
+                    termuxModels.size.toString(),
+                    termuxModels.isNotEmpty(),
+                    "Models from the gateway are discovered in provider settings (Test Connection / model discovery)."
                 )
                 DiagnosticsRow(
                     "Bengali TTS voice (bn-BD)",

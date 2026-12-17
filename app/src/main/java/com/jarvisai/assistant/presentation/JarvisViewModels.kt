@@ -29,6 +29,7 @@ import com.jarvisai.assistant.domain.cognitive.CognitiveOrchestrator
 import com.jarvisai.assistant.domain.cognitive.LocalKnowledgeItem
 import com.jarvisai.assistant.domain.PersonalizationReply
 import com.jarvisai.assistant.domain.PersonalizationSettings
+import com.jarvisai.assistant.network.EndpointSecurity
 import com.jarvisai.assistant.network.ElevenLabsClient
 import com.jarvisai.assistant.network.ElevenLabsRemoteVoice
 import com.jarvisai.assistant.network.LlmChatClient
@@ -430,13 +431,44 @@ class ChatViewModel(
                             }
                         }
                         is StreamChunk.Failure -> {
-                            _uiState.value = _uiState.value.copy(
-                                isGenerating = false,
-                                streamingBuffer = "",
-                                errorBanner = chunk.message,
-                                statusBanner = "Error"
-                            )
-                            voiceRecognizer.markProcessingComplete()
+                            val termuxUnavailable = settings.activeProvider == AiProviderType.TERMUX_LOCAL &&
+                                com.jarvisai.assistant.domain.termux.TermuxModelFailure.fromMessage(chunk.message)
+                                    .let { it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.UNAVAILABLE || it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.TIMEOUT || it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.SERVER_ERROR }
+                            if (termuxUnavailable) {
+                                val knowledgeItems = runCatching {
+                                    val savedNotes = productivityRepository.observeNotes().first()
+                                    val memoryFacts = productivityRepository.observeMemoryFacts().first()
+                                    savedNotes.map { note ->
+                                        LocalKnowledgeItem("note-${note.id}", note.title, note.content, "Saved note", note.updatedAt)
+                                    } + memoryFacts.filter { it.enabled }.map { fact ->
+                                        LocalKnowledgeItem("memory-${fact.id}", fact.factKey, fact.factValue, "User memory", fact.updatedAt)
+                                    }
+                                }.getOrDefault(emptyList())
+                                val fallback = cognitiveOrchestrator.enrichOfflineReply(
+                                    baseMessage = "Local Termux server is unavailable. Using local intelligence instead.",
+                                    userText = text,
+                                    languageCode = settings.language.code,
+                                    knowledgeItems = knowledgeItems,
+                                    nowMillis = System.currentTimeMillis()
+                                )
+                                cognitiveOrchestrator.observeAssistantReply(fallback)
+                                chatRepository.saveMessage(convId, "assistant", fallback, "Local Brain (Termux fallback)")
+                                _uiState.value = _uiState.value.copy(
+                                    isGenerating = false,
+                                    streamingBuffer = "",
+                                    errorBanner = null,
+                                    statusBanner = "Termux unavailable · local fallback"
+                                )
+                                if (speakReply) voiceOutput.speak(fallback) else voiceRecognizer.markProcessingComplete()
+                            } else {
+                                _uiState.value = _uiState.value.copy(
+                                    isGenerating = false,
+                                    streamingBuffer = "",
+                                    errorBanner = chunk.message,
+                                    statusBanner = "Error"
+                                )
+                                voiceRecognizer.markProcessingComplete()
+                            }
                         }
                     }
                 }
@@ -626,6 +658,9 @@ class SettingsViewModel(
     private val _remoteModels = MutableStateFlow<List<String>>(emptyList())
     val remoteModels: StateFlow<List<String>> = _remoteModels.asStateFlow()
 
+    val termuxModels: StateFlow<List<String>> = settingsStore.termuxModelsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _remoteVoices = MutableStateFlow<List<ElevenLabsRemoteVoice>>(emptyList())
     val remoteVoices: StateFlow<List<ElevenLabsRemoteVoice>> = _remoteVoices.asStateFlow()
 
@@ -648,7 +683,15 @@ class SettingsViewModel(
     }
 
     fun updateProviderEndpoint(provider: AiProviderType, endpoint: String) {
-        viewModelScope.launch { settingsStore.setProviderEndpoint(provider, endpoint) }
+        val trimmed = endpoint.trim()
+        if (trimmed.isNotEmpty()) {
+            val error = EndpointSecurity.validateEndpoint(trimmed)
+            if (error != null) {
+                _feedbackMessage.value = error
+                return
+            }
+        }
+        viewModelScope.launch { settingsStore.setProviderEndpoint(provider, trimmed) }
     }
 
     fun saveProviderApiKey(provider: AiProviderType, key: String) {
@@ -668,20 +711,43 @@ class SettingsViewModel(
     fun discoverModelsFor(provider: AiProviderType) {
         viewModelScope.launch {
             val key = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
-            if (key.isBlank()) {
+            if (key.isBlank() && provider != AiProviderType.TERMUX_LOCAL) {
                 _feedbackMessage.value = "Enter a ${provider.displayName} API key first to fetch live models."
                 return@launch
             }
             val model = settingsStore.providerModelFlow(provider).first()
             val endpoint = settingsStore.providerEndpointFlow(provider).first()
-            val cfg = ProviderRuntimeConfig(provider, model, endpoint, true)
+            val cfg = ProviderRuntimeConfig(provider, model, endpoint, key.isNotBlank())
             llmChatClient.fetchAvailableModels(cfg, key).fold(
                 onSuccess = {
                     _remoteModels.value = it
+                    if (provider == AiProviderType.TERMUX_LOCAL) {
+                        viewModelScope.launch { settingsStore.setTermuxModels(it) }
+                    }
                     _feedbackMessage.value = "Loaded ${it.size} models from ${provider.displayName}."
                 },
                 onFailure = {
                     _feedbackMessage.value = "Model fetch failed: ${it.message}"
+                }
+            )
+        }
+    }
+
+    fun testConnectionFor(provider: AiProviderType) {
+        viewModelScope.launch {
+            val key = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
+            val model = settingsStore.providerModelFlow(provider).first()
+            val endpoint = settingsStore.providerEndpointFlow(provider).first()
+            val cfg = ProviderRuntimeConfig(provider, model, endpoint, key.isNotBlank())
+            llmChatClient.fetchAvailableModels(cfg, key).fold(
+                onSuccess = {
+                    if (provider == AiProviderType.TERMUX_LOCAL) {
+                        viewModelScope.launch { settingsStore.setTermuxModels(it) }
+                    }
+                    _feedbackMessage.value = "Connection successful: ${it.size} model(s) available from ${provider.displayName}."
+                },
+                onFailure = {
+                    _feedbackMessage.value = "Connection failed: ${it.message}"
                 }
             )
         }

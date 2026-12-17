@@ -109,6 +109,7 @@ class AppSettingsStore(private val context: Context) {
         val CUSTOM_SYSTEM_PROMPT = stringPreferencesKey("custom_system_prompt")
 
         fun modelFor(providerId: String) = stringPreferencesKey("model_$providerId")
+        val TERMUX_MODELS = stringPreferencesKey("termux_models")
         fun endpointFor(providerId: String) = stringPreferencesKey("endpoint_$providerId")
     }
 
@@ -151,6 +152,14 @@ class AppSettingsStore(private val context: Context) {
         prefs[Keys.endpointFor(provider.id)] ?: ""
     }
 
+    val termuxModelsFlow: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.TERMUX_MODELS]
+            ?.split("\n")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+    }
+
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDING_DONE] = completed }
     }
@@ -165,6 +174,14 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setProviderEndpoint(provider: AiProviderType, endpoint: String) {
         context.dataStore.edit { it[Keys.endpointFor(provider.id)] = endpoint.trim() }
+    }
+
+    suspend fun setTermuxModels(models: List<String>) {
+        context.dataStore.edit { prefs ->
+            val cleaned = models.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (cleaned.isEmpty()) prefs.remove(Keys.TERMUX_MODELS)
+            else prefs[Keys.TERMUX_MODELS] = cleaned.joinToString("\n")
+        }
     }
 
     suspend fun setLanguage(language: AssistantLanguage) {

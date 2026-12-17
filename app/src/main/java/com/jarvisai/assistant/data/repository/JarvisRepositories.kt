@@ -15,6 +15,8 @@ import com.jarvisai.assistant.database.VoiceProfileDao
 import com.jarvisai.assistant.database.VoiceProfileEntity
 import com.jarvisai.assistant.domain.PersonalizationPrompt
 import com.jarvisai.assistant.domain.AssistantAgent
+import com.jarvisai.assistant.domain.termux.TermuxModelRouter
+import com.jarvisai.assistant.domain.termux.TermuxTask
 import com.jarvisai.assistant.domain.PersonalizationSettings
 import com.jarvisai.assistant.domain.ProfessionalVoice
 import com.jarvisai.assistant.domain.brain.MemoryExport
@@ -93,18 +95,29 @@ class ChatRepository(
         conversationId: Long,
         userText: String,
         agent: AssistantAgent = AssistantAgent.PERSONAL,
-        supplementalContext: String? = null
+        supplementalContext: String? = null,
+        modelOverride: String? = null
     ): Flow<StreamChunk> = flow {
         val settings = settingsStore.settingsFlow.first()
         val provider = settings.activeProvider
-        val model = settingsStore.providerModelFlow(provider).first()
+        val storedModel = settingsStore.providerModelFlow(provider).first()
+        val model = modelOverride
+            ?: if (provider == AiProviderType.TERMUX_LOCAL) {
+                val availableModels = settingsStore.termuxModelsFlow.first()
+                val task = TermuxTask.fromText(userText)
+                TermuxModelRouter.select(task, availableModels) ?: storedModel
+            } else storedModel
         val endpoint = settingsStore.providerEndpointFlow(provider).first()
         val apiKey = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
         val personalization = personalizationStore.current()
         val personality = personalizationStore.currentPersonalityProfile()
 
-        if (apiKey.isBlank()) {
+        if (apiKey.isBlank() && provider != AiProviderType.TERMUX_LOCAL) {
             emit(StreamChunk.Failure("No API key configured for ${provider.displayName}. Open API Key Management to add one."))
+            return@flow
+        }
+        if (provider == AiProviderType.TERMUX_LOCAL && model.isBlank()) {
+            emit(StreamChunk.Failure("No Termux gateway models discovered. Fetch live models in provider settings first."))
             return@flow
         }
 
@@ -112,8 +125,13 @@ class ChatRepository(
             provider = provider,
             model = model,
             customEndpoint = endpoint,
-            hasApiKey = true
+            hasApiKey = apiKey.isNotBlank()
         )
+        val endpointError = com.jarvisai.assistant.network.EndpointSecurity.validateEndpoint(config.effectiveBaseUrl)
+        if (endpointError != null) {
+            emit(StreamChunk.Failure(endpointError))
+            return@flow
+        }
 
         val history = conversationDao.getMessagesSnapshot(conversationId).takeLast(14)
         val systemPrompt = buildSystemPrompt(
@@ -143,22 +161,65 @@ class ChatRepository(
             add(ChatMessageDto("user", currentPrompt))
         }
 
-        if (settings.streamingEnabled && provider.supportsStreaming) {
-            llmChatClient.streamChat(config, apiKey, dtoMessages).collect { chunk ->
-                emit(chunk)
-            }
+        val candidateModels: List<String> = if (provider == AiProviderType.TERMUX_LOCAL) {
+            val discovered = settingsStore.termuxModelsFlow.first()
+            val routed = TermuxModelRouter.route(TermuxTask.fromText(userText), discovered).orderedModels
+            (if (model.isNotBlank()) listOf(model) + routed else routed).distinct().ifEmpty { listOf(model) }
         } else {
-            val result = llmChatClient.completeWithRetry(config, apiKey, dtoMessages)
-            result.fold(
-                onSuccess = { fullText ->
-                    emit(StreamChunk.Token(fullText))
-                    emit(StreamChunk.Completed)
-                },
-                onFailure = { err ->
-                    emit(StreamChunk.Failure(err.message ?: "Request failed"))
-                }
-            )
+            listOf(model)
         }
+
+        var lastFailure: String? = null
+        for ((index, candidateModel) in candidateModels.withIndex()) {
+            val candidateConfig = config.copy(model = candidateModel)
+            var emittedToken = false
+            var failed: String? = null
+            var completed = false
+            if (settings.streamingEnabled && provider.supportsStreaming) {
+                llmChatClient.streamChat(candidateConfig, apiKey, dtoMessages).collect { chunk ->
+                    when (chunk) {
+                        is StreamChunk.Token -> {
+                            emittedToken = true
+                            emit(chunk)
+                        }
+                        is StreamChunk.Completed -> {
+                            completed = true
+                            emit(chunk)
+                        }
+                        is StreamChunk.Failure -> {
+                            failed = chunk.message
+                        }
+                    }
+                }
+            } else {
+                val result = llmChatClient.completeWithRetry(candidateConfig, apiKey, dtoMessages)
+                result.fold(
+                    onSuccess = { fullText ->
+                        emittedToken = true
+                        completed = true
+                        emit(StreamChunk.Token(fullText))
+                        emit(StreamChunk.Completed)
+                    },
+                    onFailure = { err ->
+                        failed = err.message ?: "Request failed"
+                    }
+                )
+            }
+
+            if (completed) return@flow
+            lastFailure = failed ?: "Request failed"
+            val failureKind = com.jarvisai.assistant.domain.termux.TermuxModelFailure.fromMessage(lastFailure)
+            val canFallback = !emittedToken &&
+                index < candidateModels.lastIndex &&
+                failureKind != null &&
+                com.jarvisai.assistant.domain.termux.TermuxFallbackPolicy.isRetryable(failureKind)
+            if (!canFallback) {
+                emit(StreamChunk.Failure(lastFailure ?: "Request failed"))
+                return@flow
+            }
+            // try next model automatically for transient/unavailable failures
+        }
+        emit(StreamChunk.Failure(lastFailure ?: "No available model responded."))
     }
 
     private suspend fun buildSystemPrompt(
