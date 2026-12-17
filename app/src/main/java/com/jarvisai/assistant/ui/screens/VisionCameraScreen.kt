@@ -52,7 +52,7 @@ import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.ObjectDetector
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.TextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.domain.CognitiveBrain
 import com.jarvisai.assistant.domain.VisionObservation
