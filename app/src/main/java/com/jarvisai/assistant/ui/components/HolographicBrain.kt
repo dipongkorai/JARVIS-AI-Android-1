@@ -135,7 +135,7 @@ fun HolographicBrain(
             }
             val lineAlpha = if (dynamic) intensity else 0.16f
             neuralLinks.forEachIndexed { index, (from, to) ->
-                val pulse = if (dynamic) (0.55f + 0.45f * kotlin.math.sin(Math.toRadians(rotation + index * 31f).toFloat())).coerceIn(0.1f, 1f) else 0.35f
+                val pulse = if (dynamic) (0.55f + 0.45f * kotlin.math.sin(Math.toRadians((rotation + index * 31f).toDouble()).toFloat())).coerceIn(0.1f, 1f) else 0.35f
                 drawLine(
                     color = accent.copy(alpha = lineAlpha * pulse),
                     start = nodeAt(from),
@@ -145,7 +145,7 @@ fun HolographicBrain(
             }
             neuralNodes.indices.forEach { index ->
                 val point = nodeAt(index)
-                val activePulse = if (dynamic) 0.65f + 0.35f * kotlin.math.sin(Math.toRadians(rotation * 1.4f + index * 45f).toFloat()) else 0.4f
+                val activePulse = if (dynamic) 0.65f + 0.35f * kotlin.math.sin(Math.toRadians((rotation * 1.4f + index * 45f).toDouble()).toFloat()) else 0.4f
                 drawCircle(
                     color = if (state == OrbVisualState.ERROR && index % 4 == 0) accent.copy(alpha = activePulse) else JarvisColors.NeonCyan.copy(alpha = activePulse * lineAlpha),
                     radius = (if (state == OrbVisualState.PROCESSING) 2.2f else 1.5f).dp.toPx(),
