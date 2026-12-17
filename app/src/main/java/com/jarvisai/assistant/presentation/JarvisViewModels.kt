@@ -357,10 +357,15 @@ class ChatViewModel(
                     knowledgeItems = knowledgeItems,
                     nowMillis = System.currentTimeMillis()
                 )
-                cognitiveOrchestrator.observeAssistantReply(enrichedReply)
-                chatRepository.saveMessage(convId, "assistant", enrichedReply, "Offline Brain")
+                val personaReply = com.jarvisai.assistant.domain.cognitive.PersonaEngine.shapeOfflineReply(
+                    reply = enrichedReply,
+                    emotion = com.jarvisai.assistant.domain.cognitive.EmotionEngine.assess(text),
+                    languageCode = settings.language.code
+                )
+                cognitiveOrchestrator.observeAssistantReply(personaReply)
+                chatRepository.saveMessage(convId, "assistant", personaReply, "Offline Brain")
                 _uiState.value = _uiState.value.copy(statusBanner = "Offline mode")
-                if (speakReply) voiceOutput.speak(enrichedReply)
+                if (speakReply) voiceOutput.speak(personaReply)
                 return@launch
             }
 

@@ -33,8 +33,13 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -1590,3 +1595,270 @@ fun jarvisLauncherTileSpecs(): List<LauncherTileSpec> = listOf(
     LauncherTileSpec("Diagnostics", "Service & voice health", JarvisRoutes.SERVICE_DIAGNOSTICS, JarvisColors.ModuleAutomation),
     LauncherTileSpec("About JARVIS", "Architecture & version", JarvisRoutes.ABOUT, JarvisColors.NeonCyan)
 )
+
+/** -------------------------------------------------------------------------- */
+/**  HOME DASHBOARD LOWER SECTIONS – real state only, no demo values            */
+/** -------------------------------------------------------------------------- */
+
+@Composable
+private fun DashboardSectionTitle(text: String) {
+    Text(
+        text = text,
+        color = JarvisColors.TextSecondary,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(bottom = 6.dp)
+    )
+}
+
+/** One quick-action tile; every tile navigates to a real screen. */
+data class QuickActionSpec(
+    val title: String,
+    val icon: ImageVector,
+    val route: String,
+    val accent: Color
+)
+
+@Composable
+fun QuickActionsGrid(
+    onAction: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val actions = remember {
+        listOf(
+            QuickActionSpec("AI Chat", Icons.Default.Chat, JarvisRoutes.CHAT, JarvisColors.ModuleChat),
+            QuickActionSpec("Voice", Icons.Default.Mic, JarvisRoutes.VOICE_ASSISTANT, JarvisColors.ModuleVoice),
+            QuickActionSpec("Vision", Icons.Default.PhotoCamera, JarvisRoutes.VISION_CAMERA, JarvisColors.ModuleVision),
+            QuickActionSpec("Controls", Icons.Default.Tune, JarvisRoutes.PHONE_AUTOMATION, JarvisColors.ModuleAutomation),
+            QuickActionSpec("Notes", Icons.Default.EditNote, JarvisRoutes.NOTES_REMINDERS, JarvisColors.ModuleMemory)
+        )
+    }
+    Column(modifier = modifier.fillMaxWidth()) {
+        DashboardSectionTitle("QUICK ACTIONS")
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            actions.forEach { action ->
+                Surface(
+                    onClick = { onAction(action.route) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = action.accent.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, action.accent.copy(alpha = 0.45f)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = action.icon,
+                            contentDescription = action.title,
+                            tint = action.accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = action.title,
+                            color = JarvisColors.TextPrimary,
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Compact status tile; [onClick] always opens the screen that owns the setting. */
+@Composable
+private fun StatusTile(
+    title: String,
+    value: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = JarvisColors.GlassSurface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+            Text(
+                text = title,
+                color = JarvisColors.TextSecondary,
+                fontSize = 8.sp,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = value,
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * System status grid. Every value is supplied by the caller from real app state
+ * (provider settings, wake-word service status, network validation, battery).
+ */
+@Composable
+fun SystemStatusCards(
+    providerLabel: String,
+    termuxLabel: String,
+    memoryEnabled: Boolean,
+    wakeLabel: String,
+    networkLabel: String,
+    batteryLabel: String,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        DashboardSectionTitle("SYSTEM STATUS")
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            StatusTile(
+                title = "AI PROVIDER",
+                value = providerLabel,
+                accent = JarvisColors.NeonCyan,
+                onClick = { onNavigate(JarvisRoutes.PROVIDER_SETTINGS) },
+                modifier = Modifier.weight(1f)
+            )
+            StatusTile(
+                title = "TERMUX LLM",
+                value = termuxLabel,
+                accent = JarvisColors.ModuleAutomation,
+                onClick = { onNavigate(JarvisRoutes.PROVIDER_SETTINGS) },
+                modifier = Modifier.weight(1f)
+            )
+            StatusTile(
+                title = "MEMORY",
+                value = if (memoryEnabled) "Enabled" else "Disabled",
+                accent = JarvisColors.ModuleMemory,
+                onClick = { onNavigate(JarvisRoutes.USER_MEMORY) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            StatusTile(
+                title = "BACKGROUND VOICE",
+                value = wakeLabel,
+                accent = JarvisColors.ModuleVoice,
+                onClick = { onNavigate(JarvisRoutes.VOICE_ASSISTANT) },
+                modifier = Modifier.weight(1f)
+            )
+            StatusTile(
+                title = "NETWORK",
+                value = networkLabel,
+                accent = JarvisColors.SuccessGreen,
+                onClick = { onNavigate(JarvisRoutes.SERVICE_DIAGNOSTICS) },
+                modifier = Modifier.weight(1f)
+            )
+            StatusTile(
+                title = "BATTERY",
+                value = batteryLabel,
+                accent = JarvisColors.NeonCyan,
+                onClick = { onNavigate(JarvisRoutes.SERVICE_DIAGNOSTICS) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/**
+ * Live AI activity. Values come from the chat/view-model state that already
+ * drives the orb, so the panel can never disagree with the voice engine.
+ */
+@Composable
+fun LiveAiActivityPanel(
+    listening: Boolean,
+    partialTranscript: String,
+    thinking: Boolean,
+    awaitingConfirmation: Boolean,
+    speaking: Boolean,
+    recentActions: List<String>,
+    modifier: Modifier = Modifier
+) {
+    val label: String
+    val accent: Color
+    when {
+        listening -> { label = "LISTENING"; accent = JarvisColors.ModuleVoice }
+        thinking -> { label = "THINKING"; accent = JarvisColors.NeonCyan }
+        awaitingConfirmation -> { label = "CONFIRM ACTION"; accent = JarvisColors.ModuleAutomation }
+        speaking -> { label = "SPEAKING"; accent = JarvisColors.ModuleChat }
+        else -> { label = "IDLE"; accent = JarvisColors.TextSecondary }
+    }
+    val active = listening || thinking || awaitingConfirmation || speaking
+
+    GlassPanel(
+        borderColor = accent.copy(alpha = 0.5f),
+        active = active,
+        modifier = modifier
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(8.dp)) { drawCircle(accent) }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "LIVE AI ACTIVITY",
+                color = JarvisColors.TextSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = label,
+                color = accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        if (listening && partialTranscript.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "“${partialTranscript.take(90)}”",
+                color = JarvisColors.TextPrimary,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (recentActions.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            recentActions.take(3).forEach { action ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(4.dp)) { drawCircle(JarvisColors.TextSecondary) }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = action,
+                        color = JarvisColors.TextSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else if (!active) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "No recent activity",
+                color = JarvisColors.TextSecondary,
+                fontSize = 10.sp
+            )
+        }
+    }
+}

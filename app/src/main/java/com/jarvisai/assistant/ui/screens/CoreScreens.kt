@@ -2,7 +2,9 @@ package com.jarvisai.assistant.ui.screens
 
 import android.Manifest
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.BatteryManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -221,6 +223,19 @@ fun HomeDashboardScreen(
 
     val notes by productivityViewModel.notes.collectAsState()
     val reminders by productivityViewModel.reminders.collectAsState()
+
+    // Real battery reading from the sticky battery broadcast; never simulated.
+    val batteryLabel = remember(context) {
+        runCatching {
+            val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            if (level >= 0 && scale > 0) "${level * 100 / scale}%${if (charging) " ⚡" else ""}" else "Unknown"
+        }.getOrDefault("Unknown")
+    }
 
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     val dayFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
@@ -812,6 +827,41 @@ fun HomeDashboardScreen(
                         }
                     }
                 }
+
+                Spacer(Modifier.height(8.dp))
+
+                // ---------- QUICK ACTIONS ----------
+                QuickActionsGrid(onAction = { route -> onNavigate(route) })
+
+                Spacer(Modifier.height(8.dp))
+
+                // ---------- SYSTEM STATUS ----------
+                SystemStatusCards(
+                    providerLabel = settings.activeProvider.displayName,
+                    termuxLabel = if (settings.activeProvider.id == "termux_local") "127.0.0.1:3001" else "Inactive",
+                    memoryEnabled = settings.memoryEnabled,
+                    wakeLabel = when (wakeStatus.state) {
+                        AssistantServiceState.RUNNING -> "Running"
+                        AssistantServiceState.PAUSED -> "Paused"
+                        AssistantServiceState.PERMISSION_REQUIRED -> "Needs mic"
+                        AssistantServiceState.STOPPED -> "Stopped"
+                    },
+                    networkLabel = if (hasInternet) "Online" else "Offline",
+                    batteryLabel = batteryLabel,
+                    onNavigate = { onNavigate(it) }
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // ---------- LIVE AI ACTIVITY ----------
+                LiveAiActivityPanel(
+                    listening = isListening,
+                    partialTranscript = partialTranscript,
+                    thinking = uiState.isGenerating,
+                    awaitingConfirmation = uiState.pendingSensitiveAction != null,
+                    speaking = isSpeaking,
+                    recentActions = activities.map { it.title }
+                )
 
                 Spacer(Modifier.height(16.dp))
             }

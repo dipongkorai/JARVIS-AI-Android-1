@@ -616,8 +616,13 @@ class VoiceOutputEngine(
                 baseRate = settings.speechRate,
                 basePitch = settings.speechPitch
             )
-            tts.setSpeechRate(cadence.rate)
-            tts.setPitch(cadence.pitch)
+            // Emotion-aware delivery: only real TTS rate/pitch controls are used,
+            // and engines that ignore them simply keep their defaults.
+            val emotionTone = com.jarvisai.assistant.domain.cognitive.EmotionEngine.voiceTone(
+                com.jarvisai.assistant.domain.cognitive.EmotionEngine.assess(text).signal
+            )
+            tts.setSpeechRate((cadence.rate * emotionTone.rateFactor).coerceIn(0.5f, 2.0f))
+            tts.setPitch((cadence.pitch * emotionTone.pitchFactor).coerceIn(0.5f, 2.0f))
             val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             check(result != TextToSpeech.ERROR) { "TTS engine rejected the utterance" }
         }.onFailure { err ->

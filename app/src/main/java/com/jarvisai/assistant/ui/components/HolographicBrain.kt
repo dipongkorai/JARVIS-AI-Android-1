@@ -155,11 +155,55 @@ fun HolographicBrain(
             neuralNodes.indices.forEach { index ->
                 val point = nodeAt(index)
                 val activePulse = if (dynamic) 0.65f + 0.35f * kotlin.math.sin(Math.toRadians((rotation * 1.4f + index * 45f).toDouble()).toFloat()) else 0.4f
+                // Layered glow beneath each node gives depth without heavy blur passes.
+                drawCircle(
+                    color = JarvisColors.NeonCyan.copy(alpha = activePulse * lineAlpha * 0.18f),
+                    radius = 6.dp.toPx(),
+                    center = point
+                )
                 drawCircle(
                     color = if (state == OrbVisualState.ERROR && index % 4 == 0) accent.copy(alpha = activePulse) else JarvisColors.NeonCyan.copy(alpha = activePulse * lineAlpha),
                     radius = (if (state == OrbVisualState.PROCESSING || state == OrbVisualState.REASONING) 2.2f else 1.5f).dp.toPx(),
                     center = point
                 )
+            }
+
+            // Rotating energy rings at different speeds and radii for depth.
+            repeat(if (lowPower) 1 else 2) { ring ->
+                val ringRotation = rotation * (if (ring == 0) 1f else -0.6f)
+                drawArc(
+                    color = accent.copy(alpha = (if (dynamic) 0.18f + intensity * 0.5f else 0.14f) * (1f - ring * 0.4f)),
+                    startAngle = ringRotation,
+                    sweepAngle = 110f + breath * 60f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        size.width * (0.10f + ring * 0.05f),
+                        size.height * (0.10f + ring * 0.05f)
+                    ),
+                    size = androidx.compose.ui.geometry.Size(
+                        size.width * (0.80f - ring * 0.10f),
+                        size.height * (0.80f - ring * 0.10f)
+                    ),
+                    style = Stroke(
+                        width = (1.1f - ring * 0.3f).dp.toPx(),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                )
+            }
+
+            // Speaking waveform ring driven by the real TTS state and mic amplitude.
+            if (state == OrbVisualState.SPEAKING || state == OrbVisualState.RESPONDING) {
+                val points = 48
+                val path = androidx.compose.ui.graphics.Path()
+                for (i in 0..points) {
+                    val angle = Math.toRadians(i * 360.0 / points).toFloat()
+                    val amplitude = (0.02f + 0.05f * (waveform * 0.6f + breath * 0.4f)) * size.minDimension
+                    val radius = size.minDimension * 0.36f + amplitude * kotlin.math.sin(i * 0.8f + rotation * 0.1f)
+                    val x = center.x + radius * kotlin.math.cos(angle)
+                    val y = center.y + radius * kotlin.math.sin(angle)
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, color = accent.copy(alpha = 0.55f), style = Stroke(1.4.dp.toPx()))
             }
 
             // Sparse orbit particles sit around the supplied holographic projection.

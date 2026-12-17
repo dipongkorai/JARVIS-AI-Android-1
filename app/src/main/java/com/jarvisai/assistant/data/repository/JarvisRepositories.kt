@@ -247,6 +247,9 @@ class ChatRepository(
             base.append('\n').append(instruction).append('\n')
         }
         base.append('\n').append(PersonalityEngine.instruction(personality, language.code)).append('\n')
+        base.append('\n').append(
+            com.jarvisai.assistant.domain.cognitive.PersonaEngine.turnInstruction(userText, language.code)
+        ).append('\n')
         if (customPrompt.isNotBlank()) {
             base.append("\nCustom instructions: ").append(customPrompt).append("\n")
         }
