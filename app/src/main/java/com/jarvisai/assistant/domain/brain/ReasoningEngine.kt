@@ -14,7 +14,7 @@ object ReasoningEngine {
      */
     fun decompose(goal: String, maxSteps: Int = 5): List<ReasoningStep> {
         if (maxSteps <= 0) return emptyList()
-        val parts = goal.split(Regex("\\s*(?:,|;|\\band\\b|then)\\s*"), limit = maxSteps + 1)
+        val parts = goal.split(Regex("\\s*(?:,|;|\\band\\b|\\bthen\\b)\\s*"), limit = maxSteps + 1)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
         return parts.take(maxSteps).mapIndexed { index, description -> ReasoningStep(index + 1, description) }

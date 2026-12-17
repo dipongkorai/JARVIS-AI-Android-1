@@ -15,7 +15,7 @@ data class ExecutionPlan(
 class PlanningEngine {
     fun plan(goal: String, maxSteps: Int = 5): ExecutionPlan {
         if (maxSteps <= 0) return ExecutionPlan(goal, emptyList())
-        val parts = goal.split(Regex("\\s*(?:,|;|\\band\\b|then)\\s*"), limit = maxSteps + 1)
+        val parts = goal.split(Regex("\\s*(?:,|;|\\band\\b|\\bthen\\b)\\s*"), limit = maxSteps + 1)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
         val steps = parts.take(maxSteps).mapIndexed { index, description -> PlanStep(index + 1, description) }
