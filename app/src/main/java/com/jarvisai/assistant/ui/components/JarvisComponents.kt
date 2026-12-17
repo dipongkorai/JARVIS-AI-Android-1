@@ -1101,7 +1101,7 @@ fun JarvisAiCore(
 
 /** Angled tag shape used by connected module chips. */
 private val ModuleChipShape = GenericShape { size, _ ->
-    val cut = 14.dp.toPx()
+    val cut = size.width * 0.14f
     moveTo(0f, 0f)
     lineTo(size.width - cut, 0f)
     lineTo(size.width, size.height / 2f)
