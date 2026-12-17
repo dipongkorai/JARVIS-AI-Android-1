@@ -37,10 +37,47 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,11 +86,16 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -438,3 +480,398 @@ fun SensitiveActionDialog(
         }
     )
 }
+
+/** -------------------------------------------------------------------------- */
+/**  NEW DESIGN SYSTEM – AI COMMAND CENTER                                     */
+/** -------------------------------------------------------------------------- */
+
+/**
+ * Animated circuit-board grid background. Faint cyan grid lines with a slow
+ * breathing glow; low-power mode reduces animation cost.
+ */
+@Composable
+fun CircuitGridBackground(
+    modifier: Modifier = Modifier,
+    lowPower: Boolean = false
+) {
+    val pulse by animateFloatAsState(
+        targetValue = if (lowPower) 0.15f else 0.45f,
+        animationSpec = tween(
+            durationMillis = if (lowPower) 6000 else 3000,
+            easing = LinearOutSlowInEasing
+        ),
+        label = "circuit_pulse"
+    )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(JarvisColors.Obsidian)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val width = size.width
+            val height = size.height
+            val spacing = 40f
+            val strokeWidth = 1f
+
+            // Vertical grid lines
+            var x = 0f
+            while (x <= width) {
+                drawLine(
+                    color = JarvisColors.CircuitGrid.copy(alpha = pulse),
+                    start = androidx.compose.ui.geometry.Offset(x, 0f),
+                    end = androidx.compose.ui.geometry.Offset(x, height),
+                    strokeWidth = strokeWidth
+                )
+                x += spacing
+            }
+            // Horizontal grid lines
+            var y = 0f
+            while (y <= height) {
+                drawLine(
+                    color = JarvisColors.CircuitGrid.copy(alpha = pulse),
+                    start = androidx.compose.ui.geometry.Offset(0f, y),
+                    end = androidx.compose.ui.geometry.Offset(width, y),
+                    strokeWidth = strokeWidth
+                )
+                y += spacing
+            }
+
+            // Faint luminous crosshair at center for the AI Core anchor
+            val cx = width / 2f
+            val cy = height / 2f
+            drawLine(
+                color = JarvisColors.CircuitGlow.copy(alpha = pulse * 0.6f),
+                start = androidx.compose.ui.geometry.Offset(cx - 60f, cy),
+                end = androidx.compose.ui.geometry.Offset(cx + 60f, cy),
+                strokeWidth = 1.5f
+            )
+            drawLine(
+                color = JarvisColors.CircuitGlow.copy(alpha = pulse * 0.6f),
+                start = androidx.compose.ui.geometry.Offset(cx, cy - 60f),
+                end = androidx.compose.ui.geometry.Offset(cx, cy + 60f),
+                strokeWidth = 1.5f
+            )
+        }
+    }
+}
+
+/**
+ * Premium glass-like panel with a thin luminous border. The border brightens
+ * when [active] is true.
+ */
+@Composable
+fun GlassPanel(
+    modifier: Modifier = Modifier,
+    borderColor: Color = JarvisColors.GlassBorder,
+    active: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val border = if (active) JarvisColors.GlassBorderActive else borderColor
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .border(BorderStroke(1.dp, border)),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = JarvisColors.GlassSurface)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            content = content
+        )
+    }
+}
+
+/**
+ * Status chip showing online/offline connection state honestly.
+ */
+@Composable
+fun ConnectionStatusChip(
+    hasInternet: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val active = hasInternet
+    val bg = if (active) JarvisColors.StatusOnline.copy(alpha = 0.16f) else JarvisColors.StatusOffline.copy(alpha = 0.16f)
+    val fg = if (active) JarvisColors.StatusOnline else JarvisColors.StatusOffline
+    Surface(
+        modifier = modifier,
+        color = bg,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.5f))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            androidx.compose.foundation.Canvas(Modifier.size(6.dp)) {
+                drawCircle(if (active) fg else fg, radius = 3.dp.toPx())
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (active) "ONLINE" else "OFFLINE",
+                color = fg,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * A single connected module node. Tapping navigates to its route.
+ * The [accent] color drives the neon border and connector-line glow.
+ */
+@Composable
+fun ModuleNode(
+    title: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false
+) {
+    val pulse by animateFloatAsState(
+        targetValue = if (active) 1f else 0.5f,
+        animationSpec = tween(1500),
+        label = "module_pulse"
+    )
+    Box(
+        modifier = modifier
+            .size(120.dp)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.25f * pulse), Color.Transparent),
+                            center = Alignment.Center,
+                            radius = 22.dp.toPx()
+                        )
+                    )
+                    .border(BorderStroke(1.dp, accent.copy(alpha = 0.8f * pulse)), CircleShape)
+                    .clip(CircleShape)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = title,
+                color = JarvisColors.TextPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+/**
+ * Draws a glowing connector line between two points in the [DrawScope].
+ */
+internal fun DrawScope.connectorLine(
+    from: androidx.compose.ui.geometry.Offset,
+    to: androidx.compose.ui.geometry.Offset,
+    color: Color,
+    pulse: Float,
+    width: Dp = 1.5.dp
+) {
+    drawLine(
+        color = color.copy(alpha = 0.35f + 0.45f * pulse),
+        start = from,
+        end = to,
+        strokeWidth = width.toPx(),
+        cap = StrokeCap.Round
+    )
+}
+
+/**
+ * Describes one connected module shown around the AI Core.
+ */
+data class DashboardModule(
+    val id: String,
+    val title: String,
+    val icon: ImageVector,
+    val route: String,
+    val accent: Color
+)
+
+/**
+ * Layout for the six connected module nodes arranged around the central AI Core.
+ * Module nodes are placed in an arc to the left of the orb, with neon connector
+ * lines drawn from each node toward the orb edge.
+ */
+@Composable
+fun ConnectedModuleLayout(
+    orbCenter: androidx.compose.ui.geometry.Offset,
+    orbRadius: Float,
+    modules: List<DashboardModule>,
+    activeModule: String?,
+    onModuleClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.fillMaxSize()
+    ) {
+        // Neon connector lines drawn behind the nodes
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = orbCenter.x
+            val cy = orbCenter.y
+
+            modules.forEachIndexed { index, module ->
+                val angle = Math.toRadians(180.0 - index * 20.0).toFloat()
+                val nodeDistance = orbRadius + 70f
+                val nodeX = cx + kotlin.math.cos(angle) * nodeDistance
+                val nodeY = cy + kotlin.math.sin(angle) * nodeDistance
+
+                val edgeDistance = orbRadius + 8f
+                val edgeX = cx + kotlin.math.cos(angle) * edgeDistance
+                val edgeY = cy + kotlin.math.sin(angle) * edgeDistance
+
+                val pulse = if (activeModule == module.id) 1f else 0.5f
+                connectorLine(
+                    from = androidx.compose.ui.geometry.Offset(nodeX, nodeY),
+                    to = androidx.compose.ui.geometry.Offset(edgeX, edgeY),
+                    color = module.accent,
+                    pulse = pulse
+                )
+            }
+        }
+
+        // Module nodes positioned absolutely in an arc to the left of the orb
+        modules.forEachIndexed { index, module ->
+            val angle = Math.toRadians(180.0 - index * 20.0).toFloat()
+            val nodeDistance = orbRadius + 70f
+            val nodeX = orbCenter.x + kotlin.math.cos(angle) * nodeDistance
+            val nodeY = orbCenter.y + kotlin.math.sin(angle) * nodeDistance
+
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = { (nodeX - 60f).dp },
+                        y = { (nodeY - 60f).dp }
+                    )
+                    .size(120.dp)
+                    .clickable { onModuleClick(module.id) },
+                contentAlignment = Alignment.Center
+            ) {
+                ModuleNode(
+                    title = module.title,
+                    icon = module.icon,
+                    accent = module.accent,
+                    active = activeModule == module.id,
+                    onClick = {}
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact navigation drawer launcher button. Opens the module drawer screen
+ * for all secondary features not shown on the home dashboard.
+ */
+@Composable
+fun ModuleLauncherButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.size(52.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = JarvisColors.GlassSurface,
+            shape = CircleShape,
+            modifier = Modifier
+                .size(48.dp)
+                .border(BorderStroke(1.dp, JarvisColors.CardBorder))
+                .clickable { onClick() }
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreHoriz,
+                contentDescription = "Open module launcher",
+                tint = JarvisColors.NeonCyan,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+/** A single transcript message bubble in the Live Transcript panel. */
+@Composable
+fun TranscriptMessage(
+    sender: String,
+    text: String,
+    isUser: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = if (isUser) "YOU" else "JARVIS",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isUser) accent else JarvisColors.NeonCyan,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = JarvisColors.TextPrimary,
+            maxLines = 3
+        )
+    }
+}
+
+/** Stop AI button – interrupts TTS and clears listening state. */
+@Composable
+fun StopAiButton(
+    onClick: () -> Unit,
+    isActive: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (isActive) JarvisColors.DangerRed else JarvisColors.CardBorder,
+            contentColor = if (isActive) JarvisColors.Obsidian else JarvisColors.TextSecondary
+        ),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Stop,
+                contentDescription = "Stop AI",
+                tint = if (isActive) JarvisColors.Obsidian else JarvisColors.TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "STOP AI",
+                color = if (isActive) JarvisColors.Obsidian else JarvisColors.TextSecondary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+/** Simple feature tile used by the secondary module launcher screen. */
+data class DashboardTile(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val route: String,
+    val accent: Color = JarvisColors.NeonCyan
+)

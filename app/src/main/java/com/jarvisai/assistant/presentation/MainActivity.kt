@@ -140,6 +140,16 @@ class MainActivity : ComponentActivity() {
                             HomeDashboardScreen(
                                 settings = settings,
                                 chatViewModel = chatVm,
+                                productivityViewModel = productivityVm,
+                                onNavigate = { navController.navigate(it) },
+                                onOpenModuleLauncher = { navController.navigate(JarvisRoutes.MODULE_LAUNCHER) }
+                            )
+                        }
+
+                        composable(JarvisRoutes.MODULE_LAUNCHER) {
+                            ModuleLauncherScreen(
+                                settings = settings,
+                                onBack = { navController.popBackStack() },
                                 onNavigate = { navController.navigate(it) }
                             )
                         }

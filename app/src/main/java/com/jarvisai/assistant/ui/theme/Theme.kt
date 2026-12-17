@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object JarvisColors {
+    // Core palette - deep black and dark navy
     val Obsidian = Color(0xFF03050C)
     val SurfaceDark = Color(0xFF0A0F1F)
     val CardDark = Color(0xCC0E162B)
@@ -23,6 +24,28 @@ object JarvisColors {
     val SuccessGreen = Color(0xFF22C55E)
     val WarningAmber = Color(0xFFF59E0B)
     val DangerRed = Color(0xFFEF4444)
+
+    // Circuit board / technical grid
+    val CircuitGrid = Color(0x1A1E3256)       // subtle grid lines
+    val CircuitGlow = Color(0x3357D7FF)       // luminous grid accent
+    val CircuitDark = Color(0xFF0B1124)       // deeper navy for depth
+
+    // Module neon accents (Archer AI inspired)
+    val ModuleMemory = Color(0xFF22D3EE)      // cyan
+    val ModuleChat = Color(0xFFF97316)        // orange
+    val ModuleVision = Color(0xFF34D399)      // emerald green
+    val ModuleAutomation = Color(0xFFA855F7)  // violet
+    val ModuleVoice = Color(0xFF57D7FF)       // cyan
+    val ModuleSettings = Color(0xFFF1F5F9)    // white/gray
+
+    // Glass panel refinements
+    val GlassSurface = Color(0x8C0E162B)
+    val GlassBorder = Color(0x4D1E3256)
+    val GlassBorderActive = Color(0x8057D7FF)
+
+    // Status
+    val StatusOnline = Color(0xFF22C55E)
+    val StatusOffline = Color(0xFFEF4444)
 }
 
 private val JarvisDarkColorScheme = darkColorScheme(
@@ -83,6 +106,13 @@ private val JarvisTypography = Typography(
         fontSize = 11.sp,
         letterSpacing = 1.1.sp,
         color = JarvisColors.NeonCyan
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.sp,
+        letterSpacing = 1.0.sp,
+        color = JarvisColors.TextSecondary
     )
 )
 
