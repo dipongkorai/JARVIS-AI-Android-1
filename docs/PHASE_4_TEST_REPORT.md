@@ -11,8 +11,8 @@
 Command in CI: `./gradlew --no-daemon testDebugUnitTest` (workflow `JARVIS AI Android CI` also runs
 `lintDebug` and `assembleDebug`).
 
-Total JVM unit tests: **151 tests across 33 test files, 0 failures, 0 ignored** (verified in CI run
-`50044727132` on commit `a6740b9a0b0914a845f800ec902195c4d2901957`).
+Total JVM unit tests: **155 tests across 34 test files, 0 failures, 0 ignored** (verified in CI run
+`50048803059` on commit `258dba9e57cdef333a25c477c6e1004453e6a82c`).
 
 ### New Phase 4 test files
 
@@ -23,6 +23,7 @@ Total JVM unit tests: **151 tests across 33 test files, 0 failures, 0 ignored** 
 | `WakeWordPolicyTest.kt` | 6 | Service status → phase mapping; phase → orb mapping; microphone gating requires running + permission + idle + not speaking; battery saver longer delays and skipping wake lock; permission error classification; startup gate requires both permission and an available recognition engine. |
 | `OfflineSpeechCapabilityTest.kt` | 3 | Measured offline TTS reported while offline STT never guaranteed; network-only TTS fallback honesty; missing voice data / missing recognizer descriptions. |
 | `DeviceActionPolicyTest.kt` | 6 | Sensitive call/SMS/WhatsApp actions always require confirmation; safe allowlisted actions execute directly; unsupported and UI-only actions are reported honestly; command chains block a sensitive action before the last step; parsed sensitive commands land in the confirmation gate; calls use the dialer without `CALL_PHONE` and direct call when granted. |
+| `CameraAccessPolicyTest.kt` | 4 | Active camera always stops; inactive camera starts only with permission; revoked/expired permission requests access instead of retrying the camera; revoke → regrant lifecycle recovers. |
 
 ### Updated existing test files
 
@@ -35,19 +36,19 @@ Total JVM unit tests: **151 tests across 33 test files, 0 failures, 0 ignored** 
 
 All other test files (IntentParser, LlmChatClientIntegration, ProviderConfig, ElevenLabsModel,
 VoiceRouting, ServiceState, CognitiveBrain, Personalization, ProfessionalVoice, AlarmTimeParser,
-Phase 3 memory/personality/brain engine tests) were kept and passed (151 total).
+Phase 3 memory/personality/brain engine tests) were kept and passed (155 total).
 
 ## CI build verification
 
 - Workflow: `JARVIS AI Android CI` (`.github/workflows/android.yml`)
-- Verified code commit: `a6740b9a0b0914a845f800ec902195c4d2901957`
-- Run: `50044727132` — https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/50044727132
+- Verified code commit: `258dba9e57cdef333a25c477c6e1004453e6a82c`
+- Run: `50048803059` — https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/50048803059
 - Job `build`: success
-  - Run unit tests: success (151 tests, 0 failed, 0 ignored; downloaded test report confirms 100% pass)
+  - Run unit tests: success (155 tests, 0 failed, 0 ignored; downloaded test report confirms 100% pass)
   - Run Android Lint: success
   - Build Debug APK: success
-  - Upload Debug APK: success — `jarvis-ai-debug-apk` (92,029,013 bytes, artifact id 17111700231)
-  - Upload Test Reports: success — `jarvis-ai-test-reports` (42,770 bytes, artifact id 17110824001)
+  - Upload Debug APK: success — `jarvis-ai-debug-apk` (92,031,242 bytes, artifact id 17115940250)
+  - Upload Test Reports: success — `jarvis-ai-test-reports` (43,874 bytes, artifact id 17116270236)
 
 ### Phase 4 CI failure history (fixed)
 

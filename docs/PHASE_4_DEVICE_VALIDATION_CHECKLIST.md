@@ -6,10 +6,11 @@ case is marked `NOT RUN` until a person executes it on hardware.
 
 - **Target device:** Moto G96 5G, Android 16, 120 Hz display
 - **Branch / PR:** `phase4/advanced-voice-vision` / PR #1
+- **Code commit:** `258dba9`
 - **Package under test:** `com.jarvisai.assistant.debug` (debug application-id suffix)
 - **Version:** `2.0.0` (versionCode `2`)
 - **APK artifact:** `jarvis-ai-debug-apk` → `app-debug.apk`
-- **APK size:** 92,029,013 bytes (artifact id from the verified code run: `17111700231`)
+- **APK size:** 92,031,242 bytes (artifact id from the verified code run: `17115940250`)
 - **Install command:** `adb install -r app-debug.apk`
 - **Log capture:** `adb logcat -v time > jarvis-device.log`
 

@@ -29,6 +29,9 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
 - Vision voice questions use `MicOwner.VISION`, interrupt TTS first, and read the current frame store.
 - A failed analysis frame clears the frame store, OCR snapshot, overlays and counts, so stale
   detections are never shown as current after an error.
+- `CameraAccessPolicy` decides the camera button action from the live permission check, so a
+  revoked or expired one-time camera grant re-requests access instead of retrying a camera the app
+  no longer owns.
 
 ### 2. Scene understanding (English / Bangla / Hindi)
 
@@ -140,6 +143,7 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
 | `6e4d5cf` | Fix scene mapper test to exercise top-edge clamping |
 | `a0f37df` | Harden wake-word engine/FGS lifecycle, device-action safety policy and orb state guards |
 | `a6740b9` | Fix service-owned orb error recovery and a coordinator reset test |
+| `258dba9` | Re-request camera permission instead of trusting a cached grant (`CameraAccessPolicy`) |
 | `96a144c` | Add voice and real-time vision architecture docs |
 | `a1067f4` | Update architecture, vision camera, orb animation, cognitive brain and roadmap docs |
 | (docs) | Add Phase 4 implementation/test reports and final PR documentation |
@@ -152,16 +156,16 @@ All build verification ran on GitHub Actions workflow `JARVIS AI Android CI` (`t
 
 ### CI-tested (green)
 
-- **Code verification commit:** `a6740b9a0b0914a845f800ec902195c4d2901957` (`a6740b9`)
-- **CI run:** `50044727132`
-- **URL:** https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/50044727132
+- **Code verification commit:** `258dba9e57cdef333a25c477c6e1004453e6a82c` (`258dba9`)
+- **CI run:** `50048803059`
+- **URL:** https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/50048803059
 - **Result:** success
-  - Unit tests: **151 tests, 0 failures, 0 ignored** (33 test files; includes 105 in
+  - Unit tests: **155 tests, 0 failures, 0 ignored** (34 test files; includes 109 in
     `com.jarvisai.assistant` and 46 in `com.jarvisai.assistant.domain.brain`)
   - Android Lint: success
   - Debug APK build: success
-  - Upload Debug APK: success (`jarvis-ai-debug-apk`, 92,029,013 bytes, artifact id 17111700231)
-  - Upload Test Reports: success (`jarvis-ai-test-reports`, 42,770 bytes, artifact id 17110824001)
+  - Upload Debug APK: success (`jarvis-ai-debug-apk`, 92,031,242 bytes, artifact id 17115940250)
+  - Upload Test Reports: success (`jarvis-ai-test-reports`, 43,874 bytes, artifact id 17116270236)
 
 ### CI failures encountered and fixed during Phase 4
 

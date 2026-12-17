@@ -78,6 +78,9 @@ callers/tests that still pass the older observation type.
   Boxes are mirrored for the front camera.
 - Status text reports tracking counts or "no face or recognized object", and scene summary/cue lines
   are shown. Spoken face cues remain opt-in with adjustable interval and wording limited to visible cues.
+- `CameraAccessPolicy` maps the live camera-permission check plus camera activity to
+  stop/start/request-permission, so the screen never trusts a cached grant after revocation or
+  one-time-permission expiry.
 - Voice questions use `MicOwner.VISION` through the shared coordinator, interrupt current TTS first,
   and call `CognitiveBrain.answerVisionQuestion` with `CurrentFrameStore.snapshot()` and the current
   time; a stale/missing frame yields the honest stale-observation answer.
