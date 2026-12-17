@@ -104,7 +104,7 @@ Holographic Orb screen, and Service Diagnostics.
 `applyWakePhase`, which cannot overwrite an active foreground chat/vision state. Service-owned errors are
 tracked separately from foreground errors (a background error may recover, a foreground error is
 preserved), and floating-orb start/stop updates use `applyServiceState` instead of forcing the orb state.
-Low-power mode continues to reduce particle/frame work in `HolographicBrain` and `JarvisReactorOrb`.
+Low-power mode continues to reduce particle/frame work in `JarvisAiCore` and `JarvisReactorOrb`. The home dashboard core (`JarvisAiCore` inside `AiCoreStage`) is pure Canvas geometry driven by `OrbStateBus` state and microphone RMS — it never displays a static raster or simulated activity, and connection wording comes only from the validated-internet flow via `connectionStatusLabel`, so OFFLINE is never shown as ONLINE.
 
 ## Known limits (Phase 4)
 

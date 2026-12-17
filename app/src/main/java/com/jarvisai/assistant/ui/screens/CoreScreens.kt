@@ -7,6 +7,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,7 +19,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,13 +34,17 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -59,6 +67,9 @@ import com.jarvisai.assistant.services.WakeWordPolicy
 import com.jarvisai.assistant.ui.components.*
 import com.jarvisai.assistant.ui.theme.JarvisColors
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SplashScreen(
@@ -183,6 +194,7 @@ private data class TranscriptEntry(
 @Composable
 fun HomeDashboardScreen(
     settings: JarvisSettings,
+    providerModel: String,
     chatViewModel: ChatViewModel,
     productivityViewModel: ProductivityViewModel,
     onNavigate: (String) -> Unit,
@@ -191,6 +203,7 @@ fun HomeDashboardScreen(
     val context = LocalContext.current
     val uiState by chatViewModel.uiState.collectAsState()
     val messages by chatViewModel.activeMessages.collectAsState()
+    val conversations by chatViewModel.conversations.collectAsState()
     val isListening by chatViewModel.isListening.collectAsState()
     val isSpeaking by chatViewModel.isSpeaking.collectAsState()
     val rmsLevel by chatViewModel.rmsLevel.collectAsState()
@@ -205,6 +218,28 @@ fun HomeDashboardScreen(
 
     val notes by productivityViewModel.notes.collectAsState()
     val reminders by productivityViewModel.reminders.collectAsState()
+
+    val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    val dayFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
+
+    // Camera permission is re-checked on resume so the VISION module status is honest.
+    var cameraGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val appBrainState = OrbStateReducer.resolve(
         isListening = isListening,
@@ -224,355 +259,563 @@ fun HomeDashboardScreen(
         !hasInternet -> OrbVisualState.OFFLINE
         else -> orbState
     }
+    val coreAccent = coreAccentColor(brainState)
 
-    val transcript = messages.map { msg ->
-        TranscriptEntry(
-            role = msg.role,
-            content = msg.content,
-            providerName = msg.providerName
+    // One detail string derived from the same state that drives the core pill,
+    // so the core, voice deck and wake indicators can never disagree.
+    val coreDetail = when {
+        uiState.errorBanner != null -> uiState.errorBanner.orEmpty()
+        brainState == OrbVisualState.ERROR -> "Attention needed — tap LOG for diagnostics."
+        isListening -> partialTranscript.ifBlank { "Listening in ${settings.language.displayName}…" }
+        isSpeaking -> "JARVIS is speaking — tap STOP AI to interrupt."
+        uiState.isGenerating -> uiState.streamingBuffer.ifBlank { uiState.statusBanner }
+        wakePhase == WakeWordPhase.FOLLOW_UP -> "Wake word heard — listening for your instruction."
+        wakePhase == WakeWordPhase.LISTENING -> wakeStatus.detail
+        wakePhase == WakeWordPhase.PERMISSION_REQUIRED -> "Microphone permission required for wake word."
+        wakePhase == WakeWordPhase.ERROR -> wakeStatus.detail.ifBlank { "Wake-word service error." }
+        brainState == OrbVisualState.OFFLINE -> "Offline — local commands ready, cloud AI unavailable."
+        else -> uiState.statusBanner
+    }
+
+    val modules = remember {
+        val iconsById = mapOf(
+            "MEMORY" to Icons.Default.Archive,
+            "AI CHAT" to Icons.Default.Chat,
+            "VISION" to Icons.Default.QrCodeScanner,
+            "AUTOMATION" to Icons.Default.Tune,
+            "VOICE" to Icons.Default.Mic,
+            "SETTINGS" to Icons.Default.Tune
         )
+        jarvisCoreModuleSpecs().map { spec ->
+            DashboardModule(spec.id, spec.title, iconsById.getValue(spec.id), spec.route, spec.accent)
+        }
+    }
+    var selectedModule by remember { mutableStateOf<String?>(null) }
+
+    val moduleStatuses = remember(
+        settings.memoryEnabled,
+        hasInternet,
+        cameraGranted,
+        voiceStatus.delivery,
+        settings.activeProvider
+    ) {
+        mapOf(
+            "MEMORY" to if (settings.memoryEnabled) "Memory on" else "Memory off",
+            "AI CHAT" to if (hasInternet) settings.activeProvider.displayName else "Offline · local only",
+            "VISION" to if (cameraGranted) "Camera ready" else "Needs permission",
+            "AUTOMATION" to "Device controls",
+            "VOICE" to if (voiceStatus.delivery == com.jarvisai.assistant.voice.VoiceDelivery.NONE) {
+                "No voice engine"
+            } else {
+                "Voice ready"
+            },
+            "SETTINGS" to "Orb & wake-word"
+        )
+    }
+
+    val onMicTap: () -> Unit = {
+        if (isListening) {
+            chatViewModel.stopVoiceCapture()
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            chatViewModel.startVoiceCapture(autoSendAndSpeak = true)
+        } else {
+            onNavigate(JarvisRoutes.VOICE_ASSISTANT)
+        }
+    }
+
+    val transcriptListState = rememberLazyListState()
+    val transcriptItemCount = messages.size + if (uiState.isGenerating) 1 else 0
+    LaunchedEffect(transcriptItemCount) {
+        // Follow new messages only while the user is already at the bottom.
+        if (transcriptItemCount > 0 && !transcriptListState.canScrollForward) {
+            transcriptListState.animateScrollToItem(transcriptItemCount - 1)
+        }
     }
 
     val openReminders = reminders.filter { !it.isCompleted }.take(3)
-    val recentNotes = notes.take(3)
+    val completedCount = reminders.count { it.isCompleted }
 
-    val modules = remember {
-        listOf(
-            DashboardModule("MEMORY", "Memory", Icons.Default.Archive, JarvisRoutes.USER_MEMORY, JarvisColors.ModuleMemory),
-            DashboardModule("AI CHAT", "AI Chat", Icons.Default.Chat, JarvisRoutes.CHAT, JarvisColors.ModuleChat),
-            DashboardModule("VISION", "Vision", Icons.Default.QrCodeScanner, JarvisRoutes.VISION_CAMERA, JarvisColors.ModuleVision),
-            DashboardModule("AUTOMATION", "Automation", Icons.Default.Tune, JarvisRoutes.PHONE_AUTOMATION, JarvisColors.ModuleAutomation),
-            DashboardModule("VOICE", "Voice", Icons.Default.Mic, JarvisRoutes.VOICE_ASSISTANT, JarvisColors.ModuleVoice),
-            DashboardModule("SETTINGS", "Settings", Icons.Default.Tune, JarvisRoutes.HOLOGRAPHIC_ORB, JarvisColors.ModuleSettings)
-        )
+    data class ActivityItem(val title: String, val timeMillis: Long, val route: String, val conversationId: Long?)
+    val activities = remember(notes, conversations) {
+        val items = mutableListOf<ActivityItem>()
+        notes.forEach { note ->
+            items += ActivityItem(
+                title = note.title.ifBlank { "Untitled note" },
+                timeMillis = note.updatedAt,
+                route = JarvisRoutes.NOTES_REMINDERS,
+                conversationId = null
+            )
+        }
+        conversations.firstOrNull()?.let { conversation ->
+            items += ActivityItem(
+                title = conversation.title.ifBlank { "Conversation" },
+                timeMillis = conversation.updatedAt,
+                route = JarvisRoutes.CHAT,
+                conversationId = conversation.id
+            )
+        }
+        items.sortedByDescending { it.timeMillis }.take(3)
     }
 
-    var activeModule by remember { mutableStateOf<String?>(null) }
-
-    val providerModel = settings.activeProvider.defaultModel
+    val wakePillLabel = when (wakeStatus.state) {
+        AssistantServiceState.RUNNING -> "WAKE ON"
+        AssistantServiceState.PAUSED -> "WAKE PAUSED"
+        AssistantServiceState.PERMISSION_REQUIRED -> "WAKE NEEDS MIC"
+        AssistantServiceState.STOPPED -> "WAKE OFF"
+    }
 
     JarvisHudBackground {
-        CircuitGridBackground(lowPower = lowPower)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val transcriptHeight = (maxHeight * 0.20f).coerceIn(132.dp, 178.dp)
+            val coreHeight = (maxHeight * 0.40f).coerceIn(300.dp, 368.dp)
+            val bottomHeight = (maxHeight * 0.20f).coerceIn(134.dp, 174.dp)
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            // ---------- Header ----------
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
             ) {
-                Image(
-                    painter = painterResource(R.drawable.jarvis_logo),
-                    contentDescription = "JARVIS Logo",
-                    modifier = Modifier.size(34.dp).padding(end = 8.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "JARVIS AI",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = JarvisColors.TextPrimary
-                    )
-                    Text(
-                        text = "${settings.activeProvider.displayName} • $providerModel",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontSize = 10.sp,
-                        color = JarvisColors.TextSecondary
-                    )
-                }
+                // ---------- Header ----------
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Image(
+                        painter = painterResource(R.drawable.jarvis_logo),
+                        contentDescription = "JARVIS Logo",
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onNavigate(JarvisRoutes.PROVIDER_SETTINGS) }
+                            .semantics { contentDescription = "Provider settings" }
+                    ) {
+                        Text(
+                            text = "JARVIS AI",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = JarvisColors.TextPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${settings.activeProvider.displayName} • $providerModel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = JarvisColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        onClick = { onNavigate(JarvisRoutes.SERVICE_DIAGNOSTICS) },
+                        shape = RoundedCornerShape(50),
+                        color = JarvisColors.SuccessGreen.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, JarvisColors.SuccessGreen.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Build,
+                                contentDescription = "System log and diagnostics",
+                                tint = JarvisColors.SuccessGreen,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "LOG",
+                                color = JarvisColors.SuccessGreen,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     ConnectionStatusChip(hasInternet = hasInternet)
+                    val wakeActive = wakeStatus.state == AssistantServiceState.RUNNING
+                    val wakeColor = if (wakeActive) JarvisColors.NeonCyan else JarvisColors.TextSecondary
+                    Surface(
+                        onClick = { onNavigate(JarvisRoutes.HOLOGRAPHIC_ORB) },
+                        shape = RoundedCornerShape(50),
+                        color = wakeColor.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, wakeColor.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = wakePillLabel,
+                            color = wakeColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     ModuleLauncherButton(onClick = onOpenModuleLauncher)
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
 
-            // ---------- Main body: transcript | AI Core | modules ----------
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                // ---- Live Transcript panel ----
-                Column(
+                // ---------- Live Transcript ----------
+                val transcriptActive = uiState.isGenerating || isListening || isSpeaking || uiState.errorBanner != null
+                Surface(
+                    onClick = { onNavigate(JarvisRoutes.CHAT) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = JarvisColors.GlassSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (transcriptActive) JarvisColors.GlassBorderActive else JarvisColors.GlassBorder
+                    ),
                     modifier = Modifier
-                        .weight(0.55f)
-                        .padding(end = 10.dp)
+                        .padding(horizontal = 14.dp)
+                        .fillMaxWidth()
+                        .height(transcriptHeight)
                 ) {
-                    GlassPanel(
-                        borderColor = if (uiState.isGenerating || isListening || isSpeaking)
-                            JarvisColors.GlassBorderActive else JarvisColors.GlassBorder,
-                        active = uiState.isGenerating || isListening || isSpeaking
-                    ) {
-                        Text(
-                            text = "LIVE TRANSCRIPT",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = JarvisColors.NeonCyan,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        if (transcript.isEmpty()) {
+                    Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "No conversation yet. Speak or type to begin.",
+                                text = "LIVE TRANSCRIPT",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = JarvisColors.NeonCyan
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "AI CHAT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = JarvisColors.TextSecondary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = JarvisColors.TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        uiState.errorBanner?.let { errorText ->
+                            Text(
+                                text = errorText,
+                                color = JarvisColors.DangerRed,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                        }
+                        if (messages.isEmpty() && !uiState.isGenerating) {
+                            Text(
+                                text = "No conversation yet. Tap to open AI Chat and start speaking or typing in English, বাংলা, or हिन्दी.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = JarvisColors.TextSecondary
                             )
                         } else {
-                            transcript.reversed().take(6).reversed().forEachIndexed { index, entry ->
-                                TranscriptMessage(
-                                    sender = entry.role,
-                                    text = entry.content,
-                                    isUser = entry.role == "user",
-                                    accent = if (entry.role == "user") JarvisColors.ModuleChat else JarvisColors.ModuleMemory,
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                )
-                            }
-                            if (uiState.isGenerating) {
-                                TranscriptMessage(
-                                    sender = "JARVIS",
-                                    text = uiState.streamingBuffer.ifBlank { "Connecting to ${settings.activeProvider.displayName}…" },
-                                    isUser = false,
-                                    accent = JarvisColors.ModuleMemory,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // ---- Central AI Core with connected modules ----
-                Column(
-                    modifier = Modifier
-                        .weight(0.45f)
-                        .padding(start = 10.dp)
-                ) {
-                    BoxWithConstraints(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val availableWidth = maxWidth
-                        val orbDiameterDp = (availableWidth * 0.62f).coerceIn(180.dp, 260.dp)
-                        val orbDiameterPx = with(LocalDensity.current) { orbDiameterDp.toPx() }
-                        val centerPx = with(LocalDensity.current) { availableWidth.toPx() / 2f }
-                        val orbCenter = androidx.compose.ui.geometry.Offset(
-                            centerPx,
-                            (orbDiameterPx / 2f) + 40f
-                        )
-
-                        // Connector lines + module nodes (drawn behind/below orb)
-                        ConnectedModuleLayout(
-                            orbCenter = orbCenter,
-                            orbRadius = orbDiameterPx / 2f,
-                            modules = modules,
-                            activeModule = activeModule,
-                            onModuleClick = { route ->
-                                activeModule = route
-                                onNavigate(route)
-                            }
-                        )
-
-                        HolographicBrain(
-                            state = brainState,
-                            lowPower = lowPower,
-                            waveform = rmsLevel,
-                            hasInternet = hasInternet,
-                            statusText = when {
-                                uiState.errorBanner != null -> uiState.errorBanner.orEmpty()
-                                isListening -> partialTranscript.ifBlank { "Microphone active" }
-                                uiState.isGenerating -> uiState.statusBanner
-                                isSpeaking -> "Speaking response"
-                                wakeStatus.detail.contains("Working", ignoreCase = true) -> wakeStatus.detail
-                                wakePhase == WakeWordPhase.FOLLOW_UP -> "Listening for your follow-up"
-                                wakePhase == WakeWordPhase.LISTENING -> wakeStatus.detail
-                                brainState == OrbVisualState.OFFLINE -> "Offline · local commands ready"
-                                else -> "Ready when you are"
-                            },
-                            modifier = Modifier
-                                .size(orbDiameterDp)
-                                .clickable {
-                                    if (ContextCompat.checkSelfPermission(
-                                            context,
-                                            android.Manifest.permission.RECORD_AUDIO
-                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        chatViewModel.startVoiceCapture(autoSendAndSpeak = true)
-                                    } else {
-                                        onNavigate(JarvisRoutes.VOICE_ASSISTANT)
+                            LazyColumn(
+                                state = transcriptListState,
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(messages, key = { it.id }) { msg ->
+                                    TranscriptMessage(
+                                        sender = msg.role,
+                                        text = msg.content,
+                                        isUser = msg.role == "user",
+                                        accent = if (msg.role == "user") JarvisColors.ModuleChat else JarvisColors.ModuleMemory
+                                    )
+                                }
+                                if (uiState.isGenerating) {
+                                    item {
+                                        TranscriptMessage(
+                                            sender = "JARVIS",
+                                            text = uiState.streamingBuffer.ifBlank {
+                                                "Connecting to ${settings.activeProvider.displayName}…"
+                                            },
+                                            isUser = false,
+                                            accent = JarvisColors.ModuleMemory
+                                        )
                                     }
                                 }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // ---------- Voice controls bar ----------
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = {
-                        if (isListening) {
-                            chatViewModel.stopVoiceCapture()
-                        } else if (ContextCompat.checkSelfPermission(
-                                context,
-                                android.Manifest.permission.RECORD_AUDIO
-                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) {
-                            chatViewModel.startVoiceCapture(autoSendAndSpeak = true)
-                        } else {
-                            onNavigate(JarvisRoutes.VOICE_ASSISTANT)
+                            }
                         }
                     }
-                ) {
-                    Icon(
-                        imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
-                        contentDescription = if (isListening) "Stop listening" else "Start listening",
-                        tint = if (isListening) JarvisColors.DangerRed else JarvisColors.NeonCyan,
-                        modifier = Modifier.size(24.dp)
-                    )
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isListening) "LISTENING…"
-                            else if (isSpeaking) "SPEAKING…"
-                            else if (uiState.isGenerating) "THINKING…"
-                            else "IDLE",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = when {
-                            isListening -> JarvisColors.NeonCyan
-                            isSpeaking -> JarvisColors.ModuleVoice
-                            uiState.isGenerating -> JarvisColors.ModuleAutomation
-                            else -> JarvisColors.TextSecondary
-                        }
-                    )
-                    Text(
-                        text = partialTranscript.ifBlank { uiState.statusBanner },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = JarvisColors.TextSecondary,
-                        maxLines = 1
-                    )
-                }
+                Spacer(Modifier.height(10.dp))
 
-                StopAiButton(
-                    onClick = { chatViewModel.stopSpeaking() },
-                    isActive = isSpeaking || isListening,
-                    modifier = Modifier.width(96.dp)
+                // ---------- Connected AI Core ----------
+                AiCoreStage(
+                    state = brainState,
+                    rmsLevel = rmsLevel,
+                    lowPower = lowPower,
+                    modules = modules,
+                    moduleStatuses = moduleStatuses,
+                    selectedModule = selectedModule,
+                    onModuleClick = { moduleId ->
+                        selectedModule = moduleId
+                        val route = modules.firstOrNull { it.id == moduleId }?.route
+                        if (route != null) onNavigate(route)
+                    },
+                    onCoreClick = onMicTap,
+                    modifier = Modifier
+                        .padding(horizontal = 14.dp)
+                        .fillMaxWidth()
+                        .height(coreHeight)
                 )
-            }
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
 
-            // ---------- Bottom panels: Today's Tasks | Recent Activity ----------
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(0.5f).padding(end = 8.dp)) {
-                    GlassPanel(
-                        borderColor = JarvisColors.GlassBorder,
-                        active = openReminders.isNotEmpty()
+                // ---------- Voice control deck ----------
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = JarvisColors.GlassSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isListening || isSpeaking) coreAccent.copy(alpha = 0.7f) else JarvisColors.GlassBorder
+                    ),
+                    modifier = Modifier
+                        .padding(horizontal = 14.dp)
+                        .fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "TODAY'S TASKS",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = JarvisColors.ModuleAutomation,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        if (openReminders.isEmpty()) {
-                            Text(
-                                text = "No open tasks. Add one in Notes & Tasks.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = JarvisColors.TextSecondary
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isListening) JarvisColors.DangerRed.copy(alpha = 0.18f)
+                                    else JarvisColors.NeonCyan.copy(alpha = 0.12f)
+                                )
+                                .border(
+                                    BorderStroke(
+                                        1.5.dp,
+                                        if (isListening) JarvisColors.DangerRed else JarvisColors.NeonCyan
+                                    ),
+                                    CircleShape
+                                )
+                                .clickable { onMicTap() }
+                                .semantics {
+                                    contentDescription =
+                                        if (isListening) "Stop listening" else "Start listening"
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                                contentDescription = null,
+                                tint = if (isListening) JarvisColors.DangerRed else JarvisColors.NeonCyan,
+                                modifier = Modifier.size(26.dp)
                             )
-                        } else {
-                            openReminders.forEach { reminder ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    androidx.compose.foundation.Canvas(Modifier.size(8.dp)) {
-                                        drawCircle(
-                                            color = JarvisColors.ModuleAutomation,
-                                            radius = 4.dp.toPx()
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = reminder.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = JarvisColors.TextPrimary,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
                         }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = coreStatusLabel(brainState),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = coreAccent,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = coreDetail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = JarvisColors.TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        StopAiButton(
+                            onClick = { chatViewModel.stopSpeaking() },
+                            isActive = isSpeaking,
+                            modifier = Modifier.width(96.dp).height(46.dp)
+                        )
                     }
                 }
-                Column(modifier = Modifier.weight(0.5f).padding(start = 8.dp)) {
-                    GlassPanel(
-                        borderColor = JarvisColors.GlassBorder,
-                        active = recentNotes.isNotEmpty()
+
+                Spacer(Modifier.height(10.dp))
+
+                // ---------- Today's Tasks | Recent Activity ----------
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = JarvisColors.GlassSurface,
+                        border = BorderStroke(1.dp, JarvisColors.GlassBorder),
+                        modifier = Modifier.weight(1f).height(bottomHeight)
                     ) {
-                        Text(
-                            text = "RECENT ACTIVITY",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = JarvisColors.ModuleVision,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        if (recentNotes.isEmpty() && transcript.isEmpty()) {
-                            Text(
-                                text = "No recent activity.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = JarvisColors.TextSecondary
-                            )
-                        } else {
-                            recentNotes.forEach { note ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "TODAY'S TASKS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = JarvisColors.ModuleAutomation,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1
+                                )
+                                Surface(
+                                    onClick = { onNavigate(JarvisRoutes.NOTES_REMINDERS) },
+                                    shape = RoundedCornerShape(50),
+                                    color = JarvisColors.ModuleAutomation.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, JarvisColors.ModuleAutomation.copy(alpha = 0.5f))
                                 ) {
-                                    androidx.compose.foundation.Canvas(Modifier.size(8.dp)) {
-                                        drawCircle(
-                                            color = JarvisColors.ModuleVision,
-                                            radius = 4.dp.toPx()
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = note.title.take(30),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = JarvisColors.TextPrimary,
-                                        modifier = Modifier.weight(1f)
+                                        text = "${reminders.count { !it.isCompleted }} open",
+                                        color = JarvisColors.ModuleAutomation,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
-                            val extra = transcript.count { it.role == "user" } - recentNotes.size
-                            if (extra > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            if (openReminders.isEmpty()) {
                                 Text(
-                                    text = "$extra conversation item(s) in Live Transcript",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = if (reminders.isEmpty()) {
+                                        "No tasks yet. Tap to add one in Notes & Tasks."
+                                    } else {
+                                        "All tasks done. $completedCount completed."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = JarvisColors.TextSecondary
                                 )
+                            } else {
+                                openReminders.forEach { reminder ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onNavigate(JarvisRoutes.NOTES_REMINDERS) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .border(
+                                                    BorderStroke(1.5.dp, JarvisColors.ModuleAutomation),
+                                                    CircleShape
+                                                )
+                                                .clickable { productivityViewModel.toggleReminder(reminder) }
+                                                .semantics {
+                                                    contentDescription = "Complete task ${reminder.title}"
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (reminder.isCompleted) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = JarvisColors.ModuleAutomation,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = reminder.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = JarvisColors.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = timeFormat.format(Date(reminder.triggerAtMillis)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = JarvisColors.TextSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = JarvisColors.GlassSurface,
+                        border = BorderStroke(1.dp, JarvisColors.GlassBorder),
+                        modifier = Modifier.weight(1f).height(bottomHeight)
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                            Text(
+                                text = "RECENT ACTIVITY",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = JarvisColors.ModuleVision,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            if (activities.isEmpty()) {
+                                Text(
+                                    text = "No recent activity yet. Notes and conversations will appear here.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = JarvisColors.TextSecondary
+                                )
+                            } else {
+                                activities.forEach { activity ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                activity.conversationId?.let { chatViewModel.selectConversation(it) }
+                                                onNavigate(activity.route)
+                                            }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Canvas(Modifier.size(8.dp)) {
+                                            drawCircle(
+                                                color = JarvisColors.ModuleVision,
+                                                radius = 4.dp.toPx()
+                                            )
+                                        }
+                                        Spacer(Modifier.width(9.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = activity.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = JarvisColors.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = dayFormat.format(Date(activity.timeMillis)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = JarvisColors.TextSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
+
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -589,26 +832,35 @@ fun ModuleLauncherScreen(
     onNavigate: (String) -> Unit
 ) {
     val tiles = remember {
-        listOf(
-            DashboardTile("AI Chat", "Streaming LLM conversation", Icons.Default.Chat, JarvisRoutes.CHAT),
-            DashboardTile("Voice Console", "EN / BN / HI voice control", Icons.Default.Mic, JarvisRoutes.VOICE_ASSISTANT, JarvisColors.ModuleVoice),
-            DashboardTile("Floating Orb", "System-wide overlay HUD", Icons.Default.BlurCircular, JarvisRoutes.HOLOGRAPHIC_ORB),
-            DashboardTile("Automation", "Device controls & actions", Icons.Default.Tune, JarvisRoutes.PHONE_AUTOMATION, JarvisColors.ModuleAutomation),
-            DashboardTile("AI Providers", "7 model hubs & routing", Icons.Default.Hub, JarvisRoutes.PROVIDER_SETTINGS),
-            DashboardTile("API Vault", "Keystore AES-256 secrets", Icons.Default.VpnKey, JarvisRoutes.API_KEY_MANAGEMENT, JarvisColors.ModuleAutomation),
-            DashboardTile("ElevenLabs", "Neural premium voices", Icons.Default.GraphicEq, JarvisRoutes.ELEVENLABS_SETTINGS, JarvisColors.ModuleVoice),
-            DashboardTile("Voice Profiles", "Custom voice IDs", Icons.Default.RecordVoiceOver, JarvisRoutes.VOICE_PROFILE_MANAGER, JarvisColors.ModuleVoice),
-            DashboardTile("Languages", "EN / BN / HI speech & TTS", Icons.Default.Translate, JarvisRoutes.LANGUAGE_SETTINGS),
-            DashboardTile("Personalization", "Preferred name & tone", Icons.Default.Person, JarvisRoutes.PERSONALIZATION, JarvisColors.ModuleAutomation),
-            DashboardTile("Vision Camera", "Face & object detection", Icons.Default.QrCodeScanner, JarvisRoutes.VISION_CAMERA, JarvisColors.ModuleVision),
-            DashboardTile("Web Research", "Live web search", Icons.Default.TravelExplore, JarvisRoutes.WEB_RESEARCH),
-            DashboardTile("Notes & Tasks", "Room storage", Icons.Default.EditNote, JarvisRoutes.NOTES_REMINDERS, JarvisColors.ModuleAutomation),
-            DashboardTile("History", "Saved conversations", Icons.Default.History, JarvisRoutes.CONVERSATION_HISTORY),
-            DashboardTile("User Memory", "Context facts", Icons.Default.Psychology, JarvisRoutes.USER_MEMORY, JarvisColors.ModuleMemory),
-            DashboardTile("Permissions", "Consent & access audit", Icons.Default.Security, JarvisRoutes.PERMISSION_DASHBOARD),
-            DashboardTile("Diagnostics", "Service & voice health", Icons.Default.Build, JarvisRoutes.SERVICE_DIAGNOSTICS, JarvisColors.ModuleAutomation),
-            DashboardTile("About JARVIS", "Architecture & version", Icons.Default.Info, JarvisRoutes.ABOUT)
+        val iconsByRoute = mapOf(
+            JarvisRoutes.CHAT to Icons.Default.Chat,
+            JarvisRoutes.VOICE_ASSISTANT to Icons.Default.Mic,
+            JarvisRoutes.HOLOGRAPHIC_ORB to Icons.Default.BlurCircular,
+            JarvisRoutes.PHONE_AUTOMATION to Icons.Default.Tune,
+            JarvisRoutes.PROVIDER_SETTINGS to Icons.Default.Hub,
+            JarvisRoutes.API_KEY_MANAGEMENT to Icons.Default.VpnKey,
+            JarvisRoutes.ELEVENLABS_SETTINGS to Icons.Default.GraphicEq,
+            JarvisRoutes.VOICE_PROFILE_MANAGER to Icons.Default.RecordVoiceOver,
+            JarvisRoutes.LANGUAGE_SETTINGS to Icons.Default.Translate,
+            JarvisRoutes.PERSONALIZATION to Icons.Default.Person,
+            JarvisRoutes.VISION_CAMERA to Icons.Default.QrCodeScanner,
+            JarvisRoutes.WEB_RESEARCH to Icons.Default.TravelExplore,
+            JarvisRoutes.NOTES_REMINDERS to Icons.Default.EditNote,
+            JarvisRoutes.CONVERSATION_HISTORY to Icons.Default.History,
+            JarvisRoutes.USER_MEMORY to Icons.Default.Psychology,
+            JarvisRoutes.PERMISSION_DASHBOARD to Icons.Default.Security,
+            JarvisRoutes.SERVICE_DIAGNOSTICS to Icons.Default.Build,
+            JarvisRoutes.ABOUT to Icons.Default.Info
         )
+        jarvisLauncherTileSpecs().map { spec ->
+            DashboardTile(
+                title = spec.title,
+                subtitle = spec.subtitle,
+                icon = iconsByRoute.getValue(spec.route),
+                route = spec.route,
+                accent = spec.accent
+            )
+        }
     }
 
     JarvisHudBackground {
@@ -619,27 +871,62 @@ fun ModuleLauncherScreen(
                 onBack = onBack
             )
 
-            Spacer(Modifier.height(12.dp))
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(tiles) { tile ->
-                    GlassPanel(
-                        borderColor = tile.accent.copy(alpha = 0.4f),
-                        onClick = { onNavigate(tile.route) }
+                items(tiles, key = { it.route }) { tile ->
+                    Surface(
+                        onClick = { onNavigate(tile.route) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = JarvisColors.GlassSurface,
+                        border = BorderStroke(1.dp, tile.accent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(tile.icon, contentDescription = null, tint = tile.accent, modifier = Modifier.size(24.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(tile.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = JarvisColors.TextPrimary)
-                                Text(tile.subtitle, fontSize = 11.sp, color = JarvisColors.TextSecondary)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(tile.accent.copy(alpha = 0.14f))
+                                    .border(BorderStroke(1.dp, tile.accent.copy(alpha = 0.6f)), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = tile.icon,
+                                    contentDescription = null,
+                                    tint = tile.accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tile.title,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = JarvisColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = tile.subtitle,
+                                    fontSize = 12.sp,
+                                    color = JarvisColors.TextSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = JarvisColors.TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }

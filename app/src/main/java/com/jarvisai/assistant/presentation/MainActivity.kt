@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
                     val automationVm: AutomationViewModel = koinViewModel()
 
                     val settings by settingsVm.settings.collectAsState()
+                    val providerConfigs by settingsVm.providerConfigs.collectAsState()
+                    val activeProviderModel = providerConfigs
+                        .firstOrNull { it.type == settings.activeProvider }?.model
+                        ?.ifBlank { settings.activeProvider.defaultModel }
+                        ?: settings.activeProvider.defaultModel
 
                     val lifecycleOwner = LocalLifecycleOwner.current
                     DisposableEffect(lifecycleOwner, chatVm) {
@@ -139,6 +144,7 @@ class MainActivity : ComponentActivity() {
                         composable(JarvisRoutes.HOME) {
                             HomeDashboardScreen(
                                 settings = settings,
+                                providerModel = activeProviderModel,
                                 chatViewModel = chatVm,
                                 productivityViewModel = productivityVm,
                                 onNavigate = { navController.navigate(it) },

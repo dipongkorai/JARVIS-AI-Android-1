@@ -2,7 +2,7 @@
 
 ## Integration
 
-- The dashboard now uses `HolographicBrain` instead of the small reactor orb. The existing orb remains available to the floating overlay and other screens.
+- The dashboard now uses the pure-Canvas `JarvisAiCore` (in `AiCoreStage`) instead of the small reactor orb: rotating segmented rings, orbit particles, radial waveform bars fed by real microphone RMS, and a breathing geometric center. The existing `JarvisReactorOrb` remains available to the floating overlay and other screens, and `HolographicBrain` is retained for compatibility.
 - `app/src/main/res/raw/brain_hologram.gif` is a cropped derivative of the user-provided GIF. The original attachment is unchanged. Cropping removes its baked-in 0% and activity labels so the app does not present stale progress as live status.
 - Android's built-in `Movie` decoder renders the GIF. Compose draws a sparse neural connection layer and orbit particles above it; no additional image-animation dependency or GPU 3D framework is added.
 - `OrbStateReducer` maps actual microphone, model request/stream, reasoning, TTS, vision, wake-word, offline-routing, error and command-chain state to the visual state. Wake updates use `OrbStateBus.applyWakePhase`, which only replaces idle/wake/error visuals so foreground chat and vision states win. The dashboard also applies `WakeWordPolicy` to foreground wake-service status and validates network connectivity.

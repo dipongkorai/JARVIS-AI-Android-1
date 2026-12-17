@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GenericShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -65,6 +66,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -72,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jarvisai.assistant.R
 import com.jarvisai.assistant.automation.PendingSensitiveAction
+import com.jarvisai.assistant.navigation.JarvisRoutes
 import com.jarvisai.assistant.ui.theme.JarvisColors
 
 // Orb state type lives next to the shared state bus so Compose and the overlay agree.
@@ -94,8 +98,32 @@ fun JarvisHudBackground(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(0.55f)
+                .alpha(0.45f)
         )
+        // Static circuit grid shared by every screen (cheap, battery-friendly).
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val spacing = 44.dp.toPx()
+            var x = 0f
+            while (x <= size.width) {
+                drawLine(
+                    color = JarvisColors.CircuitGrid.copy(alpha = 0.55f),
+                    start = androidx.compose.ui.geometry.Offset(x, 0f),
+                    end = androidx.compose.ui.geometry.Offset(x, size.height),
+                    strokeWidth = 1f
+                )
+                x += spacing
+            }
+            var y = 0f
+            while (y <= size.height) {
+                drawLine(
+                    color = JarvisColors.CircuitGrid.copy(alpha = 0.55f),
+                    start = androidx.compose.ui.geometry.Offset(0f, y),
+                    end = androidx.compose.ui.geometry.Offset(size.width, y),
+                    strokeWidth = 1f
+                )
+                y += spacing
+            }
+        }
         content()
     }
 }
@@ -327,7 +355,7 @@ fun GlassCard(
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = JarvisColors.CardDark),
+        colors = CardDefaults.cardColors(containerColor = JarvisColors.GlassSurface),
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column(
@@ -580,7 +608,7 @@ fun ConnectionStatusChip(
             }
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (active) "ONLINE" else "OFFLINE",
+                text = connectionStatusLabel(hasInternet),
                 color = fg,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -836,4 +864,487 @@ data class DashboardTile(
     val icon: ImageVector,
     val route: String,
     val accent: Color = JarvisColors.NeonCyan
+)
+
+/** -------------------------------------------------------------------------- */
+/**  AI CORE – dominant holographic orb driven only by real OrbStateBus state  */
+/** -------------------------------------------------------------------------- */
+
+/** Single source for the core status wording so every indicator agrees. */
+fun coreStatusLabel(state: OrbVisualState): String = when (state) {
+    OrbVisualState.IDLE -> "IDLE"
+    OrbVisualState.LISTENING -> "LISTENING"
+    OrbVisualState.THINKING -> "THINKING"
+    OrbVisualState.PROCESSING -> "PROCESSING"
+    OrbVisualState.REASONING -> "REASONING"
+    OrbVisualState.RESPONDING -> "RESPONDING"
+    OrbVisualState.SPEAKING -> "SPEAKING"
+    OrbVisualState.VISION -> "VISION"
+    OrbVisualState.ANALYZING -> "ANALYZING"
+    OrbVisualState.WAKE_WORD -> "WAKE WORD"
+    OrbVisualState.OFFLINE -> "OFFLINE"
+    OrbVisualState.ERROR -> "ERROR"
+    OrbVisualState.STOPPED -> "STOPPED"
+}
+
+/** Connection wording is derived only from the real validated-internet flow. */
+fun connectionStatusLabel(hasInternet: Boolean): String =
+    if (hasInternet) "ONLINE" else "OFFLINE"
+
+/** Accent color for a core state. ERROR is amber so it never reads as idle. */
+fun coreAccentColor(state: OrbVisualState): Color = when (state) {
+    OrbVisualState.ERROR -> Color(0xFFFF9B45)
+    OrbVisualState.OFFLINE, OrbVisualState.STOPPED -> Color(0xFF6B9AC4)
+    OrbVisualState.REASONING -> Color(0xFFB18CFF)
+    OrbVisualState.PROCESSING, OrbVisualState.THINKING -> Color(0xFF39A7FF)
+    else -> JarvisColors.NeonCyan
+}
+
+/**
+ * Pure-Canvas holographic AI core: rotating segmented rings, orbit particles,
+ * radial waveform bars and a breathing center driven by the real orb state and
+ * microphone RMS level. No raster image is used, so the core is never a static
+ * picture inside a card. Low-power mode slows rotation and drops particles.
+ */
+@Composable
+fun JarvisAiCore(
+    state: OrbVisualState,
+    rmsLevel: Float,
+    lowPower: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "ai_core")
+    val rotationDuration = when {
+        lowPower -> 16_000
+        state == OrbVisualState.PROCESSING ||
+            state == OrbVisualState.REASONING ||
+            state == OrbVisualState.ANALYZING -> 1_600
+        state == OrbVisualState.LISTENING ||
+            state == OrbVisualState.SPEAKING ||
+            state == OrbVisualState.RESPONDING ||
+            state == OrbVisualState.THINKING -> 3_200
+        state == OrbVisualState.OFFLINE || state == OrbVisualState.STOPPED -> 24_000
+        else -> 7_000
+    }
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = rotationDuration, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "core_rotation"
+    )
+    val breath by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (lowPower) 3_000 else 1_600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "core_breath"
+    )
+    val accent = coreAccentColor(state)
+
+    Box(
+        modifier = modifier.semantics {
+            contentDescription = "JARVIS AI core, ${state.name.lowercase()}"
+        }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+            val radius = minOf(size.width, size.height) / 2f
+
+            // Outer aura
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = 0.30f),
+                        accent.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius * 1.18f
+                ),
+                radius = radius * 1.18f,
+                center = center
+            )
+
+            // Outer segmented ring
+            rotate(rotation) {
+                val r = radius * 0.94f
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        listOf(accent, Color.Transparent, accent.copy(alpha = 0.6f), Color.Transparent)
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = 300f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(center.x - r, center.y - r),
+                    size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            // Counter-rotating dashed ring
+            rotate(-rotation * 1.35f) {
+                val r = radius * 0.78f
+                repeat(6) { segment ->
+                    drawArc(
+                        color = accent.copy(alpha = 0.55f),
+                        startAngle = segment * 60f,
+                        sweepAngle = 38f,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(center.x - r, center.y - r),
+                        size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+
+            // Orbit particles
+            val particleCount = if (lowPower) 5 else 12
+            repeat(particleCount) { index ->
+                val angle = Math.toRadians(rotation.toDouble() + index * 360.0 / particleCount)
+                val orbit = radius * (0.86f + 0.04f * kotlin.math.sin(rotation * 0.05f + index))
+                drawCircle(
+                    color = accent.copy(alpha = 0.85f),
+                    radius = (if (lowPower) 1.6f else 2.4f).dp.toPx(),
+                    center = androidx.compose.ui.geometry.Offset(
+                        center.x + kotlin.math.cos(angle).toFloat() * orbit,
+                        center.y + kotlin.math.sin(angle).toFloat() * orbit
+                    )
+                )
+            }
+
+            // Radial waveform bars fed by real microphone RMS while listening.
+            val strength = when (state) {
+                OrbVisualState.LISTENING -> 0.25f + rmsLevel.coerceIn(0f, 1f) * 0.75f
+                OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> 0.5f
+                OrbVisualState.PROCESSING, OrbVisualState.ANALYZING -> 0.45f
+                OrbVisualState.REASONING -> 0.4f
+                OrbVisualState.THINKING -> 0.3f
+                OrbVisualState.ERROR -> 0.2f
+                else -> 0.12f
+            }
+            if (strength > 0.13f) {
+                repeat(36) { index ->
+                    val angle = Math.toRadians((index * 10f).toDouble())
+                    val wave = 0.6f + 0.4f * kotlin.math.sin(index * 0.9f + rotation * 0.12f)
+                    val inner = radius * 0.58f
+                    val outer = inner + radius * 0.2f * strength * wave.toFloat()
+                    drawLine(
+                        color = accent.copy(alpha = 0.55f),
+                        start = androidx.compose.ui.geometry.Offset(
+                            center.x + kotlin.math.cos(angle).toFloat() * inner,
+                            center.y + kotlin.math.sin(angle).toFloat() * inner
+                        ),
+                        end = androidx.compose.ui.geometry.Offset(
+                            center.x + kotlin.math.cos(angle).toFloat() * outer,
+                            center.y + kotlin.math.sin(angle).toFloat() * outer
+                        ),
+                        strokeWidth = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            // Scanning sweep for vision/processing work
+            if (state == OrbVisualState.VISION ||
+                state == OrbVisualState.ANALYZING ||
+                state == OrbVisualState.PROCESSING
+            ) {
+                rotate(rotation) {
+                    drawLine(
+                        color = accent.copy(alpha = 0.35f),
+                        start = center,
+                        end = androidx.compose.ui.geometry.Offset(center.x + radius * 0.92f, center.y),
+                        strokeWidth = 1.5.dp.toPx()
+                    )
+                }
+            }
+
+            // Breathing holographic center (pure geometry, no raster image)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White, accent, accent.copy(alpha = 0.15f), Color.Transparent),
+                    center = center,
+                    radius = radius * 0.46f * breath
+                ),
+                radius = radius * 0.46f * breath,
+                center = center
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.9f),
+                radius = radius * 0.13f * breath,
+                center = center
+            )
+
+            if (state == OrbVisualState.ERROR) {
+                val d = radius * 0.15f
+                drawLine(
+                    JarvisColors.DangerRed,
+                    androidx.compose.ui.geometry.Offset(center.x - d, center.y - d),
+                    androidx.compose.ui.geometry.Offset(center.x + d, center.y + d),
+                    3.dp.toPx()
+                )
+                drawLine(
+                    JarvisColors.DangerRed,
+                    androidx.compose.ui.geometry.Offset(center.x + d, center.y - d),
+                    androidx.compose.ui.geometry.Offset(center.x - d, center.y + d),
+                    3.dp.toPx()
+                )
+            }
+        }
+    }
+}
+
+/** Angled tag shape used by connected module chips. */
+private val ModuleChipShape = GenericShape { size, _ ->
+    val cut = 14.dp.toPx()
+    moveTo(0f, 0f)
+    lineTo(size.width - cut, 0f)
+    lineTo(size.width, size.height / 2f)
+    lineTo(size.width - cut, size.height)
+    lineTo(0f, size.height)
+    close()
+}
+
+/** One connected module chip with its real status line. */
+@Composable
+private fun ModuleChip(
+    module: DashboardModule,
+    status: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = ModuleChipShape,
+        color = module.accent.copy(alpha = if (selected) 0.22f else 0.12f),
+        border = BorderStroke(1.dp, module.accent.copy(alpha = if (selected) 0.95f else 0.55f)),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 10.dp, end = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = module.icon,
+                contentDescription = null,
+                tint = module.accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = module.title,
+                    color = JarvisColors.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = status,
+                    color = JarvisColors.TextSecondary,
+                    fontSize = 9.sp,
+                    maxLines = 1
+                )
+            }
+            Canvas(Modifier.size(7.dp)) {
+                drawCircle(
+                    color = module.accent.copy(alpha = if (selected) 1f else 0.5f),
+                    radius = size.minDimension / 2f
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The connected AI-core stage. All geometry is computed in Dp first and only
+ * converted to pixels inside the Canvas, so connector lines, chips and the orb
+ * always share one coordinate system on every screen density.
+ */
+@Composable
+fun AiCoreStage(
+    state: OrbVisualState,
+    rmsLevel: Float,
+    lowPower: Boolean,
+    modules: List<DashboardModule>,
+    moduleStatuses: Map<String, String>,
+    selectedModule: String?,
+    onModuleClick: (String) -> Unit,
+    onCoreClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val stageWidth = maxWidth
+        val stageHeight = maxHeight
+        val compact = stageWidth < 340.dp
+        val chipWidth = if (compact) 108.dp else 124.dp
+        val chipHeight = 44.dp
+        val chipGap = 8.dp
+        val totalChipHeight = chipHeight * modules.size + chipGap * (modules.size - 1)
+        val firstChipY = (stageHeight - totalChipHeight) / 2f
+        val orbDiameter = minOf(stageWidth * 0.58f, stageHeight * 0.72f).coerceIn(180.dp, 252.dp)
+        val orbCenterX = stageWidth * 0.69f
+        val orbCenterY = stageHeight * 0.5f
+
+        // Elbow connector lines from each chip to the orb edge.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = orbCenterX.toPx()
+            val cy = orbCenterY.toPx()
+            val r = (orbDiameter / 2f).toPx()
+            modules.forEachIndexed { index, module ->
+                val chipCenterY = (firstChipY + (chipHeight + chipGap) * index + chipHeight / 2f).toPx()
+                val start = androidx.compose.ui.geometry.Offset(chipWidth.toPx(), chipCenterY)
+                val elbow = androidx.compose.ui.geometry.Offset(start.x + 24.dp.toPx(), chipCenterY)
+                val dy = chipCenterY - cy
+                val dx = kotlin.math.sqrt((r * r - dy * dy).coerceAtLeast(0f))
+                val edge = androidx.compose.ui.geometry.Offset(cx - dx * 0.99f, chipCenterY)
+                val selected = selectedModule == module.id
+                drawLine(
+                    color = module.accent.copy(alpha = 0.35f),
+                    start = start,
+                    end = elbow,
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = module.accent.copy(alpha = if (selected) 0.95f else 0.6f),
+                    start = elbow,
+                    end = edge,
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawCircle(module.accent.copy(alpha = 0.9f), radius = 3.dp.toPx(), center = start)
+                drawCircle(module.accent.copy(alpha = 0.9f), radius = 3.dp.toPx(), center = edge)
+            }
+            // Faint orbital rings behind the core
+            drawCircle(
+                color = JarvisColors.CircuitGlow.copy(alpha = 0.35f),
+                radius = r * 1.16f,
+                center = androidx.compose.ui.geometry.Offset(cx, cy),
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawCircle(
+                color = JarvisColors.CircuitGlow.copy(alpha = 0.2f),
+                radius = r * 1.32f,
+                center = androidx.compose.ui.geometry.Offset(cx, cy),
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+
+        modules.forEachIndexed { index, module ->
+            Box(
+                modifier = Modifier
+                    .offset(x = 0.dp, y = firstChipY + (chipHeight + chipGap) * index)
+                    .width(chipWidth)
+                    .height(chipHeight)
+            ) {
+                ModuleChip(
+                    module = module,
+                    status = moduleStatuses[module.id].orEmpty(),
+                    selected = selectedModule == module.id,
+                    onClick = { onModuleClick(module.id) }
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .offset(x = orbCenterX - orbDiameter / 2f, y = orbCenterY - orbDiameter / 2f)
+                .size(orbDiameter)
+                .clip(CircleShape)
+                .clickable { onCoreClick() }
+        ) {
+            JarvisAiCore(
+                state = state,
+                rmsLevel = rmsLevel,
+                lowPower = lowPower,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Single authoritative state pill under the core.
+        val accent = coreAccentColor(state)
+        Surface(
+            color = accent.copy(alpha = 0.14f),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Canvas(Modifier.size(7.dp)) {
+                    drawCircle(accent, radius = size.minDimension / 2f)
+                }
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = coreStatusLabel(state),
+                    color = accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** -------------------------------------------------------------------------- */
+/**  PURE NAVIGATION SPECS (unit-testable; icons are bound in the UI layer)    */
+/** -------------------------------------------------------------------------- */
+
+/** Pure spec for one core module node. */
+data class DashboardModuleSpec(
+    val id: String,
+    val title: String,
+    val route: String,
+    val accent: Color
+)
+
+/** The six connected core modules in display order. */
+fun jarvisCoreModuleSpecs(): List<DashboardModuleSpec> = listOf(
+    DashboardModuleSpec("MEMORY", "Memory", JarvisRoutes.USER_MEMORY, JarvisColors.ModuleMemory),
+    DashboardModuleSpec("AI CHAT", "AI Chat", JarvisRoutes.CHAT, JarvisColors.ModuleChat),
+    DashboardModuleSpec("VISION", "Vision", JarvisRoutes.VISION_CAMERA, JarvisColors.ModuleVision),
+    DashboardModuleSpec("AUTOMATION", "Automation", JarvisRoutes.PHONE_AUTOMATION, JarvisColors.ModuleAutomation),
+    DashboardModuleSpec("VOICE", "Voice", JarvisRoutes.VOICE_ASSISTANT, JarvisColors.ModuleVoice),
+    DashboardModuleSpec("SETTINGS", "Settings", JarvisRoutes.HOLOGRAPHIC_ORB, JarvisColors.ModuleSettings)
+)
+
+/** Pure spec for one module-launcher tile. */
+data class LauncherTileSpec(
+    val title: String,
+    val subtitle: String,
+    val route: String,
+    val accent: Color
+)
+
+/** Every secondary feature reachable from the module launcher. */
+fun jarvisLauncherTileSpecs(): List<LauncherTileSpec> = listOf(
+    LauncherTileSpec("AI Chat", "Streaming LLM conversation", JarvisRoutes.CHAT, JarvisColors.ModuleChat),
+    LauncherTileSpec("Voice Console", "EN / BN / HI voice control", JarvisRoutes.VOICE_ASSISTANT, JarvisColors.ModuleVoice),
+    LauncherTileSpec("Floating Orb", "System-wide overlay HUD", JarvisRoutes.HOLOGRAPHIC_ORB, JarvisColors.NeonCyan),
+    LauncherTileSpec("Automation", "Device controls & actions", JarvisRoutes.PHONE_AUTOMATION, JarvisColors.ModuleAutomation),
+    LauncherTileSpec("AI Providers", "7 model hubs & routing", JarvisRoutes.PROVIDER_SETTINGS, JarvisColors.NeonCyan),
+    LauncherTileSpec("API Vault", "Keystore AES-256 secrets", JarvisRoutes.API_KEY_MANAGEMENT, JarvisColors.ModuleAutomation),
+    LauncherTileSpec("ElevenLabs", "Neural premium voices", JarvisRoutes.ELEVENLABS_SETTINGS, JarvisColors.ModuleVoice),
+    LauncherTileSpec("Voice Profiles", "Custom voice IDs", JarvisRoutes.VOICE_PROFILE_MANAGER, JarvisColors.ModuleVoice),
+    LauncherTileSpec("Languages", "EN / BN / HI speech & TTS", JarvisRoutes.LANGUAGE_SETTINGS, JarvisColors.NeonCyan),
+    LauncherTileSpec("Personalization", "Preferred name & tone", JarvisRoutes.PERSONALIZATION, JarvisColors.ModuleAutomation),
+    LauncherTileSpec("Vision Camera", "Face & object detection", JarvisRoutes.VISION_CAMERA, JarvisColors.ModuleVision),
+    LauncherTileSpec("Web Research", "Live web search", JarvisRoutes.WEB_RESEARCH, JarvisColors.NeonCyan),
+    LauncherTileSpec("Notes & Tasks", "Room storage", JarvisRoutes.NOTES_REMINDERS, JarvisColors.ModuleAutomation),
+    LauncherTileSpec("History", "Saved conversations", JarvisRoutes.CONVERSATION_HISTORY, JarvisColors.NeonCyan),
+    LauncherTileSpec("User Memory", "Context facts", JarvisRoutes.USER_MEMORY, JarvisColors.ModuleMemory),
+    LauncherTileSpec("Permissions", "Consent & access audit", JarvisRoutes.PERMISSION_DASHBOARD, JarvisColors.NeonCyan),
+    LauncherTileSpec("Diagnostics", "Service & voice health", JarvisRoutes.SERVICE_DIAGNOSTICS, JarvisColors.ModuleAutomation),
+    LauncherTileSpec("About JARVIS", "Architecture & version", JarvisRoutes.ABOUT, JarvisColors.NeonCyan)
 )

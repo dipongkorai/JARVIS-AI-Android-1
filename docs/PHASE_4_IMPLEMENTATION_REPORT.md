@@ -148,6 +148,34 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
 | `a1067f4` | Update architecture, vision camera, orb animation, cognitive brain and roadmap docs |
 | (docs) | Add Phase 4 implementation/test reports and final PR documentation |
 
+## AI Command Center dashboard redesign (final UI pass)
+
+The home screen was rebuilt as a futuristic command center (deep navy circuit grid, glass panels,
+thin luminous borders) without removing any destination:
+
+- **Header:** JARVIS identity, real provider + persisted model (from `SettingsViewModel.providerConfigs`),
+  honest ONLINE/OFFLINE chip from the validated-internet flow, LOG button to Service Diagnostics,
+  wake-state pill to the orb/wake-word screen, and module-launcher button.
+- **Live Transcript:** full-width glass panel fed by `ChatViewModel.activeMessages` with streaming and
+  error states, auto-follow only while the user is at the bottom, tap-to-open AI Chat.
+- **AI Core stage:** dominant pure-Canvas `JarvisAiCore` (rotating segmented rings, orbit particles,
+  RMS waveform bars, breathing geometric center — no static raster) driven by the existing
+  `OrbStateReducer`/`OrbStateBus` state. Six chevron module chips (MEMORY, AI CHAT, VISION, AUTOMATION,
+  VOICE, SETTINGS) sit in a left column with elbow connector lines to the orb edge; geometry is computed
+  in Dp and converted once, so lines and chips always align. Core pill, voice deck and wake indicators
+  all derive from one `brainState`/`coreDetail` pair, eliminating IDLE/ERROR conflicts.
+- **Voice deck:** integrated mic button (real permission-checked start/stop), two-line status detail
+  (no single-line truncation), STOP AI wired to actual TTS interruption.
+- **Bottom panels:** Today's Tasks reads real reminders (open count, due times, tap-to-open,
+  circle-to-complete via `toggleReminder`); Recent Activity merges real notes and the latest
+  conversation by timestamp, each row opening its real destination.
+- **Module Launcher:** secondary features remain reachable as a professional list (all 18 routes from
+  the previous tile grid), tapping the provider header opens provider settings.
+- `JarvisHudBackground` now draws a static circuit grid behind every screen and `GlassCard` uses the
+  shared glass surface, applying the same visual language app-wide. Pure navigation specs
+  (`jarvisCoreModuleSpecs`, `jarvisLauncherTileSpecs`) and status helpers are unit-tested in
+  `DashboardDesignPolicyTest` (5 tests; 160 total).
+
 ## Verification status
 
 Local verification was not possible in this environment (no JDK, Android SDK, adb, emulator or KVM).

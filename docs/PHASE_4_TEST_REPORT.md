@@ -11,7 +11,7 @@
 Command in CI: `./gradlew --no-daemon testDebugUnitTest` (workflow `JARVIS AI Android CI` also runs
 `lintDebug` and `assembleDebug`).
 
-Total JVM unit tests: **155 tests across 34 test files, 0 failures, 0 ignored** (verified in CI run
+Total JVM unit tests: **160 tests across 35 test files, 0 failures, 0 ignored** (verified in CI run
 `50048803059` on commit `258dba9e57cdef333a25c477c6e1004453e6a82c`).
 
 ### New Phase 4 test files
@@ -23,6 +23,7 @@ Total JVM unit tests: **155 tests across 34 test files, 0 failures, 0 ignored** 
 | `WakeWordPolicyTest.kt` | 6 | Service status → phase mapping; phase → orb mapping; microphone gating requires running + permission + idle + not speaking; battery saver longer delays and skipping wake lock; permission error classification; startup gate requires both permission and an available recognition engine. |
 | `OfflineSpeechCapabilityTest.kt` | 3 | Measured offline TTS reported while offline STT never guaranteed; network-only TTS fallback honesty; missing voice data / missing recognizer descriptions. |
 | `DeviceActionPolicyTest.kt` | 6 | Sensitive call/SMS/WhatsApp actions always require confirmation; safe allowlisted actions execute directly; unsupported and UI-only actions are reported honestly; command chains block a sensitive action before the last step; parsed sensitive commands land in the confirmation gate; calls use the dialer without `CALL_PHONE` and direct call when granted. |
+| `DashboardDesignPolicyTest.kt` | 5 | Six core modules are real destinations in display order with distinct accents; launcher covers all 18 secondary features exactly once; core status labels are distinct and ERROR never reads as IDLE; error accent differs from idle; connection label follows actual connectivity. |
 | `CameraAccessPolicyTest.kt` | 4 | Active camera always stops; inactive camera starts only with permission; revoked/expired permission requests access instead of retrying the camera; revoke → regrant lifecycle recovers. |
 
 ### Updated existing test files
@@ -36,7 +37,7 @@ Total JVM unit tests: **155 tests across 34 test files, 0 failures, 0 ignored** 
 
 All other test files (IntentParser, LlmChatClientIntegration, ProviderConfig, ElevenLabsModel,
 VoiceRouting, ServiceState, CognitiveBrain, Personalization, ProfessionalVoice, AlarmTimeParser,
-Phase 3 memory/personality/brain engine tests) were kept and passed (155 total).
+Phase 3 memory/personality/brain engine tests) were kept and passed (160 total).
 
 ## CI build verification
 
