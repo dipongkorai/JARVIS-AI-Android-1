@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,8 +28,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -617,13 +621,7 @@ fun ModuleNode(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = 0.25f * pulse), Color.Transparent),
-                            center = Alignment.Center,
-                            radius = 22.dp.toPx()
-                        )
-                    )
+                    .background(accent.copy(alpha = 0.15f * pulse))
                     .border(BorderStroke(1.dp, accent.copy(alpha = 0.8f * pulse)), CircleShape)
                     .clip(CircleShape)
             )
@@ -648,13 +646,13 @@ internal fun DrawScope.connectorLine(
     to: androidx.compose.ui.geometry.Offset,
     color: Color,
     pulse: Float,
-    width: Dp = 1.5.dp
+    width: Float = 1.5f
 ) {
     drawLine(
         color = color.copy(alpha = 0.35f + 0.45f * pulse),
         start = from,
         end = to,
-        strokeWidth = width.toPx(),
+        strokeWidth = width,
         cap = StrokeCap.Round
     )
 }
