@@ -56,6 +56,34 @@ flowchart TD
     AE --> AH
 ```
 
+## Offline-first command flow
+
+This shorter flow describes the intended routing rule: handle recognized device commands locally first, and use cloud AI only for requests that are not supported local commands.
+
+```mermaid
+flowchart TD
+    A{Input type} -->|Voice| B[Speech recognition]
+    A -->|Text| C[Use text directly]
+    B --> D[Local intent detection]
+    C --> D
+    D --> E{Known supported command?}
+    E -->|Yes| F[Local command engine]
+    F --> G[Permission and safety check]
+    G --> H{Confirmation required?}
+    H -->|Yes| I[Show action for user review]
+    I -->|Confirm| J[Execute Android action]
+    I -->|Cancel| K[Cancel action]
+    H -->|No| J
+    J --> L[Respond with available TTS]
+    E -->|No| M{Internet available?}
+    M -->|Yes| N[Configured cloud AI provider]
+    M -->|No| O[Explain that AI request needs internet]
+    N --> P[Show or speak response]
+    O --> P
+```
+
+**Implementation status:** local intent parsing and allowlisted command execution are implemented. The app's voice input uses Android speech recognition; whether recognition works offline depends on the device's installed speech service and language pack. Android TTS is preferred when a suitable installed voice is available, with configured online voice options as fallbacks. Unknown text/voice requests are sent to the selected AI provider, where network/API errors are surfaced; a dedicated preflight internet check and tailored offline-AI message are not currently part of this routing path.
+
 ## What happens in each path
 
 ### 1. Launch and setup
