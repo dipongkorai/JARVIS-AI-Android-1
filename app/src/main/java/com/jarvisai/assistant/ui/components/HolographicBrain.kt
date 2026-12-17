@@ -57,7 +57,7 @@ fun HolographicBrain(
         }.getOrNull()
     }
     var frameTime by remember { mutableIntStateOf(0) }
-    val frameInterval = if (state == OrbVisualState.PROCESSING) 66L else 120L
+    val frameInterval = if (state == OrbVisualState.PROCESSING || state == OrbVisualState.REASONING) 66L else 120L
     LaunchedEffect(movie, state, lowPower) {
         val duration = movie?.duration() ?: 0
         if (movie != null && duration > 0 && !lowPower && state != OrbVisualState.OFFLINE && state != OrbVisualState.STOPPED) {
@@ -71,9 +71,10 @@ fun HolographicBrain(
     }
 
     val rotationDuration = if (lowPower) 18_000 else when (state) {
-        OrbVisualState.PROCESSING, OrbVisualState.ANALYZING -> 1_400
+        OrbVisualState.PROCESSING, OrbVisualState.ANALYZING, OrbVisualState.REASONING -> 1_400
         OrbVisualState.VISION -> 5_000
         OrbVisualState.THINKING -> 3_200
+        OrbVisualState.WAKE_WORD -> 5_000
         OrbVisualState.LISTENING, OrbVisualState.RESPONDING, OrbVisualState.SPEAKING -> 4_000
         else -> 10_000
     }
@@ -94,7 +95,9 @@ fun HolographicBrain(
     val accent = when (state) {
         OrbVisualState.ERROR -> Color(0xFFFFA34D)
         OrbVisualState.OFFLINE, OrbVisualState.STOPPED -> Color(0xFF6B9AC4)
-        OrbVisualState.LISTENING, OrbVisualState.RESPONDING, OrbVisualState.SPEAKING, OrbVisualState.VISION, OrbVisualState.ANALYZING -> JarvisColors.NeonCyan
+        OrbVisualState.LISTENING, OrbVisualState.RESPONDING, OrbVisualState.SPEAKING,
+        OrbVisualState.VISION, OrbVisualState.ANALYZING, OrbVisualState.WAKE_WORD -> JarvisColors.NeonCyan
+        OrbVisualState.REASONING -> Color(0xFFB18CFF)
         else -> Color(0xFF39A7FF)
     }
     val dynamic = !lowPower && state != OrbVisualState.OFFLINE && state != OrbVisualState.STOPPED
@@ -131,7 +134,9 @@ fun HolographicBrain(
                 OrbVisualState.LISTENING -> 0.2f + waveform.coerceIn(0f, 1f) * 0.72f
                 OrbVisualState.RESPONDING, OrbVisualState.SPEAKING -> 0.48f + breath * 0.42f
                 OrbVisualState.PROCESSING, OrbVisualState.ANALYZING -> 0.58f + breath * 0.4f
+                OrbVisualState.REASONING -> 0.52f + breath * 0.46f
                 OrbVisualState.VISION -> 0.35f + breath * 0.4f
+                OrbVisualState.WAKE_WORD -> 0.24f + breath * 0.28f
                 OrbVisualState.THINKING -> 0.28f + breath * 0.55f
                 OrbVisualState.ERROR -> 0.38f
                 OrbVisualState.OFFLINE, OrbVisualState.STOPPED -> 0.18f
@@ -144,7 +149,7 @@ fun HolographicBrain(
                     color = accent.copy(alpha = lineAlpha * pulse),
                     start = nodeAt(from),
                     end = nodeAt(to),
-                    strokeWidth = if (state == OrbVisualState.PROCESSING) 1.5.dp.toPx() else 0.9.dp.toPx()
+                    strokeWidth = if (state == OrbVisualState.PROCESSING || state == OrbVisualState.REASONING) 1.5.dp.toPx() else 0.9.dp.toPx()
                 )
             }
             neuralNodes.indices.forEach { index ->
@@ -152,7 +157,7 @@ fun HolographicBrain(
                 val activePulse = if (dynamic) 0.65f + 0.35f * kotlin.math.sin(Math.toRadians((rotation * 1.4f + index * 45f).toDouble()).toFloat()) else 0.4f
                 drawCircle(
                     color = if (state == OrbVisualState.ERROR && index % 4 == 0) accent.copy(alpha = activePulse) else JarvisColors.NeonCyan.copy(alpha = activePulse * lineAlpha),
-                    radius = (if (state == OrbVisualState.PROCESSING) 2.2f else 1.5f).dp.toPx(),
+                    radius = (if (state == OrbVisualState.PROCESSING || state == OrbVisualState.REASONING) 2.2f else 1.5f).dp.toPx(),
                     center = point
                 )
             }
@@ -166,7 +171,7 @@ fun HolographicBrain(
                 )
                 drawCircle(
                     color = accent.copy(alpha = if (dynamic) 0.28f + intensity * 0.48f else 0.2f),
-                    radius = (if (state == OrbVisualState.PROCESSING) 2f else 1.2f).dp.toPx(),
+                    radius = (if (state == OrbVisualState.PROCESSING || state == OrbVisualState.REASONING) 2f else 1.2f).dp.toPx(),
                     center = particle
                 )
             }

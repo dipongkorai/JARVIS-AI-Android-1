@@ -52,6 +52,8 @@ import com.jarvisai.assistant.services.FloatingOrbService
 import com.jarvisai.assistant.services.JarvisServiceController
 import com.jarvisai.assistant.services.ServiceStatusBus
 import com.jarvisai.assistant.services.VoiceWakeWordService
+import com.jarvisai.assistant.services.WakeWordPhase
+import com.jarvisai.assistant.services.WakeWordPolicy
 import com.jarvisai.assistant.ui.components.*
 import com.jarvisai.assistant.ui.theme.JarvisColors
 import kotlinx.coroutines.delay
@@ -199,13 +201,15 @@ fun HomeDashboardScreen(
         isGenerating = uiState.isGenerating,
         hasStreamedOutput = uiState.streamingBuffer.isNotEmpty(),
         status = uiState.statusBanner,
-        hasError = uiState.errorBanner != null
+        hasError = uiState.errorBanner != null,
+        useSpeakingState = true
     )
+    val wakePhase = WakeWordPolicy.phaseFor(wakeStatus)
+    val wakeOrb = WakeWordPolicy.orbStateFor(wakePhase)
     val brainState = when {
-        appBrainState == OrbVisualState.OFFLINE && hasInternet -> OrbVisualState.IDLE
-        appBrainState != OrbVisualState.IDLE -> appBrainState
-        wakeStatus.detail.contains("Working", ignoreCase = true) -> OrbVisualState.PROCESSING
-        wakeStatus.detail.contains("Listening", ignoreCase = true) -> OrbVisualState.LISTENING
+        appBrainState != OrbVisualState.IDLE &&
+            !(appBrainState == OrbVisualState.OFFLINE && hasInternet) -> appBrainState
+        wakeOrb != null -> wakeOrb
         !hasInternet -> OrbVisualState.OFFLINE
         else -> orbState
     }
@@ -266,7 +270,8 @@ fun HomeDashboardScreen(
                         uiState.isGenerating -> uiState.statusBanner
                         isSpeaking -> "Speaking response"
                         wakeStatus.detail.contains("Working", ignoreCase = true) -> wakeStatus.detail
-                        wakeStatus.detail.contains("Listening", ignoreCase = true) -> wakeStatus.detail
+                        wakePhase == WakeWordPhase.FOLLOW_UP -> "Listening for your follow-up"
+                        wakePhase == WakeWordPhase.LISTENING -> wakeStatus.detail
                         brainState == OrbVisualState.OFFLINE -> "Offline · local commands ready"
                         else -> "Ready when you are"
                     },
@@ -381,6 +386,10 @@ fun ChatScreen(
     val isSpeaking by chatViewModel.isSpeaking.collectAsState()
     val pendingMemory by chatViewModel.pendingMemoryCandidates.collectAsState()
     var input by remember { mutableStateOf("") }
+
+    DisposableEffect(chatViewModel) {
+        onDispose { chatViewModel.stopVoiceCapture() }
+    }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) chatViewModel.startVoiceCapture(autoSendAndSpeak = true)
@@ -598,6 +607,12 @@ fun VoiceAssistantScreen(
     val engineNote by chatViewModel.ttsEngineNote.collectAsState()
     val orbState by OrbStateBus.state.collectAsState()
     val lowPower by OrbStateBus.lowPower.collectAsState()
+    val voiceStatus by chatViewModel.voiceStatus.collectAsState()
+    val voiceSession by chatViewModel.voiceSession.collectAsState()
+
+    DisposableEffect(chatViewModel) {
+        onDispose { chatViewModel.stopVoiceCapture() }
+    }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) chatViewModel.startVoiceCapture(autoSendAndSpeak = true)
@@ -651,6 +666,28 @@ fun VoiceAssistantScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(uiState.streamingBuffer, color = JarvisColors.NeonCyan, style = MaterialTheme.typography.bodyMedium)
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Voice session: ${voiceSession.phase.name} · mic owner: ${voiceSession.owner.name}" +
+                        if (voiceSession.interruptedByUser) " · interrupted by user" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = JarvisColors.TextSecondary
+                )
+                if (voiceStatus.sttSummary.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = voiceStatus.sttSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = JarvisColors.TextSecondary
+                    )
+                }
+                if (voiceStatus.ttsOfflineFallbackHint.isNotBlank()) {
+                    Text(
+                        text = voiceStatus.ttsOfflineFallbackHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = JarvisColors.TextSecondary
+                    )
+                }
             }
 
             Spacer(Modifier.weight(0.7f))
@@ -687,7 +724,7 @@ fun VoiceAssistantScreen(
                 ) {
                     Icon(Icons.Default.VolumeOff, contentDescription = null, tint = JarvisColors.TextPrimary)
                     Spacer(Modifier.width(8.dp))
-                    Text("Mute Speech", color = JarvisColors.TextPrimary)
+                    Text(if (isSpeaking) "Interrupt Speech" else "Mute Speech", color = JarvisColors.TextPrimary)
                 }
             }
         }
@@ -745,7 +782,7 @@ fun HolographicOrbScreen(
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 JarvisReactorOrb(
                     size = 160.dp,
-                    state = if (orbStatus.state == AssistantServiceState.STOPPED) OrbVisualState.STOPPED else orbState,
+                    state = if (orbStatus.state == AssistantServiceState.STOPPED && orbState == OrbVisualState.IDLE) OrbVisualState.STOPPED else orbState,
                     lowPower = lowPower
                 )
             }
@@ -756,6 +793,15 @@ fun HolographicOrbScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (voiceStatus.sttSummary.isNotBlank()) {
+                Text(
+                    text = voiceStatus.sttSummary,
+                    fontSize = 11.sp,
+                    color = JarvisColors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             GlassCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -841,11 +887,22 @@ fun HolographicOrbScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Background Wake-Word Service", style = MaterialTheme.typography.titleMedium)
-                        Text("Foreground microphone service where Android permits; partial wake lock supports screen-off use.", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Foreground microphone service where Android permits. Background listening is best-effort: Android may restrict microphone access or stop services, and battery saver slows listening cycles and releases the wake lock.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                     StatusPill(wakeStatus.state.name.replace('_', ' '), wakeStatus.state == AssistantServiceState.RUNNING)
                 }
                 Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "State: ${wakeStatus.detail}" +
+                        (if (wakeStatus.wakeLockHeld) " · wake lock held" else " · wake lock released") +
+                        (if (wakeStatus.foregroundActive) " · foreground active" else " · notification only"),
+                    fontSize = 11.sp,
+                    color = JarvisColors.TextSecondary
+                )
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Enabled")

@@ -36,12 +36,18 @@ import com.jarvisai.assistant.providers.AiProviderType
 import com.jarvisai.assistant.providers.ProviderRuntimeConfig
 import com.jarvisai.assistant.security.PersonalizationStore
 import com.jarvisai.assistant.security.SecretStore
+import com.jarvisai.assistant.services.ServiceStatusBus
+import com.jarvisai.assistant.services.WakeWordPhase
+import com.jarvisai.assistant.services.WakeWordPolicy
 import com.jarvisai.assistant.ui.components.OrbStateBus
 import com.jarvisai.assistant.ui.components.OrbStateReducer
+import com.jarvisai.assistant.ui.components.OrbVisualState
+import com.jarvisai.assistant.voice.MicOwner
 import com.jarvisai.assistant.voice.TtsVoiceOption
 import com.jarvisai.assistant.voice.VoiceEnginePreference
 import com.jarvisai.assistant.voice.VoiceOutputEngine
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
+import com.jarvisai.assistant.voice.VoiceSessionSnapshot
 import com.jarvisai.assistant.voice.VoiceStatusSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -104,29 +110,55 @@ class ChatViewModel(
     val ttsEngineNote: StateFlow<String> = voiceOutput.lastEngineNote
     val voiceStatus: StateFlow<VoiceStatusSnapshot> = voiceOutput.voiceStatus
     val availableVoices: StateFlow<List<TtsVoiceOption>> = voiceOutput.availableVoices
+    val voiceSession: StateFlow<VoiceSessionSnapshot> = voiceRecognizer.session
 
     private var streamJob: Job? = null
 
     init {
         viewModelScope.launch {
-            combine(isListening, isSpeaking, uiState) { listening, speaking, state ->
-                Triple(listening, speaking, state)
-            }.collect { (listening, speaking, state) ->
+            combine(isListening, isSpeaking, uiState, ServiceStatusBus.wake) { listening, speaking, state, wake ->
+                VoiceUiSignal(listening, speaking, state, wake)
+            }.collect { signal ->
+                val listening = signal.listening
+                val speaking = signal.speaking
+                val state = signal.state
+                val wakePhase = WakeWordPolicy.phaseFor(signal.wake)
+                val wakeOrb = WakeWordPolicy.orbStateFor(wakePhase)
+                val wakeWordListening = wakePhase == WakeWordPhase.LISTENING &&
+                    !listening && !speaking && !state.isGenerating && state.errorBanner == null
+                val chatActive = listening || speaking || state.isGenerating || state.errorBanner != null
                 val next = OrbStateReducer.resolve(
                     isListening = listening,
                     isSpeaking = speaking,
                     isGenerating = state.isGenerating,
                     hasStreamedOutput = state.streamingBuffer.isNotEmpty(),
                     status = state.statusBanner,
-                    hasError = state.errorBanner != null
+                    hasError = state.errorBanner != null,
+                    isWakeWordActive = wakeWordListening,
+                    isReasoning = state.isGenerating && state.streamingBuffer.isEmpty() &&
+                        !state.statusBanner.contains("Researching", ignoreCase = true),
+                    useSpeakingState = true
                 )
-                OrbStateBus.setState(next)
+                // Wake-word phases such as follow-up listening or a recoverable error map to
+                // their own orb visuals when the foreground chat is not driving the orb.
+                val resolved = if (!chatActive && wakeOrb != null) wakeOrb else next
+                val current = OrbStateBus.state.value
+                val preserveVision = !chatActive &&
+                    (current == OrbVisualState.VISION || current == OrbVisualState.ANALYZING)
+                if (!preserveVision) OrbStateBus.setState(resolved)
             }
         }
         viewModelScope.launch {
             rmsLevel.collect { OrbStateBus.setWaveform(it) }
         }
     }
+
+    private data class VoiceUiSignal(
+        val listening: Boolean,
+        val speaking: Boolean,
+        val state: ChatUiState,
+        val wake: com.jarvisai.assistant.services.ServiceStatus
+    )
 
     fun selectConversation(conversationId: Long?) {
         _uiState.value = _uiState.value.copy(
@@ -162,9 +194,13 @@ class ChatViewModel(
 
     fun sendUserMessage(rawText: String, speakReply: Boolean = false) {
         val text = rawText.trim()
-        if (text.isEmpty() || _uiState.value.isGenerating) return
+        if (text.isEmpty() || _uiState.value.isGenerating) {
+            voiceRecognizer.markProcessingComplete()
+            return
+        }
 
         viewModelScope.launch {
+            try {
             val settings = settingsStore.settingsFlow.first()
             val personalization = personalizationStore.current()
             val selectedAgent = _uiState.value.activeAgent
@@ -276,10 +312,12 @@ class ChatViewModel(
                 }
                 if (intent == AssistantIntent.OpenOcrScanner) {
                     _uiState.value = _uiState.value.copy(navigationTrigger = "ocr")
+                    voiceRecognizer.markProcessingComplete()
                     return@launch
                 }
                 if (intent == AssistantIntent.OpenQrScanner) {
                     _uiState.value = _uiState.value.copy(navigationTrigger = "qr")
+                    voiceRecognizer.markProcessingComplete()
                     return@launch
                 }
 
@@ -362,7 +400,13 @@ class ChatViewModel(
                                 streamingBuffer = "",
                                 statusBanner = "Ready"
                             )
-                            if (speakReply) voiceOutput.speak(finalReply)
+                            if (speakReply) {
+                                // Keeps the PROCESSING voice turn until TTS claims SPEAKING and
+                                // finishes, so wake-word monitoring cannot grab the microphone.
+                                voiceOutput.speak(finalReply)
+                            } else {
+                                voiceRecognizer.markProcessingComplete()
+                            }
                         }
                         is StreamChunk.Failure -> {
                             _uiState.value = _uiState.value.copy(
@@ -371,9 +415,19 @@ class ChatViewModel(
                                 errorBanner = chunk.message,
                                 statusBanner = "Error"
                             )
+                            voiceRecognizer.markProcessingComplete()
                         }
                     }
                 }
+            }
+            } catch (err: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isGenerating = false,
+                    streamingBuffer = "",
+                    errorBanner = err.message ?: "Request failed",
+                    statusBanner = "Error"
+                )
+                voiceRecognizer.markProcessingComplete()
             }
         }
     }
@@ -385,23 +439,28 @@ class ChatViewModel(
                 statusBanner = "Listening (${lang.displayName})...",
                 errorBanner = null
             )
+            // A user-initiated mic tap interrupts current speech (barge-in) before listening.
+            voiceOutput.interruptByUser()
             voiceRecognizer.startListening(
                 language = lang,
                 onFinalResult = { transcript ->
                     _uiState.value = _uiState.value.copy(statusBanner = "Heard: $transcript")
                     if (autoSendAndSpeak) {
                         sendUserMessage(transcript, speakReply = true)
+                    } else {
+                        voiceRecognizer.markProcessingComplete()
                     }
                 },
                 onError = { msg ->
                     _uiState.value = _uiState.value.copy(statusBanner = msg, errorBanner = msg)
-                }
+                },
+                owner = MicOwner.CHAT
             )
         }
     }
 
-    fun stopVoiceCapture() = voiceRecognizer.stopListening()
-    fun stopSpeaking() = voiceOutput.stop()
+    fun stopVoiceCapture() = voiceRecognizer.stopListening(MicOwner.CHAT)
+    fun stopSpeaking() = voiceOutput.interruptByUser()
 
     fun confirmSensitiveAction() {
         val pending = _uiState.value.pendingSensitiveAction ?: return
@@ -474,6 +533,19 @@ class ChatViewModel(
 
     fun clearError() {
         _uiState.value = _uiState.value.copy(errorBanner = null)
+        voiceRecognizer.clearError()
+    }
+
+    /** Releases foreground microphone/speech when the app leaves the foreground. */
+    fun handleAppBackground() {
+        voiceRecognizer.stopListening(MicOwner.CHAT)
+        voiceRecognizer.stopListening(MicOwner.VISION)
+        voiceOutput.interruptByUser()
+    }
+
+    override fun onCleared() {
+        handleAppBackground()
+        super.onCleared()
     }
 }
 
@@ -502,6 +574,7 @@ class SettingsViewModel(
 
     val voiceStatus: StateFlow<VoiceStatusSnapshot> = voiceOutput.voiceStatus
     val availableVoices: StateFlow<List<TtsVoiceOption>> = voiceOutput.availableVoices
+    val voiceSession: StateFlow<VoiceSessionSnapshot> = voiceOutput.session
 
     init {
         viewModelScope.launch {

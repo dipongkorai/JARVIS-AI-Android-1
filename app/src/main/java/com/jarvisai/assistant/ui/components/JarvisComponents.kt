@@ -105,9 +105,11 @@ fun JarvisReactorOrb(
             animation = tween(
                 durationMillis = if (lowPower) 14000 else when (visualState) {
                     OrbVisualState.PROCESSING -> 950
+                    OrbVisualState.REASONING -> 1600
                     OrbVisualState.THINKING -> 2100
                     OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> 1800
                     OrbVisualState.LISTENING -> 2800
+                    OrbVisualState.WAKE_WORD -> 3400
                     OrbVisualState.OFFLINE -> 16000
                     OrbVisualState.ERROR -> 8000
                     else -> 9000
@@ -132,7 +134,9 @@ fun JarvisReactorOrb(
             OrbVisualState.LISTENING -> 1f + rmsLevel * 0.18f
             OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> 1.03f + (breath - 0.94f) * 0.4f
             OrbVisualState.THINKING -> 1.02f + (breath - 0.94f) * 0.28f
+            OrbVisualState.REASONING -> 1.02f + (breath - 0.94f) * 0.42f
             OrbVisualState.PROCESSING -> 1.02f + (breath - 0.94f) * 0.5f
+            OrbVisualState.WAKE_WORD -> 1f + (breath - 0.94f) * 0.18f
             OrbVisualState.OFFLINE -> 0.98f
             OrbVisualState.ERROR -> 1.03f
             OrbVisualState.STOPPED -> 0.98f
@@ -237,6 +241,8 @@ fun JarvisReactorOrb(
                     OrbVisualState.LISTENING -> 0.25f + rmsLevel * 0.75f
                     OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> 0.35f + 0.35f * kotlin.math.abs(kotlin.math.sin(rotation * 0.08f))
                     OrbVisualState.PROCESSING -> 0.48f
+                    OrbVisualState.REASONING -> 0.44f
+                    OrbVisualState.WAKE_WORD -> 0.28f
                     OrbVisualState.THINKING -> 0.32f
                     else -> 0.08f
                 }

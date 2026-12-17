@@ -22,7 +22,11 @@ import com.jarvisai.assistant.automation.BackgroundCommandDispatcher
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.domain.IntentParser
 import com.jarvisai.assistant.presentation.MainActivity
+import com.jarvisai.assistant.ui.components.OrbStateBus
+import com.jarvisai.assistant.ui.components.OrbVisualState
+import com.jarvisai.assistant.voice.MicOwner
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
+import com.jarvisai.assistant.voice.VoiceSessionPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,7 +132,11 @@ class VoiceWakeWordService : LifecycleService() {
             "RECORD_AUDIO was not granted"
         )
         // Do not claim the microphone FGS type without the while-in-use microphone grant.
-        promoteToForeground("Microphone permission required", microphonePermitted = false)
+        // Demoting to a visible notification frees the FGS slot so a later user-initiated
+        // start can promote again with the microphone type after permission is granted.
+        demoteToNotification("Microphone permission required")
+        recognizer.setWakeWordServiceActive(false)
+        OrbStateBus.applyWakePhase(OrbVisualState.ERROR)
         _isRunning.value = false
     }
 
@@ -137,7 +145,7 @@ class VoiceWakeWordService : LifecycleService() {
         loopJob?.cancel()
         loopJob = null
         releaseWakeLock()
-        recognizer.stopListening()
+        recognizer.stopListening(MicOwner.WAKE_WORD)
         ServiceStatusBus.updateWake(ServiceCommand.RESTART, "Restarting wake-word monitoring")
         startWakeLoop()
     }
@@ -146,6 +154,8 @@ class VoiceWakeWordService : LifecycleService() {
         if (loopJob?.isActive == true) return
         promoteToForeground("Listening for wake word…", microphonePermitted = true)
         ServiceStatusBus.updateWake(ServiceCommand.START, "Listening for wake word")
+        recognizer.setWakeWordServiceActive(true)
+        publishWakeOrbState()
         _isRunning.value = true
         loopJob = serviceScope.launch {
             while (isActive) {
@@ -158,9 +168,19 @@ class VoiceWakeWordService : LifecycleService() {
                     markPermissionRequired()
                     break
                 }
-                // The app's visible Voice Console owns the microphone while it is listening.
-                // Waiting avoids two recognizers capturing at the same time.
-                if (recognizer.isListening.value) {
+                // The app's visible Voice Console or camera owns the microphone while listening.
+                // Wake-word monitoring waits instead of creating a second capture session.
+                val session = recognizer.session.value
+                val micBusy = session.phase == VoiceSessionPhase.LISTENING ||
+                    (session.owner != MicOwner.NONE && session.owner != MicOwner.WAKE_WORD)
+                val assistantSpeaking = session.phase == VoiceSessionPhase.SPEAKING
+                if (!WakeWordPolicy.shouldListen(
+                        serviceRunning = true,
+                        permissionGranted = true,
+                        micBusy = micBusy,
+                        assistantSpeaking = assistantSpeaking
+                    )
+                ) {
                     delay(500)
                     continue
                 }
@@ -177,21 +197,29 @@ class VoiceWakeWordService : LifecycleService() {
                         if (followUpActive) "Listening for your next instruction…" else "Listening for wake word…",
                         microphonePermitted = true
                     )
+                    publishWakeOrbState()
                 }
 
                 val targetPhrase = settings.wakeWordPhrase.lowercase()
                 var cycleCompleted = false
-                acquireWakeLock()
+                var cycleError = false
+                val powerSaveMode = getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+                if (WakeWordPolicy.shouldAcquireWakeLock(powerSaveMode)) {
+                    acquireWakeLock()
+                } else {
+                    releaseWakeLock()
+                }
 
                 recognizer.startListening(
                     language = settings.language,
+                    owner = MicOwner.WAKE_WORD,
                     onFinalResult = { text ->
                         val includesWakePhrase = targetPhrase in text.lowercase()
                         val isInFollowUpWindow = System.currentTimeMillis() < followUpUntilMillis
                         if (includesWakePhrase || isInFollowUpWindow) {
                             WakeWordEventBus.emitWake(text)
                             if (includesWakePhrase) {
-                                followUpUntilMillis = System.currentTimeMillis() + FOLLOW_UP_WINDOW_MS
+                                followUpUntilMillis = System.currentTimeMillis() + WakeWordPolicy.FOLLOW_UP_WINDOW_MS
                             }
                             val command = if (includesWakePhrase) {
                                 IntentParser.stripWakePhrase(text, settings.wakeWordPhrase)
@@ -204,6 +232,7 @@ class VoiceWakeWordService : LifecycleService() {
                                 // command and execute it without pulling JARVIS to the foreground.
                                 recognizer.startListening(
                                     language = settings.language,
+                                    owner = MicOwner.WAKE_WORD,
                                     onFinalResult = { spokenCommand ->
                                         loopJob?.let { parentJob ->
                                             serviceScope.launch(parentJob) {
@@ -215,7 +244,13 @@ class VoiceWakeWordService : LifecycleService() {
                                             }
                                         } ?: run { cycleCompleted = true }
                                     },
-                                    onError = { cycleCompleted = true }
+                                    onError = { message ->
+                                        cycleError = true
+                                        cycleCompleted = true
+                                        if (WakeWordPolicy.isPermissionError(message)) {
+                                            ServiceStatusBus.recordWakeError(message)
+                                        }
+                                    }
                                 )
                             } else {
                                 loopJob?.let { parentJob ->
@@ -234,37 +269,50 @@ class VoiceWakeWordService : LifecycleService() {
                     },
                     onError = { message ->
                         cycleCompleted = true
-                        if (message.contains("permission", ignoreCase = true)) {
+                        cycleError = true
+                        if (WakeWordPolicy.isPermissionError(message)) {
                             ServiceStatusBus.recordWakeError(message)
                         }
                     }
                 )
 
                 var waited = 0
-                while (!cycleCompleted && waited < 6000) {
+                while (!cycleCompleted && waited < WakeWordPolicy.RECOGNITION_CYCLE_TIMEOUT_MS) {
                     delay(250)
                     waited += 250
                 }
-                recognizer.stopListening()
+                recognizer.stopListening(MicOwner.WAKE_WORD)
                 releaseWakeLock()
-                delay(650)
+                if (cycleError) publishWakeOrbState()
+                delay(WakeWordPolicy.nextCycleDelayMillis(powerSaveMode, previousError = cycleError))
             }
         }
+    }
+
+    private fun publishWakeOrbState() {
+        val phase = WakeWordPolicy.phaseFor(
+            status = ServiceStatusBus.wake.value,
+            followUpActive = System.currentTimeMillis() < followUpUntilMillis
+        )
+        OrbStateBus.applyWakePhase(WakeWordPolicy.orbStateFor(phase))
     }
 
     private suspend fun processBackgroundCommand(command: String, ignoreUnknown: Boolean = false) {
         ServiceStatusBus.updateWake(ServiceCommand.START, "Working on a voice request")
         promoteToForeground("Working on your request…", microphonePermitted = true)
+        publishWakeOrbState()
         try {
             backgroundCommandDispatcher.process(command, ignoreUnknown) { progress ->
                 ServiceStatusBus.updateWake(ServiceCommand.START, progress)
                 promoteToForeground(progress, microphonePermitted = true)
+                publishWakeOrbState()
             }
         } finally {
             if (currentCoroutineContext().isActive && loopJob?.isActive == true && hasMicrophonePermission()) {
-                followUpUntilMillis = System.currentTimeMillis() + FOLLOW_UP_WINDOW_MS
+                followUpUntilMillis = System.currentTimeMillis() + WakeWordPolicy.FOLLOW_UP_WINDOW_MS
                 ServiceStatusBus.updateWake(ServiceCommand.START, "Listening for your next instruction")
                 promoteToForeground("Listening for your next instruction…", microphonePermitted = true)
+                publishWakeOrbState()
             }
         }
     }
@@ -273,18 +321,21 @@ class VoiceWakeWordService : LifecycleService() {
         loopJob?.cancel()
         loopJob = null
         releaseWakeLock()
-        recognizer.stopListening()
+        recognizer.stopListening(MicOwner.WAKE_WORD)
         ServiceStatusBus.updateWake(ServiceCommand.PAUSE, "Paused by user")
+        recognizer.setWakeWordServiceActive(false)
+        OrbStateBus.applyWakePhase(OrbVisualState.IDLE)
         demoteToNotification("Paused — microphone released")
     }
 
     private fun cancelActiveTask() {
         loopJob?.cancel()
         loopJob = null
-        recognizer.stopListening()
+        recognizer.stopListening(MicOwner.WAKE_WORD)
         releaseWakeLock()
         followUpUntilMillis = 0L
         ServiceStatusBus.updateWake(ServiceCommand.START, "Task canceled; listening for wake word")
+        publishWakeOrbState()
         if (hasMicrophonePermission()) startWakeLoop() else markPermissionRequired()
     }
 
@@ -292,9 +343,11 @@ class VoiceWakeWordService : LifecycleService() {
         loopJob?.cancel()
         loopJob = null
         releaseWakeLock()
-        recognizer.stopListening()
+        recognizer.stopListening(MicOwner.WAKE_WORD)
         ServiceStatusBus.updateWake(ServiceCommand.STOP, detail)
         ServiceStatusBus.updateWakeRuntime(foregroundActive = false, wakeLockHeld = false)
+        recognizer.setWakeWordServiceActive(false)
+        OrbStateBus.applyWakePhase(OrbVisualState.IDLE)
         _isRunning.value = false
         cancelNotification()
         stopSelf()
@@ -423,8 +476,10 @@ class VoiceWakeWordService : LifecycleService() {
     override fun onDestroy() {
         loopJob?.cancel()
         releaseWakeLock()
-        recognizer.stopListening()
+        recognizer.stopListening(MicOwner.WAKE_WORD)
         _isRunning.value = false
+        recognizer.setWakeWordServiceActive(false)
+        OrbStateBus.applyWakePhase(OrbVisualState.IDLE)
         if (ServiceStatusBus.wake.value.state != AssistantServiceState.STOPPED) {
             ServiceStatusBus.updateWake(ServiceCommand.STOP, "Service destroyed")
         }
@@ -443,7 +498,6 @@ class VoiceWakeWordService : LifecycleService() {
         const val EXTRA_WAKE_TRIGGERED = "extra_wake_triggered"
         const val EXTRA_WAKE_TRANSCRIPT = "extra_wake_transcript"
         private const val NOTIFICATION_ID = 2001
-        private const val FOLLOW_UP_WINDOW_MS = 45_000L
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

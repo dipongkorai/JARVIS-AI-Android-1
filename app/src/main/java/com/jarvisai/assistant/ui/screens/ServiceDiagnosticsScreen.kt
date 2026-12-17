@@ -37,6 +37,7 @@ import com.jarvisai.assistant.services.AssistantServiceState
 import com.jarvisai.assistant.services.BatteryOptimizationHelper
 import com.jarvisai.assistant.services.JarvisServiceController
 import com.jarvisai.assistant.services.ServiceStatusBus
+import com.jarvisai.assistant.services.WakeWordPolicy
 import com.jarvisai.assistant.ui.components.GlassCard
 import com.jarvisai.assistant.ui.components.JarvisHudBackground
 import com.jarvisai.assistant.ui.components.JarvisTopBar
@@ -56,6 +57,7 @@ fun ServiceDiagnosticsScreen(
     val context = LocalContext.current
     val settings by settingsViewModel.settings.collectAsState()
     val voice by settingsViewModel.voiceStatus.collectAsState()
+    val voiceSession by settingsViewModel.voiceSession.collectAsState()
     val wake by ServiceStatusBus.wake.collectAsState()
     val orb by ServiceStatusBus.orb.collectAsState()
     var permissions by remember { mutableStateOf(PermissionDashboardHelper.snapshot(context)) }
@@ -111,6 +113,18 @@ fun ServiceDiagnosticsScreen(
                 )
                 DiagnosticsRow("Selected voice engine", settings.voiceEngine.label, true, voice.delivery.label)
                 DiagnosticsRow("Current voice mode", voice.delivery.label, voice.delivery != com.jarvisai.assistant.voice.VoiceDelivery.NONE, voice.note)
+                DiagnosticsRow(
+                    "Offline speech input",
+                    if (voice.sttOfflineGuaranteed) "Guaranteed" else "Not guaranteed",
+                    voice.sttOfflineGuaranteed,
+                    voice.sttSummary.ifBlank { "Offline speech capability has not been measured yet." }
+                )
+                DiagnosticsRow(
+                    "Offline speech fallback",
+                    if (voice.ttsOfflineFallbackHint.isNotBlank()) "Guidance" else "Not checked",
+                    voice.ttsOfflineFallbackHint.isNotBlank(),
+                    voice.ttsOfflineFallbackHint.ifBlank { "Refresh diagnostics to measure installed voices." }
+                )
                 DiagnosticsRow("Network for cloud voice", if (voice.networkAvailable) "Online" else "Offline", true, "Online routing is used only when a validated network is available.")
                 DiagnosticsRow(
                     "Battery optimization",
@@ -123,6 +137,19 @@ fun ServiceDiagnosticsScreen(
                     if (settings.wakeWordEnabled) "Enabled (${settings.wakeWordPhrase})" else "Disabled",
                     !settings.wakeWordEnabled || wake.state == AssistantServiceState.RUNNING,
                     "Wake word requires the microphone foreground service."
+                )
+                DiagnosticsRow(
+                    "Wake-word phase",
+                    WakeWordPolicy.phaseFor(wake).name.replace('_', ' '),
+                    wake.state != AssistantServiceState.PERMISSION_REQUIRED,
+                    "Battery saver slows listening cycles and releases the wake lock; Android may still restrict background listening."
+                )
+                DiagnosticsRow(
+                    "Microphone session",
+                    "${voiceSession.owner.name} · ${voiceSession.phase.name}",
+                    voiceSession.phase != com.jarvisai.assistant.voice.VoiceSessionPhase.ERROR,
+                    "Only one owner (chat, vision or wake word) can hold the microphone at a time. " +
+                        (voiceSession.lastError?.let { "Last error: $it" } ?: "No voice session error.")
                 )
                 DiagnosticsRow(
                     "Last service error",
@@ -179,6 +206,12 @@ fun ServiceDiagnosticsScreen(
                         color = JarvisColors.TextSecondary
                     )
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    voice.ttsOfflineFallbackHint.ifBlank { "Installed voice capability is measured from the system TTS engine. Offline speech recognition is not guaranteed by Android." },
+                    fontSize = 12.sp,
+                    color = JarvisColors.TextSecondary
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Android stops apps independently after Force Stop. JARVIS will not restart itself in that case; reopen the app to restore services.",
