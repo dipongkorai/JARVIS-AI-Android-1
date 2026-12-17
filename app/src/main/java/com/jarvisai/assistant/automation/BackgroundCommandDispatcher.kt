@@ -1,10 +1,14 @@
 package com.jarvisai.assistant.automation
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.app.PendingIntent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.jarvisai.assistant.JarvisApplication
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.repository.ProductivityRepository
@@ -104,6 +108,11 @@ class BackgroundCommandDispatcher(
     }
 
     private fun notifyWhatsAppReview(target: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+
         val open = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(MainActivity.EXTRA_WHATSAPP_TARGET, target)
