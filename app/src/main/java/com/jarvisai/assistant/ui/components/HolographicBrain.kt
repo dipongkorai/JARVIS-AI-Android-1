@@ -4,12 +4,14 @@ import android.graphics.Movie
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -178,7 +180,9 @@ fun HolographicBrain(
                 .padding(8.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color(0xCC030A18))
+                .widthIn(min = 94.dp)
                 .padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             androidx.compose.foundation.Canvas(Modifier.size(6.dp)) {
