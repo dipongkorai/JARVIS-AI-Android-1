@@ -84,6 +84,9 @@ callers/tests that still pass the older observation type.
 - Orb states follow real work via `OrbStateBus`: camera active/analyzing → `VISION`/`ANALYZING`
   (unless speaking or a voice question is active), voice listening → `LISTENING`, speaking →
   `SPEAKING`, errors → `ERROR`. Dispose/stop clears analyzer/store/OCR and sets camera inactive.
+- A failed analysis frame clears the frame store, OCR snapshot, overlays and counts before publishing
+  `ERROR`, so stale detections are never presented as current after a failure. The single in-flight
+  guard is released and the `ImageProxy` is closed exactly once on every success/failure path.
 - No frames are saved or uploaded; all detection/OCR is on-device.
 
 ## Privacy and honesty boundaries

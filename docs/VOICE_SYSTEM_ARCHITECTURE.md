@@ -53,6 +53,16 @@ All decision logic that does not require Android APIs lives in pure Kotlin under
   foreground-service type. It demotes to a visible notification with `PERMISSION_REQUIRED` state and an
   error orb state, clearing `_isRunning` and the coordinator active flag. This frees the FGS slot so a
   later user-initiated start can re-promote with the microphone type after permission is granted.
+- **Recognition engine missing:** `WakeWordPolicy.startupStatus(permissionGranted, engineAvailable)` gates
+  startup on both the microphone permission and `SpeechRecognizer.isRecognitionAvailable`. The service
+  and `JarvisServiceController` report "Speech recognition unavailable" and refuse to claim wake-word
+  listening instead of pretending the hotword works without a recognition engine.
+- **Foreground-service start contract:** pause/stop/permission-loss paths may be reached from a
+  `startForegroundService` request (notification actions, sticky restart). The service explicitly calls
+  `startForeground` with the non-microphone special-use type when needed, then detaches or removes the
+  notification, so Android does not raise `ForegroundServiceDidNotStartInTimeException`.
+- **Stale-callback safety:** `VoiceSessionCoordinator.reset()` clears the snapshot but keeps session and
+  utterance counters monotonic; a callback issued before the reset can never match a later session.
 - **Battery awareness:** normal cycles use a short delay (`WakeWordPolicy.DEFAULT_CYCLE_DELAY_MS`) and may
   hold a partial wake lock; battery saver lengthens cycle/error delays and releases/skips the wake lock.
   Android may still restrict background microphone access or stop the service; JARVIS does not claim
@@ -91,8 +101,10 @@ Holographic Orb screen, and Service Diagnostics.
 `OrbVisualState` now includes `WAKE_WORD` and `REASONING` in addition to `IDLE`, `LISTENING`, `THINKING`,
 `PROCESSING`, `RESPONDING`, `SPEAKING`, `VISION`, `ANALYZING`, `ERROR`, `OFFLINE`, `STOPPED`.
 `ChatViewModel` combines recognizer/TTS/chat/wake state to drive `OrbStateBus`; wake-service updates use
-`applyWakePhase`, which cannot overwrite an active foreground chat/vision state. Low-power mode continues
-to reduce particle/frame work in `HolographicBrain` and `JarvisReactorOrb`.
+`applyWakePhase`, which cannot overwrite an active foreground chat/vision state. Service-owned errors are
+tracked separately from foreground errors (a background error may recover, a foreground error is
+preserved), and floating-orb start/stop updates use `applyServiceState` instead of forcing the orb state.
+Low-power mode continues to reduce particle/frame work in `HolographicBrain` and `JarvisReactorOrb`.
 
 ## Known limits (Phase 4)
 

@@ -27,6 +27,8 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
   taps Start; frames are never saved or uploaded. Detector/recognizer/executor resources are closed on
   dispose; camera state and overlays clear on stop/dispose.
 - Vision voice questions use `MicOwner.VISION`, interrupt TTS first, and read the current frame store.
+- A failed analysis frame clears the frame store, OCR snapshot, overlays and counts, so stale
+  detections are never shown as current after an error.
 
 ### 2. Scene understanding (English / Bangla / Hindi)
 
@@ -64,6 +66,11 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
   on dispose.
 - Koin injects one shared `VoiceSessionCoordinator` into the recognizer, output engine and
   coordinator-dependent helpers.
+- `VoiceSessionCoordinator.reset()` keeps session/utterance counters monotonic, so a callback from
+  before the reset can never match a new session that reused an old token.
+- `VoiceRecognizerManager` checks microphone permission and recognition availability up front and
+  reports each honestly; `VoiceOutputEngine.stop()` clears a waiting processing turn so the
+  microphone cannot stay stuck.
 
 ### 4. Wake-word hardening
 
@@ -78,6 +85,13 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
 - Missing microphone permission demotes the service to a visible notification (not a microphone FGS)
   with `PERMISSION_REQUIRED` state, clearing running/active flags so a later user-initiated start can
   re-promote with the microphone type after permission is granted.
+- `WakeWordPolicy.startupStatus(...)` gates startup on both microphone permission and a real
+  platform recognition engine. `JarvisServiceController` and `VoiceWakeWordService` never claim
+  wake-word listening when `SpeechRecognizer.isRecognitionAvailable` is false; they report
+  "Speech recognition unavailable" instead.
+- Foreground start contract is satisfied explicitly for pause/stop/permission-loss paths, including
+  requests launched with `startForegroundService`, so Android never raises
+  `ForegroundServiceDidNotStartInTimeException`; the service then demotes to a plain notification.
 - Foreground notification stays visible for running/paused/error/permission states.
 - JARVIS does not claim unrestricted background listening; Android may restrict microphone access or
   stop services, and battery saver visibly lengthens cycles and releases the wake lock.
@@ -101,6 +115,9 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
   optional flags (`isWakeWordActive`, `isVisionActive`, `isVisionAnalyzing`, `isReasoning`,
   `useSpeakingState`) with backward-compatible defaults.
 - `OrbStateBus.applyWakePhase` updates only idle/wake/error visuals so foreground chat/vision wins.
+- Service-owned orb errors are tracked separately from foreground errors: a background error can
+  recover to idle/wake, while a foreground error is never overwritten by service updates. Floating
+  orb start/stop states use `applyServiceState` instead of forcing the orb state.
 - `HolographicBrain` and `JarvisComponents` map the new states to animations/colors/waveforms while
   preserving low-power reductions; `ChatViewModel` combines real recognizer/TTS/chat/wake state to
   publish orb states; dashboard uses `WakeWordPolicy`.
@@ -121,6 +138,8 @@ Test report: `docs/PHASE_4_TEST_REPORT.md`
 | `a87e9ad` | Fix version catalog accessor (`libs.mlkit.objectdetection`) avoiding Kotlin `object` keyword |
 | `5de007c` | Fix Latin `TextRecognizerOptions` import |
 | `6e4d5cf` | Fix scene mapper test to exercise top-edge clamping |
+| `a0f37df` | Harden wake-word engine/FGS lifecycle, device-action safety policy and orb state guards |
+| `a6740b9` | Fix service-owned orb error recovery and a coordinator reset test |
 | `96a144c` | Add voice and real-time vision architecture docs |
 | `a1067f4` | Update architecture, vision camera, orb animation, cognitive brain and roadmap docs |
 | (docs) | Add Phase 4 implementation/test reports and final PR documentation |
@@ -133,16 +152,16 @@ All build verification ran on GitHub Actions workflow `JARVIS AI Android CI` (`t
 
 ### CI-tested (green)
 
-- **Code verification commit:** `6e4d5cf4ae209ab9ad454179b6213629ba0e5477` (`6e4d5cf`)
-- **CI run:** `50036408822`
-- **URL:** https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/50036408822
+- **Code verification commit:** `a6740b9a0b0914a845f800ec902195c4d2901957` (`a6740b9`)
+- **CI run:** `50044727132`
+- **URL:** https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/50044727132
 - **Result:** success
-  - Unit tests: **139 tests, 0 failures, 0 ignored** (32 test files; includes 93 in
+  - Unit tests: **151 tests, 0 failures, 0 ignored** (33 test files; includes 105 in
     `com.jarvisai.assistant` and 46 in `com.jarvisai.assistant.domain.brain`)
   - Android Lint: success
   - Debug APK build: success
-  - Upload Debug APK: success (`jarvis-ai-debug-apk`, 92,029,090 bytes)
-  - Upload Test Reports: success (`jarvis-ai-test-reports`, 41,408 bytes)
+  - Upload Debug APK: success (`jarvis-ai-debug-apk`, 92,029,013 bytes, artifact id 17111700231)
+  - Upload Test Reports: success (`jarvis-ai-test-reports`, 42,770 bytes, artifact id 17110824001)
 
 ### CI failures encountered and fixed during Phase 4
 
@@ -155,6 +174,11 @@ All build verification ran on GitHub Actions workflow `JARVIS AI Android CI` (`t
 3. Run `50035842765` on `5de007c`: 138/139 unit tests passed; `mapperNormalizesBoxesAndDropsInvalidRects`
    expected `top = 0` for a raw top of 48/480 (= 0.1). Fixed the test to use an off-screen top (-10) so
    it genuinely verifies clamping (`6e4d5cf`), then verified green in `50036408822`.
+4. Run `50044107390` on `a0f37df`: 2/151 unit tests failed. `OrbStateTest` expected a
+   service-owned error to recover to idle (the bus needed explicit background-error tracking), and
+   `VoiceSessionCoordinatorTest` tried to claim TTS while the microphone session was still
+   listening. Fixed the orb ownership bookkeeping and corrected the test to complete recognition
+   first (`a6740b9`), then verified green in `50044727132`.
 
 ### Not verified (device-dependent)
 
