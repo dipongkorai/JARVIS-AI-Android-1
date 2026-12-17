@@ -1,5 +1,7 @@
 # JARVIS AI — Project Overview
 
+See [APP_WORKFLOW.md](APP_WORKFLOW.md) for the end-to-end workflow across chat, specialist modes, voice, background commands, confirmations, and local memory.
+
 ## Identity & Aesthetic
 - **App Name:** JARVIS AI
 - **Package Name:** `com.jarvisai.assistant`
