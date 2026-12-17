@@ -21,7 +21,9 @@ enum class OrbVisualState {
     ERROR,
     VISION,
     ANALYZING,
-    STOPPED
+    STOPPED,
+    WAKE_WORD,
+    REASONING
 }
 
 /** Maps app-observed activity to animation state without inventing progress or percentages. */
@@ -32,13 +34,22 @@ object OrbStateReducer {
         isGenerating: Boolean,
         hasStreamedOutput: Boolean,
         status: String,
-        hasError: Boolean
+        hasError: Boolean,
+        isWakeWordActive: Boolean = false,
+        isVisionActive: Boolean = false,
+        isVisionAnalyzing: Boolean = false,
+        isReasoning: Boolean = false,
+        useSpeakingState: Boolean = false
     ): OrbVisualState = when {
         hasError -> OrbVisualState.ERROR
         isListening -> OrbVisualState.LISTENING
-        isSpeaking -> OrbVisualState.RESPONDING
+        isSpeaking -> if (useSpeakingState) OrbVisualState.SPEAKING else OrbVisualState.RESPONDING
+        isReasoning -> OrbVisualState.REASONING
         isGenerating && !hasStreamedOutput && status.contains("thinking", ignoreCase = true) -> OrbVisualState.THINKING
         isGenerating -> OrbVisualState.PROCESSING
+        isVisionAnalyzing -> OrbVisualState.ANALYZING
+        isVisionActive -> OrbVisualState.VISION
+        isWakeWordActive -> OrbVisualState.WAKE_WORD
         status.equals("Offline mode", ignoreCase = true) -> OrbVisualState.OFFLINE
         status.startsWith("Step ", ignoreCase = true) -> OrbVisualState.PROCESSING
         else -> OrbVisualState.IDLE
@@ -60,6 +71,19 @@ object OrbStateBus {
         if (state != OrbVisualState.LISTENING && state != OrbVisualState.SPEAKING && state != OrbVisualState.RESPONDING) {
             _waveform.value = 0f
         }
+    }
+
+    /**
+     * Background wake-word updates must not overwrite foreground chat/vision activity.
+     * Only applies when the orb is idle/waiting for the wake word (or showing a wake error).
+     */
+    fun applyWakePhase(state: OrbVisualState?) {
+        if (state == null) return
+        val current = _state.value
+        val canApply = current == OrbVisualState.IDLE ||
+            current == OrbVisualState.WAKE_WORD ||
+            (current == OrbVisualState.ERROR && state == OrbVisualState.WAKE_WORD)
+        if (canApply) setState(state)
     }
 
     fun setCameraStatus(active: Boolean, analyzing: Boolean = false) {
