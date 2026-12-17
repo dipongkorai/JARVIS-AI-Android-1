@@ -58,6 +58,15 @@ Phase 3 memory/personality/brain engine tests) were kept and passed (151 total).
 | `50035842765` | `5de007c` | 1 unit test failure: mapper test expected `top=0` for 48/480 | Changed raw top to -10 to test clamping (`6e4d5cf`) |
 | `50044107390` | `a0f37df` | 2/151 unit test failures: orb expected service error recovery; coordinator test spoke while still listening | Tracked service-owned orb errors and completed recognition before speaking in the test (`a6740b9`) |
 
+## Device validation (manual, not yet executed)
+
+`docs/PHASE_4_DEVICE_VALIDATION_CHECKLIST.md` defines the 12 hardware test cases required before
+release (install/first launch, camera permission lifecycle, face/object detection, OCR, voice/TTS,
+interruption/session recovery, wake-word lifecycle, offline reporting, orb transitions,
+background/foreground lifecycle, battery/memory, restart/crash recovery). It also contains a static
+compatibility audit for the Moto G96 5G (Android 16, 120 Hz). No physical device is available to
+this environment, so every case is `NOT RUN` and no device result is claimed.
+
 ## Not tested / device-dependent
 
 No JDK/Android SDK/adb/emulator/KVM is available locally, so no local Gradle or device runs were
@@ -72,4 +81,4 @@ performed. The following remain unverified and no device results are claimed:
 - Compose UI and instrumentation tests (`ManifestIntegrityTest` via `connectedAndroidTest`) on an
   emulator/device; Room/Compose flows on device.
 
-Manual device verification steps are listed at the end of `docs/PHASE_4_IMPLEMENTATION_REPORT.md`.
+Manual device verification steps are in `docs/PHASE_4_DEVICE_VALIDATION_CHECKLIST.md`.

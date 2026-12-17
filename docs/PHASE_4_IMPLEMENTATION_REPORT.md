@@ -196,7 +196,12 @@ device results are claimed:
 - Orb animation frame timing/thermal/battery profile and low-power rendering on target hardware.
 - Room/Compose flows and instrumentation tests (`connectedAndroidTest`) on device/emulator.
 
-Manual device verification checklist:
+Release-preparation status: the APK artifact is validated offline (see the APK validation section
+below when populated); the 12-case hardware checklist lives in
+`docs/PHASE_4_DEVICE_VALIDATION_CHECKLIST.md` and is **not yet executed** because no device is
+available. Release readiness therefore remains blocked on physical-device validation.
+
+Manual device verification checklist (summary; full cases in the device validation checklist):
 1. Install Debug APK; open **Vision Camera**, confirm camera is off until Start, grant camera permission,
    start/stop, switch cameras, verify face/object boxes align and labels/confidence/IDs appear; cover
    camera to confirm unknown/empty handling; point at text and tap Read text; ask "What can you see?",

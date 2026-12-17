@@ -56,6 +56,8 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.domain.CognitiveBrain
 import com.jarvisai.assistant.domain.VisionObservation
+import com.jarvisai.assistant.domain.vision.CameraAccessPolicy
+import com.jarvisai.assistant.domain.vision.CameraButtonAction
 import com.jarvisai.assistant.domain.vision.CurrentFrameStore
 import com.jarvisai.assistant.domain.vision.ObjectDetectionMapper
 import com.jarvisai.assistant.domain.vision.RawDetectedObject
@@ -369,23 +371,36 @@ fun VisionCameraScreen(onBack: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(modifier = Modifier.weight(1f), onClick = {
-                    if (active) {
-                        active = false
-                        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                        status = "Camera stopped by you."
-                        requestedOcr.set(false)
-                        frameStore.clear()
-                        latestOcr.set(null)
-                        faceOverlays = emptyList()
-                        objectOverlays = emptyList()
-                        sceneSummary = ""
-                        ocrText = ""
-                        voiceRecognizer.stopListening(MicOwner.VISION)
-                        micListening = false
-                        voiceOutput.interruptByUser()
-                    } else if (granted) {
-                        active = true
-                    } else permissionLauncher.launch(Manifest.permission.CAMERA)
+                    // Always use the live permission state; the cached flag can be stale after a
+                    // revocation or a one-time grant expiry.
+                    val cameraPermissionGranted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    when (CameraAccessPolicy.nextAction(active, cameraPermissionGranted)) {
+                        CameraButtonAction.STOP -> {
+                            active = false
+                            granted = cameraPermissionGranted
+                            status = "Camera stopped by you."
+                            requestedOcr.set(false)
+                            frameStore.clear()
+                            latestOcr.set(null)
+                            faceOverlays = emptyList()
+                            objectOverlays = emptyList()
+                            sceneSummary = ""
+                            ocrText = ""
+                            voiceRecognizer.stopListening(MicOwner.VISION)
+                            micListening = false
+                            voiceOutput.interruptByUser()
+                        }
+                        CameraButtonAction.START -> {
+                            granted = true
+                            active = true
+                        }
+                        CameraButtonAction.REQUEST_PERMISSION -> {
+                            granted = false
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    }
                 }) { Icon(if (active) Icons.Default.Pause else Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (active) "Stop camera" else "Start camera") }
                 IconButton(enabled = active, onClick = { frontCamera = !frontCamera }) { Icon(Icons.Default.Cameraswitch, "Switch camera", tint = JarvisColors.NeonCyan) }
                 IconButton(enabled = active, onClick = { requestedOcr.set(true); status = "Reading text from the next camera frame…" }) { Icon(Icons.Default.TextFields, "Read visible text", tint = JarvisColors.NeonCyan) }
