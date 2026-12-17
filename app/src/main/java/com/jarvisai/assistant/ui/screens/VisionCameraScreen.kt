@@ -488,7 +488,6 @@ private fun analyzeFrame(
     var faces: List<Face> = emptyList()
     var detectedObjects: List<DetectedObject> = emptyList()
     var reportedError: Exception? = null
-    val pendingTasks = AtomicInteger(2)
     val finished = AtomicBoolean(false)
 
     fun finish() {
@@ -587,27 +586,26 @@ private fun analyzeFrame(
         }
     }
 
-    fun taskComplete() {
-        if (pendingTasks.decrementAndGet() == 0) maybeAnalyzeOcr()
+    fun detectObjects() {
+        try {
+            objectDetector.process(input)
+                .addOnSuccessListener { detectedObjects = it }
+                .addOnFailureListener { err -> if (reportedError == null) reportedError = err }
+                .addOnCompleteListener { maybeAnalyzeOcr() }
+        } catch (err: Exception) {
+            if (reportedError == null) reportedError = err
+            maybeAnalyzeOcr()
+        }
     }
 
+    // Sequential chain: faces -> objects/tracking -> optional OCR -> close proxy exactly once.
     try {
         faceDetector.process(input)
             .addOnSuccessListener { faces = it }
             .addOnFailureListener { err -> if (reportedError == null) reportedError = err }
-            .addOnCompleteListener { taskComplete() }
+            .addOnCompleteListener { detectObjects() }
     } catch (err: Exception) {
         if (reportedError == null) reportedError = err
-        taskComplete()
-    }
-
-    try {
-        objectDetector.process(input)
-            .addOnSuccessListener { detectedObjects = it }
-            .addOnFailureListener { err -> if (reportedError == null) reportedError = err }
-            .addOnCompleteListener { taskComplete() }
-    } catch (err: Exception) {
-        if (reportedError == null) reportedError = err
-        taskComplete()
+        detectObjects()
     }
 }
