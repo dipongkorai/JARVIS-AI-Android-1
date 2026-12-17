@@ -296,6 +296,7 @@ class CognitiveCompanionTest {
     @Test
     fun offlineEnrichmentLeavesReplyUnchangedWithoutHitsOrGoal() {
         val orchestrator = CognitiveOrchestrator()
+        orchestrator.observeUserTurn("hello")
         val enriched = orchestrator.enrichOfflineReply(
             baseMessage = "You are offline.",
             userText = "hello",

@@ -77,7 +77,7 @@ class ConversationEngine {
      * yet. Returns null once a goal is tracked (follow-ups take over instead).
      */
     fun clarificationQuestion(languageCode: String): String? {
-        if (goal != null) return null
+        if (lastUserText.isBlank() || goal != null) return null
         val lower = lastUserText.lowercase()
         val vague = lower.length < 3 || lower in setOf(
             "yes", "ok", "okay", "sure", "no", "yeah", "yep", "হ্যাঁ", "হুম", "আচ্ছা", "না", "हां", "हाँ", "ठीक है", "नहीं"
@@ -181,8 +181,8 @@ class ConversationEngine {
                     Lang.BN -> "সবচেয়ে বড় চ্যালেঞ্জ ডিজাইন নাকি কার্যকারিতা (functionality)?"
                     Lang.HI -> "सबसे बड़ी चुनौती डिज़ाइन है या functionality?"
                     Lang.EN -> facts["platform"]?.let { platform ->
-                        "Understood — an $platform app. Is the biggest challenge the design or the functionality?"
-                    } ?: "Is the biggest challenge the design or the functionality?"
+                        "Understood — an $platform app. Is the biggest challenge design or functionality?"
+                    } ?: "Is the biggest challenge design or functionality?"
                 }
             },
             "problem" to { lang: Lang ->
