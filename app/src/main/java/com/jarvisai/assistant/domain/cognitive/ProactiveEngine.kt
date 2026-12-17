@@ -96,7 +96,7 @@ object ProactiveEngine {
             return ProactiveDecision(ProactiveAction.STAY_SILENT, "Cooldown since the last suggestion")
         }
         if (signals.relevanceScore < InitiativeLevel.relevanceThreshold(level)) {
-            return ProactiveDecision(lowRelevanceDecision())
+            return lowRelevanceDecision()
         }
         return when {
             signals.taskDueSoon && level >= InitiativeLevel.BALANCED ->
