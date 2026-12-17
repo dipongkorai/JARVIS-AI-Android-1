@@ -112,7 +112,10 @@ object OrbStateBus {
         when (state) {
             null -> return
             OrbVisualState.IDLE ->
-                if (_state.value == OrbVisualState.STOPPED || _state.value == OrbVisualState.IDLE) {
+                // A service-owned error may recover to idle; a foreground error must not.
+                if (_state.value == OrbVisualState.STOPPED || _state.value == OrbVisualState.IDLE ||
+                    (_state.value == OrbVisualState.ERROR && wakeOwnedError)
+                ) {
                     setState(OrbVisualState.IDLE)
                 }
             OrbVisualState.STOPPED ->
@@ -121,7 +124,8 @@ object OrbStateBus {
                 }
             OrbVisualState.ERROR ->
                 if (_state.value == OrbVisualState.IDLE || _state.value == OrbVisualState.STOPPED) {
-                    setState(OrbVisualState.ERROR)
+                    publish(OrbVisualState.ERROR)
+                    wakeOwnedError = true
                 }
             else -> applyWakePhase(state)
         }

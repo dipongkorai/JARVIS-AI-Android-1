@@ -162,6 +162,8 @@ class VoiceSessionCoordinatorTest {
         assertTrue(fresh > oldSession)
         assertFalse(coordinator.isListeningSession(oldSession))
         assertTrue(coordinator.isListeningSession(fresh))
+        // Speaking is only claimed once the microphone session has finished recognizing.
+        assertTrue(coordinator.completeRecognition(fresh))
         val freshUtterance = coordinator.startSpeaking()!!
         assertTrue(freshUtterance.isNotBlank())
         assertFalse(coordinator.isSpeakingUtterance("old-utterance"))
