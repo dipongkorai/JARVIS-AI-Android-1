@@ -164,7 +164,7 @@ All build verification ran on GitHub Actions workflow `JARVIS AI Android CI` (`t
     `com.jarvisai.assistant` and 46 in `com.jarvisai.assistant.domain.brain`)
   - Android Lint: success
   - Debug APK build: success
-  - Upload Debug APK: success (`jarvis-ai-debug-apk`, 92,031,242 bytes, artifact id 17115940250)
+  - Upload Debug APK: success (`jarvis-ai-debug-apk` ZIP artifact (92,031,242 bytes, artifact id 17115940250); extracted app-debug.apk is 172,393,431 bytes (SHA-256 aa754b8db0e7a42302b17e37f0fb96534c47c75b940fa9f0bf04116fba8aaa31)
   - Upload Test Reports: success (`jarvis-ai-test-reports`, 43,874 bytes, artifact id 17116270236)
 
 ### CI failures encountered and fixed during Phase 4

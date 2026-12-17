@@ -47,7 +47,7 @@ Phase 3 memory/personality/brain engine tests) were kept and passed (155 total).
   - Run unit tests: success (155 tests, 0 failed, 0 ignored; downloaded test report confirms 100% pass)
   - Run Android Lint: success
   - Build Debug APK: success
-  - Upload Debug APK: success — `jarvis-ai-debug-apk` (92,031,242 bytes, artifact id 17115940250)
+  - Upload Debug APK: success — `jarvis-ai-debug-apk` ZIP artifact (92,031,242 bytes, artifact id 17115940250); extracted app-debug.apk is 172,393,431 bytes (SHA-256 aa754b8db0e7a42302b17e37f0fb96534c47c75b940fa9f0bf04116fba8aaa31)
   - Upload Test Reports: success — `jarvis-ai-test-reports` (43,874 bytes, artifact id 17116270236)
 
 ### Phase 4 CI failure history (fixed)

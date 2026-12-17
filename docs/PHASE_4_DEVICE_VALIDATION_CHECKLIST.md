@@ -10,7 +10,10 @@ case is marked `NOT RUN` until a person executes it on hardware.
 - **Package under test:** `com.jarvisai.assistant.debug` (debug application-id suffix)
 - **Version:** `2.0.0` (versionCode `2`)
 - **APK artifact:** `jarvis-ai-debug-apk` → `app-debug.apk`
-- **APK size:** 92,031,242 bytes (artifact id from the verified code run: `17115940250`)
+- **Artifact ZIP size:** 92,031,242 bytes (artifact id: `17115940250`)
+- **Extracted APK filename:** app-debug.apk
+- **Extracted APK size:** 172,393,431 bytes
+- **APK SHA-256:** aa754b8db0e7a42302b17e37f0fb96534c47c75b940fa9f0bf04116fba8aaa31
 - **Install command:** `adb install -r app-debug.apk`
 - **Log capture:** `adb logcat -v time > jarvis-device.log`
 
