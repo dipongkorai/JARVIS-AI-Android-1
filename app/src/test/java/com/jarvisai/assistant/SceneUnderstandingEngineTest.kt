@@ -54,7 +54,7 @@ class SceneUnderstandingEngineTest {
 
     @Test fun mapperNormalizesBoxesAndDropsInvalidRects() {
         val mapped = ObjectDetectionMapper.map(
-            RawDetectedObject("coffee_mug", 1.4f, 7, left = -50, top = 48, right = 700, bottom = 600),
+            RawDetectedObject("coffee_mug", 1.4f, 7, left = -50, top = -10, right = 700, bottom = 600),
             imageWidth = 640,
             imageHeight = 480
         )!!
