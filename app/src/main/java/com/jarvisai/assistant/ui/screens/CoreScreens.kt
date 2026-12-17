@@ -359,8 +359,9 @@ fun HomeDashboardScreen(
                         val availableWidth = maxWidth
                         val orbDiameterDp = (availableWidth * 0.62f).coerceIn(180.dp, 260.dp)
                         val orbDiameterPx = with(LocalDensity.current) { orbDiameterDp.toPx() }
+                        val centerPx = with(LocalDensity.current) { availableWidth.toPx() / 2f }
                         val orbCenter = androidx.compose.ui.geometry.Offset(
-                            availableWidth / 2f,
+                            centerPx,
                             (orbDiameterPx / 2f) + 40f
                         )
 
@@ -371,7 +372,7 @@ fun HomeDashboardScreen(
                             modules = modules,
                             activeModule = activeModule,
                             onModuleClick = { route ->
-                                activeModule = it
+                                activeModule = route
                                 onNavigate(route)
                             }
                         )
