@@ -29,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +76,10 @@ class VoiceWakeWordService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
 
         when (intent?.action) {
+            ACTION_CANCEL_TASK -> {
+                cancelActiveTask()
+                return START_STICKY
+            }
             ACTION_STOP -> {
                 stopService("Stopped by user")
                 return START_NOT_STICKY
@@ -200,24 +205,28 @@ class VoiceWakeWordService : LifecycleService() {
                                 recognizer.startListening(
                                     language = settings.language,
                                     onFinalResult = { spokenCommand ->
-                                        serviceScope.launch {
-                                            try {
-                                                processBackgroundCommand(spokenCommand, ignoreUnknown = true)
-                                            } finally {
-                                                cycleCompleted = true
+                                        loopJob?.let { parentJob ->
+                                            serviceScope.launch(parentJob) {
+                                                try {
+                                                    processBackgroundCommand(spokenCommand, ignoreUnknown = true)
+                                                } finally {
+                                                    cycleCompleted = true
+                                                }
                                             }
-                                        }
+                                        } ?: run { cycleCompleted = true }
                                     },
                                     onError = { cycleCompleted = true }
                                 )
                             } else {
-                                serviceScope.launch {
-                                    try {
+                                loopJob?.let { parentJob ->
+                                    serviceScope.launch(parentJob) {
+                                        try {
                                             processBackgroundCommand(command, ignoreUnknown = isFollowUpCommand)
-                                    } finally {
-                                        cycleCompleted = true
+                                        } finally {
+                                            cycleCompleted = true
+                                        }
                                     }
-                                }
+                                } ?: run { cycleCompleted = true }
                             }
                         } else {
                             cycleCompleted = true
@@ -247,9 +256,12 @@ class VoiceWakeWordService : LifecycleService() {
         ServiceStatusBus.updateWake(ServiceCommand.START, "Working on a voice request")
         promoteToForeground("Working on your request…", microphonePermitted = true)
         try {
-            backgroundCommandDispatcher.process(command, ignoreUnknown)
+            backgroundCommandDispatcher.process(command, ignoreUnknown) { progress ->
+                ServiceStatusBus.updateWake(ServiceCommand.START, progress)
+                promoteToForeground(progress, microphonePermitted = true)
+            }
         } finally {
-            if (loopJob?.isActive == true && hasMicrophonePermission()) {
+            if (currentCoroutineContext().isActive && loopJob?.isActive == true && hasMicrophonePermission()) {
                 followUpUntilMillis = System.currentTimeMillis() + FOLLOW_UP_WINDOW_MS
                 ServiceStatusBus.updateWake(ServiceCommand.START, "Listening for your next instruction")
                 promoteToForeground("Listening for your next instruction…", microphonePermitted = true)
@@ -264,6 +276,16 @@ class VoiceWakeWordService : LifecycleService() {
         recognizer.stopListening()
         ServiceStatusBus.updateWake(ServiceCommand.PAUSE, "Paused by user")
         demoteToNotification("Paused — microphone released")
+    }
+
+    private fun cancelActiveTask() {
+        loopJob?.cancel()
+        loopJob = null
+        recognizer.stopListening()
+        releaseWakeLock()
+        followUpUntilMillis = 0L
+        ServiceStatusBus.updateWake(ServiceCommand.START, "Task canceled; listening for wake word")
+        if (hasMicrophonePermission()) startWakeLoop() else markPermissionRequired()
     }
 
     private fun stopService(detail: String) {
@@ -365,15 +387,35 @@ class VoiceWakeWordService : LifecycleService() {
             Intent(this, VoiceWakeWordService::class.java).setAction(ACTION_RESUME),
             flags
         )
+        val cancelTaskIntent = PendingIntent.getService(
+            this,
+            5,
+            Intent(this, VoiceWakeWordService::class.java).setAction(ACTION_CANCEL_TASK),
+            flags
+        )
         val state = ServiceStatusBus.wake.value.state
+        val taskActive = ServiceStatusBus.wake.value.detail.startsWith("Step ") ||
+            ServiceStatusBus.wake.value.detail.contains("Working", ignoreCase = true)
+        val primaryActionLabel = when {
+            state == AssistantServiceState.PAUSED -> "Resume"
+            taskActive -> "Cancel task"
+            else -> "Pause"
+        }
         return NotificationCompat.Builder(this, JarvisApplication.CHANNEL_VOICE)
             .setContentTitle("JARVIS AI · ${state.name.replace('_', ' ')}")
             .setContentText(statusText)
             .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
             .setContentIntent(openIntent)
-            .addAction(0, if (state == AssistantServiceState.PAUSED) "Resume" else "Pause",
-                if (state == AssistantServiceState.PAUSED) resumeIntent else pauseIntent)
+            .addAction(
+                0,
+                primaryActionLabel,
+                when {
+                    state == AssistantServiceState.PAUSED -> resumeIntent
+                    taskActive -> cancelTaskIntent
+                    else -> pauseIntent
+                }
+            )
             .addAction(0, "Stop", stopIntent)
             .build()
     }
@@ -397,6 +439,7 @@ class VoiceWakeWordService : LifecycleService() {
         const val ACTION_RESUME = "com.jarvisai.assistant.action.RESUME_WAKE"
         const val ACTION_STOP = "com.jarvisai.assistant.action.STOP_WAKE"
         const val ACTION_RESTART = "com.jarvisai.assistant.action.RESTART_WAKE"
+        const val ACTION_CANCEL_TASK = "com.jarvisai.assistant.action.CANCEL_TASK"
         const val EXTRA_WAKE_TRIGGERED = "extra_wake_triggered"
         const val EXTRA_WAKE_TRANSCRIPT = "extra_wake_transcript"
         private const val NOTIFICATION_ID = 2001

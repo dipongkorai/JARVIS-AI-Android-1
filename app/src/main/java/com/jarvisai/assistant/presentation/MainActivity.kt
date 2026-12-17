@@ -64,6 +64,16 @@ class MainActivity : ComponentActivity() {
                                 chatVm.requestWhatsAppMessageConfirmation(whatsAppTarget, whatsAppBody)
                                 launchIntent.removeExtra(EXTRA_WHATSAPP_TARGET)
                                 launchIntent.removeExtra(EXTRA_WHATSAPP_BODY)
+                            } else if (route == JarvisRoutes.CHAT) {
+                                val actionKind = launchIntent.getStringExtra(EXTRA_PENDING_ACTION_KIND)
+                                val actionTarget = launchIntent.getStringExtra(EXTRA_PENDING_ACTION_TARGET)
+                                val actionBody = launchIntent.getStringExtra(EXTRA_PENDING_ACTION_BODY).orEmpty()
+                                if (!actionKind.isNullOrBlank() && !actionTarget.isNullOrBlank()) {
+                                    chatVm.requestSensitiveActionConfirmation(actionKind, actionTarget, actionBody)
+                                    launchIntent.removeExtra(EXTRA_PENDING_ACTION_KIND)
+                                    launchIntent.removeExtra(EXTRA_PENDING_ACTION_TARGET)
+                                    launchIntent.removeExtra(EXTRA_PENDING_ACTION_BODY)
+                                }
                             }
                             navController.navigate(route)
                             externalNavigation.value = null
@@ -275,6 +285,7 @@ class MainActivity : ComponentActivity() {
     private fun routeForIntent(intent: Intent?): String? = when {
         intent?.let { it.hasExtra(EXTRA_WHATSAPP_TARGET) && it.hasExtra(EXTRA_WHATSAPP_BODY) } == true ->
             JarvisRoutes.CHAT
+        intent?.hasExtra(EXTRA_PENDING_ACTION_KIND) == true -> JarvisRoutes.CHAT
         intent?.getBooleanExtra(FloatingOrbService.EXTRA_OPEN_QUICK_ACTIONS, false) == true ->
             JarvisRoutes.QUICK_ACTIONS
         intent?.getBooleanExtra(FloatingOrbService.EXTRA_OPEN_VOICE, false) == true ||
@@ -286,5 +297,12 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_WHATSAPP_TARGET = "com.jarvisai.assistant.extra.WHATSAPP_TARGET"
         const val EXTRA_WHATSAPP_BODY = "com.jarvisai.assistant.extra.WHATSAPP_BODY"
+        const val EXTRA_PENDING_ACTION_KIND = "com.jarvisai.assistant.extra.PENDING_ACTION_KIND"
+        const val EXTRA_PENDING_ACTION_TARGET = "com.jarvisai.assistant.extra.PENDING_ACTION_TARGET"
+        const val EXTRA_PENDING_ACTION_BODY = "com.jarvisai.assistant.extra.PENDING_ACTION_BODY"
+        const val PENDING_ACTION_CALL = "call"
+        const val PENDING_ACTION_SMS = "sms"
+        const val PENDING_ACTION_WHATSAPP_CALL = "whatsapp_call"
+        const val PENDING_ACTION_WHATSAPP_MESSAGE = "whatsapp_message"
     }
 }

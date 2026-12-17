@@ -160,6 +160,67 @@ class ChatViewModel(
 
             chatRepository.saveMessage(convId, "user", text)
 
+            // Explicit command chains are validated as a whole, then executed step by step.
+            val commandSequence = IntentParser.parseSequence(text)
+            if (commandSequence.size > 1) {
+                val sensitiveIndex = commandSequence.indexOfFirst { intent ->
+                    intent is AssistantIntent.CallContactConfirm ||
+                        intent is AssistantIntent.SendSmsConfirm ||
+                        intent is AssistantIntent.WhatsAppVideoCallConfirm ||
+                        intent is AssistantIntent.WhatsAppMessageConfirm
+                }
+                if (sensitiveIndex >= 0 && sensitiveIndex != commandSequence.lastIndex) {
+                    val reply = "This sequence places a sensitive action before its last step. I stopped without running it. Send that action separately."
+                    chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                    _uiState.value = _uiState.value.copy(statusBanner = reply)
+                    if (speakReply) voiceOutput.speak(reply)
+                    return@launch
+                }
+
+                val completed = mutableListOf<String>()
+                for ((index, action) in commandSequence.withIndex()) {
+                    _uiState.value = _uiState.value.copy(
+                        statusBanner = "Step ${index + 1} of ${commandSequence.size}: working…"
+                    )
+                    if (action is AssistantIntent.SaveNote) {
+                        productivityRepository.saveNote("Voice Note", action.content)
+                        completed += "saved note"
+                        continue
+                    }
+                    if (action is AssistantIntent.OpenOcrScanner || action is AssistantIntent.OpenQrScanner) {
+                        val scanner = if (action is AssistantIntent.OpenQrScanner) "qr" else "ocr"
+                        _uiState.value = _uiState.value.copy(navigationTrigger = scanner)
+                        completed += "opened $scanner scanner"
+                        break
+                    }
+
+                    val outcome = automationManager.execute(action)
+                    if (outcome.pendingConfirmation != null) {
+                        val reply = "Step ${index + 1} needs your confirmation. Review the details to continue."
+                        chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                        _uiState.value = _uiState.value.copy(
+                            statusBanner = reply,
+                            pendingSensitiveAction = outcome.pendingConfirmation
+                        )
+                        if (speakReply) voiceOutput.speak(reply)
+                        return@launch
+                    }
+                    if (!outcome.success) {
+                        val reply = "Stopped at step ${index + 1}: ${outcome.message}"
+                        chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                        _uiState.value = _uiState.value.copy(statusBanner = reply)
+                        if (speakReply) voiceOutput.speak(reply)
+                        return@launch
+                    }
+                    completed += outcome.message
+                }
+                val reply = "Completed ${completed.size} steps: ${completed.joinToString("; ")}"
+                chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                _uiState.value = _uiState.value.copy(statusBanner = "Task complete")
+                if (speakReply) voiceOutput.speak(reply)
+                return@launch
+            }
+
             // 1. Check allowlisted local device actions first (never triggers arbitrary LLM execution)
             val intent = IntentParser.parse(text)
             if (intent != AssistantIntent.None) {
@@ -315,6 +376,20 @@ class ChatViewModel(
         _uiState.value = _uiState.value.copy(
             statusBanner = "Review the WhatsApp recipient and message.",
             pendingSensitiveAction = PendingSensitiveAction.WhatsAppMessage(target, body)
+        )
+    }
+
+    fun requestSensitiveActionConfirmation(kind: String, target: String, body: String) {
+        val action = when (kind) {
+            MainActivity.PENDING_ACTION_CALL -> PendingSensitiveAction.Call(target)
+            MainActivity.PENDING_ACTION_SMS -> PendingSensitiveAction.Sms(target, body)
+            MainActivity.PENDING_ACTION_WHATSAPP_CALL -> PendingSensitiveAction.WhatsAppVideoCall(target)
+            MainActivity.PENDING_ACTION_WHATSAPP_MESSAGE -> PendingSensitiveAction.WhatsAppMessage(target, body)
+            else -> null
+        } ?: return
+        _uiState.value = _uiState.value.copy(
+            statusBanner = "Review and confirm the requested action.",
+            pendingSensitiveAction = action
         )
     }
 

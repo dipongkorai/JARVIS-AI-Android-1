@@ -4,6 +4,7 @@
 
 - Background voice now reports when it is working on a request in the foreground notification and the home screen's Live Activity card.
 - After the wake phrase, the voice service accepts follow-up commands for 45 seconds before returning to wake-phrase-only monitoring; unrecognized follow-up speech is not sent to arbitrary device actions.
+- Explicit short command chains separated by “then” / “and” or Bengali “তারপর” execute in order and report each step in the foreground notification and Live Activity card. Pause / Cancel task now cancels the active command coroutine. Chains with a sensitive action before their final step are rejected before any action runs; a final call/message action is shown for review and confirmation.
 - The assistant prompt now encourages warm, emotionally considerate replies, short clarifying questions for ambiguous requests, and honest reporting of action outcomes without claiming human feelings or consciousness.
 - Added an English WhatsApp voice command (`Send WhatsApp message to NAME saying MESSAGE`) and the colon-delimited form. A background request opens a JARVIS review prompt; after confirmation, Accessibility can search WhatsApp or WhatsApp Business and prepare a draft. The user checks the contact and text and taps Send in WhatsApp.
 - The Live Activity card follows the existing dark holographic theme and reflects voice, response generation and background service state, inspired by the task/status layout in the provided Archer AI video.

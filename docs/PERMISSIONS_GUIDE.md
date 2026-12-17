@@ -20,6 +20,7 @@ JARVIS AI follows strict least-privilege and explicit-consent principles. Every 
 ## Foreground Service Behavior
 - `VoiceWakeWordService` uses one shared recognizer, waits while the visible Voice Console owns the microphone, and uses an explicit restart action instead of creating duplicate capture loops.
 - After detecting the configured wake phrase, it keeps a 45-second follow-up window for additional commands, then returns to wake-phrase-only monitoring. Only locally allowlisted commands run in this background flow.
+- The voice notification's Cancel task action cancels the current command chain and restarts wake-word listening; Pause stops listening and releases microphone capture.
 - It uses `FOREGROUND_SERVICE_TYPE_MICROPHONE` only with `RECORD_AUDIO`; without it, a special-use status notification explains that permission is required.
 - A timed partial wake lock supports screen-off wake-word listening where Android permits. Battery optimization state is shown in Diagnostics, and the app opens system battery settings for user-controlled changes.
 - `FloatingOrbService` uses `TYPE_APPLICATION_OVERLAY` only with `SYSTEM_ALERT_WINDOW`; if permission is revoked, the overlay detaches and state becomes `PERMISSION_REQUIRED`.

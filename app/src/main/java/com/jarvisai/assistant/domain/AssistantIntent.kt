@@ -157,6 +157,29 @@ object IntentParser {
         }
     }
 
+    /** Parses short, explicit command chains while keeping message bodies intact. */
+    fun parseSequence(input: String, nowMillis: Long = System.currentTimeMillis()): List<AssistantIntent> {
+        val raw = input.trim()
+        if (raw.isEmpty()) return emptyList()
+        val single = parse(raw, nowMillis)
+        if (single is AssistantIntent.WhatsAppMessageConfirm ||
+            single is AssistantIntent.SendSmsConfirm ||
+            single is AssistantIntent.WhatsAppVideoCallConfirm ||
+            single is AssistantIntent.SaveNote ||
+            single is AssistantIntent.SearchYouTube ||
+            single is AssistantIntent.SetAlarm
+        ) return listOf(single)
+
+        val parts = raw.split(
+            Regex("(?i)\\s*(?:,?\\s+and then\\s+|,?\\s+then\\s+|,?\\s+and\\s+|[,;]\\s*|\\s+তারপর\\s+|\\s+এরপর\\s+|\\s+এবং\\s+)\\s*"),
+            limit = MAX_SEQUENCE_STEPS + 1
+        ).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size <= 1) return listOf(single)
+        if (parts.size > MAX_SEQUENCE_STEPS) return listOf(AssistantIntent.None)
+        val intents = parts.map { parse(it, nowMillis) }
+        return if (intents.any { it == AssistantIntent.None }) listOf(AssistantIntent.None) else intents
+    }
+
     private fun parseWhatsAppMessage(raw: String): AssistantIntent.WhatsAppMessageConfirm? {
         val patterns = listOf(
             Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s*:\\s*(.+)$"),
@@ -191,4 +214,6 @@ object IntentParser {
 
     private fun containsAny(text: String, vararg phrases: String): Boolean =
         phrases.any { it in text }
+
+    private const val MAX_SEQUENCE_STEPS = 5
 }
