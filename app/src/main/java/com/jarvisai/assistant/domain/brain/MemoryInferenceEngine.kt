@@ -38,7 +38,7 @@ object MemoryInferenceEngine {
         ),
         Rule(
             "Name",
-            Regex("""मेरा नाम\s+([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)(?:\s+है|$)"""),
+            Regex("""मेरा नाम\s+([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)??)(?:\s+है|$)"""),
             0.9
         ),
         Rule(
