@@ -6,6 +6,7 @@ import com.jarvisai.assistant.automation.AutomationOutcome
 import com.jarvisai.assistant.automation.PendingSensitiveAction
 import com.jarvisai.assistant.automation.PhoneAutomationManager
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
+import com.jarvisai.assistant.data.preferences.AssistantAvatarMode
 import com.jarvisai.assistant.data.preferences.AssistantLanguage
 import com.jarvisai.assistant.data.preferences.JarvisSettings
 import com.jarvisai.assistant.data.repository.ChatRepository
@@ -770,6 +771,10 @@ class SettingsViewModel(
             settingsStore.setOnlineTtsEndpoint(endpoint)
             voiceOutput.refreshVoiceStatus()
         }
+    }
+
+    fun setAvatarMode(mode: AssistantAvatarMode) {
+        viewModelScope.launch { settingsStore.setAvatarMode(mode) }
     }
 
     fun setLowPowerMode(enabled: Boolean) {

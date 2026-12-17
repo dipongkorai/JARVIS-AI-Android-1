@@ -160,8 +160,10 @@ thin luminous borders) without removing any destination:
   error states, auto-follow only while the user is at the bottom, tap-to-open AI Chat.
 - **AI Core stage:** dominant pure-Canvas `JarvisAiCore` (rotating segmented rings, orbit particles,
   RMS waveform bars, breathing geometric center — no static raster) driven by the existing
-  `OrbStateReducer`/`OrbStateBus` state. Six chevron module chips (MEMORY, AI CHAT, VISION, AUTOMATION,
-  VOICE, SETTINGS) sit in a left column with elbow connector lines to the orb edge; geometry is computed
+  `OrbStateReducer`/`OrbStateBus` state. An Orb/Female/Male segmented control above the core selects the
+  avatar (holographic orb, or procedural glowing Female/Male bust holograms), persisted via
+  `AssistantAvatarMode` in settings. Four chevron module chips (MEMORY, AI CHAT, SOUL, SETTING) sit in
+  a left column with elbow connector lines to the orb edge; geometry is computed
   in Dp and converted once, so lines and chips always align. Core pill, voice deck and wake indicators
   all derive from one `brainState`/`coreDetail` pair, eliminating IDLE/ERROR conflicts.
 - **Voice deck:** integrated mic button (real permission-checked start/stop), two-line status detail

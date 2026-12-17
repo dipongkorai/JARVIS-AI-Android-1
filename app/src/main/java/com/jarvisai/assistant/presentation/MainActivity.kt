@@ -148,7 +148,8 @@ class MainActivity : ComponentActivity() {
                                 chatViewModel = chatVm,
                                 productivityViewModel = productivityVm,
                                 onNavigate = { navController.navigate(it) },
-                                onOpenModuleLauncher = { navController.navigate(JarvisRoutes.MODULE_LAUNCHER) }
+                                onOpenModuleLauncher = { navController.navigate(JarvisRoutes.MODULE_LAUNCHER) },
+                                onAvatarModeSelected = { mode -> settingsVm.setAvatarMode(mode) }
                             )
                         }
 

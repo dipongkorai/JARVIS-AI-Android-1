@@ -38,6 +38,17 @@ enum class AssistantLanguage(
     }
 }
 
+enum class AssistantAvatarMode {
+    ORB,
+    FEMALE,
+    MALE;
+
+    companion object {
+        fun fromStored(value: String?): AssistantAvatarMode =
+            entries.firstOrNull { it.name == value } ?: ORB
+    }
+}
+
 data class JarvisSettings(
     val onboardingCompleted: Boolean = false,
     val activeProvider: AiProviderType = AiProviderType.OPENAI,
@@ -50,6 +61,7 @@ data class JarvisSettings(
     val speechRate: Float = 1.0f,
     val speechPitch: Float = 1.0f,
     val lowPowerMode: Boolean = false,
+    val avatarMode: AssistantAvatarMode = AssistantAvatarMode.ORB,
     val orbDoubleTapEnabled: Boolean = false,
     val orbLongPressEnabled: Boolean = false,
     val floatingOrbEnabled: Boolean = false,
@@ -79,6 +91,7 @@ class AppSettingsStore(private val context: Context) {
         val SPEECH_RATE = floatPreferencesKey("speech_rate")
         val SPEECH_PITCH = floatPreferencesKey("speech_pitch")
         val LOW_POWER_MODE = booleanPreferencesKey("low_power_mode")
+        val AVATAR_MODE = stringPreferencesKey("avatar_mode")
         val ORB_DOUBLE_TAP = booleanPreferencesKey("orb_double_tap_enabled")
         val ORB_LONG_PRESS = booleanPreferencesKey("orb_long_press_enabled")
         val FLOATING_ORB_ENABLED = booleanPreferencesKey("floating_orb_enabled")
@@ -110,6 +123,7 @@ class AppSettingsStore(private val context: Context) {
             speechRate = prefs[Keys.SPEECH_RATE] ?: 1.0f,
             speechPitch = prefs[Keys.SPEECH_PITCH] ?: 1.0f,
             lowPowerMode = prefs[Keys.LOW_POWER_MODE] ?: false,
+            avatarMode = AssistantAvatarMode.fromStored(prefs[Keys.AVATAR_MODE]),
             orbDoubleTapEnabled = prefs[Keys.ORB_DOUBLE_TAP] ?: false,
             orbLongPressEnabled = prefs[Keys.ORB_LONG_PRESS] ?: false,
             floatingOrbEnabled = prefs[Keys.FLOATING_ORB_ENABLED] ?: false,
@@ -185,6 +199,10 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setSpeechPitch(pitch: Float) {
         context.dataStore.edit { it[Keys.SPEECH_PITCH] = pitch.coerceIn(0.5f, 2.0f) }
+    }
+
+    suspend fun setAvatarMode(mode: AssistantAvatarMode) {
+        context.dataStore.edit { it[Keys.AVATAR_MODE] = mode.name }
     }
 
     suspend fun setLowPowerMode(enabled: Boolean) {

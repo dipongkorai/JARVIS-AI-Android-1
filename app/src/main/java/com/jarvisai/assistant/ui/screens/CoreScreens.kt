@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.jarvisai.assistant.R
+import com.jarvisai.assistant.data.preferences.AssistantAvatarMode
 import com.jarvisai.assistant.data.preferences.JarvisSettings
 import com.jarvisai.assistant.domain.AssistantAgent
 import com.jarvisai.assistant.navigation.JarvisRoutes
@@ -196,6 +197,7 @@ private data class TranscriptEntry(
 fun HomeDashboardScreen(
     settings: JarvisSettings,
     providerModel: String,
+    onAvatarModeSelected: (AssistantAvatarMode) -> Unit,
     chatViewModel: ChatViewModel,
     productivityViewModel: ProductivityViewModel,
     onNavigate: (String) -> Unit,
@@ -281,11 +283,9 @@ fun HomeDashboardScreen(
     val modules = remember {
         val iconsById = mapOf(
             "MEMORY" to Icons.Default.Archive,
-            "AI CHAT" to Icons.Default.Chat,
-            "VISION" to Icons.Default.QrCodeScanner,
-            "AUTOMATION" to Icons.Default.Tune,
-            "VOICE" to Icons.Default.Mic,
-            "SETTINGS" to Icons.Default.Tune
+            "CHAT" to Icons.Default.Chat,
+            "SOUL" to Icons.Default.Face,
+            "SETTING" to Icons.Default.Settings
         )
         jarvisCoreModuleSpecs().map { spec ->
             DashboardModule(spec.id, spec.title, iconsById.getValue(spec.id), spec.route, spec.accent)
@@ -302,15 +302,9 @@ fun HomeDashboardScreen(
     ) {
         mapOf(
             "MEMORY" to if (settings.memoryEnabled) "Memory on" else "Memory off",
-            "AI CHAT" to if (hasInternet) settings.activeProvider.displayName else "Offline · local only",
-            "VISION" to if (cameraGranted) "Camera ready" else "Needs permission",
-            "AUTOMATION" to "Device controls",
-            "VOICE" to if (voiceStatus.delivery == com.jarvisai.assistant.voice.VoiceDelivery.NONE) {
-                "No voice engine"
-            } else {
-                "Voice ready"
-            },
-            "SETTINGS" to "Orb & wake-word"
+            "CHAT" to if (hasInternet) settings.activeProvider.displayName else "Offline · local only",
+            "SOUL" to "Personality & preferences",
+            "SETTING" to settings.activeProvider.displayName
         )
     }
 
@@ -562,6 +556,8 @@ fun HomeDashboardScreen(
                     state = brainState,
                     rmsLevel = rmsLevel,
                     lowPower = lowPower,
+                    avatarMode = settings.avatarMode,
+                    onAvatarModeSelected = onAvatarModeSelected,
                     modules = modules,
                     moduleStatuses = moduleStatuses,
                     selectedModule = selectedModule,

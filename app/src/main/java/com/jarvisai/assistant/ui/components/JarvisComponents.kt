@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jarvisai.assistant.R
 import com.jarvisai.assistant.automation.PendingSensitiveAction
+import com.jarvisai.assistant.data.preferences.AssistantAvatarMode
 import com.jarvisai.assistant.navigation.JarvisRoutes
 import com.jarvisai.assistant.ui.theme.JarvisColors
 
@@ -900,6 +902,100 @@ fun coreAccentColor(state: OrbVisualState): Color = when (state) {
     else -> JarvisColors.NeonCyan
 }
 
+/** Segment label for an avatar mode. */
+fun avatarModeLabel(mode: AssistantAvatarMode): String = when (mode) {
+    AssistantAvatarMode.ORB -> "Orb"
+    AssistantAvatarMode.FEMALE -> "Female"
+    AssistantAvatarMode.MALE -> "Male"
+}
+
+/**
+ * Procedural glowing bust hologram for the Female/Male avatar modes.
+ * Pure Canvas paths: translucent filled silhouette, luminous stroke pass,
+ * hair strands that sway with the core rotation, and serene line features.
+ * Gender cues come from hair length/shape, jaw width and shoulder spread.
+ */
+private fun DrawScope.drawHologramBust(
+    female: Boolean,
+    accent: Color,
+    sway: Float
+) {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(
+        cx + (x - 0.5f) * size.width * 0.94f,
+        cy + (y - 0.5f) * size.height * 0.94f
+    )
+    val glowBrush = Brush.linearGradient(
+        colors = listOf(Color.White.copy(alpha = 0.95f), accent),
+        start = p(0.5f, 0.15f),
+        end = p(0.5f, 0.95f)
+    )
+
+    fun buildPath(): androidx.compose.ui.graphics.Path {
+        val path = androidx.compose.ui.graphics.Path()
+        if (female) {
+            // Outer flowing hair and shoulders silhouette
+            path.moveTo(p(0.50f, 0.15f).x, p(0.50f, 0.15f).y)
+            path.cubicTo(p(0.37f, 0.15f).x, p(0.37f, 0.15f).y, p(0.305f, 0.27f).x, p(0.305f, 0.27f).y, p(0.315f, 0.45f).x, p(0.315f, 0.45f).y)
+            path.cubicTo(p(0.325f, 0.57f).x, p(0.325f, 0.57f).y, p(0.29f, 0.69f).x, p(0.29f, 0.69f).y, p(0.315f, 0.82f).x, p(0.315f, 0.82f).y)
+            path.cubicTo(p(0.28f, 0.90f).x, p(0.28f, 0.90f).y, p(0.22f, 0.93f).x, p(0.22f, 0.93f).y, p(0.20f, 0.97f).x, p(0.20f, 0.97f).y)
+            path.quadraticBezierTo(p(0.50f, 1.02f).x, p(0.50f, 1.02f).y, p(0.80f, 0.97f).x, p(0.80f, 0.97f).y)
+            path.cubicTo(p(0.78f, 0.93f).x, p(0.78f, 0.93f).y, p(0.72f, 0.90f).x, p(0.72f, 0.90f).y, p(0.685f, 0.82f).x, p(0.685f, 0.82f).y)
+            path.cubicTo(p(0.71f, 0.69f).x, p(0.71f, 0.69f).y, p(0.675f, 0.57f).x, p(0.675f, 0.57f).y, p(0.685f, 0.45f).x, p(0.685f, 0.45f).y)
+            path.cubicTo(p(0.695f, 0.27f).x, p(0.695f, 0.27f).y, p(0.63f, 0.15f).x, p(0.63f, 0.15f).y, p(0.50f, 0.15f).x, p(0.50f, 0.15f).y)
+            path.close()
+        } else {
+            // Shorter hair silhouette with broader shoulders
+            path.moveTo(p(0.50f, 0.17f).x, p(0.50f, 0.17f).y)
+            path.cubicTo(p(0.40f, 0.17f).x, p(0.40f, 0.17f).y, p(0.365f, 0.28f).x, p(0.365f, 0.28f).y, p(0.385f, 0.42f).x, p(0.385f, 0.42f).y)
+            path.lineTo(p(0.405f, 0.56f).x, p(0.405f, 0.56f).y)
+            path.cubicTo(p(0.33f, 0.70f).x, p(0.33f, 0.70f).y, p(0.20f, 0.82f).x, p(0.20f, 0.82f).y, p(0.16f, 0.97f).x, p(0.16f, 0.97f).y)
+            path.quadraticBezierTo(p(0.50f, 1.02f).x, p(0.50f, 1.02f).y, p(0.84f, 0.97f).x, p(0.84f, 0.97f).y)
+            path.cubicTo(p(0.80f, 0.82f).x, p(0.80f, 0.82f).y, p(0.67f, 0.70f).x, p(0.67f, 0.70f).y, p(0.595f, 0.56f).x, p(0.595f, 0.56f).y)
+            path.lineTo(p(0.615f, 0.42f).x, p(0.615f, 0.42f).y)
+            path.cubicTo(p(0.635f, 0.28f).x, p(0.635f, 0.28f).y, p(0.60f, 0.17f).x, p(0.60f, 0.17f).y, p(0.50f, 0.17f).x, p(0.50f, 0.17f).y)
+            path.close()
+        }
+        return path
+    }
+
+    val silhouette = buildPath()
+    // Translucent fill, wide glow stroke, then crisp luminous stroke.
+    drawPath(silhouette, color = accent.copy(alpha = 0.10f))
+    drawPath(silhouette, color = accent.copy(alpha = 0.18f), style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(silhouette, brush = glowBrush, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+
+    val featureAlpha = 0.85f
+    val browWidth = if (female) 1.4.dp.toPx() else 2.2.dp.toPx()
+    // Brows
+    drawLine(Color.White.copy(alpha = featureAlpha), p(0.435f, 0.44f), p(0.475f, 0.432f), browWidth, StrokeCap.Round)
+    drawLine(Color.White.copy(alpha = featureAlpha), p(0.525f, 0.432f), p(0.565f, 0.44f), browWidth, StrokeCap.Round)
+    // Serene closed eyes
+    drawArc(Color.White.copy(alpha = featureAlpha), 20f, 140f, false, topLeft = p(0.43f, 0.455f), size = androidx.compose.ui.geometry.Size(size.width * 0.045f, size.height * 0.05f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+    drawArc(Color.White.copy(alpha = featureAlpha), 20f, 140f, false, topLeft = p(0.52f, 0.455f), size = androidx.compose.ui.geometry.Size(size.width * 0.045f, size.height * 0.05f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+    // Nose hint and lips
+    drawLine(Color.White.copy(alpha = 0.6f), p(0.50f, 0.49f), p(0.497f, 0.555f), 1.3.dp.toPx(), StrokeCap.Round)
+    drawArc(Color.White.copy(alpha = featureAlpha), 15f, 150f, false, topLeft = p(0.472f, 0.585f), size = androidx.compose.ui.geometry.Size(size.width * 0.056f, size.height * 0.045f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+
+    // Hair strands sway gently with the core rotation.
+    val strandCount = if (female) 5 else 3
+    repeat(strandCount) { index ->
+        val side = if (index % 2 == 0) -1f else 1f
+        val depth = (index / 2).toFloat()
+        val startX = 0.5f + side * (0.05f + depth * 0.035f)
+        val startY = if (female) 0.20f else 0.22f
+        val endX = 0.5f + side * (if (female) 0.17f + depth * 0.02f else 0.11f) + sway * side * 0.012f
+        val endY = if (female) 0.80f - depth * 0.07f else 0.42f
+        val ctrlX = 0.5f + side * (if (female) 0.20f else 0.13f)
+        val strand = androidx.compose.ui.graphics.Path().apply {
+            moveTo(p(startX, startY).x, p(startX, startY).y)
+            quadraticBezierTo(p(ctrlX, 0.48f).x, p(ctrlX, 0.48f).y, p(endX, endY).x, p(endX, endY).y)
+        }
+        drawPath(strand, color = accent.copy(alpha = 0.55f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
 /**
  * Pure-Canvas holographic AI core: rotating segmented rings, orbit particles,
  * radial waveform bars and a breathing center driven by the real orb state and
@@ -911,6 +1007,7 @@ fun JarvisAiCore(
     state: OrbVisualState,
     rmsLevel: Float,
     lowPower: Boolean,
+    avatarMode: AssistantAvatarMode = AssistantAvatarMode.ORB,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "ai_core")
@@ -1064,21 +1161,30 @@ fun JarvisAiCore(
                 }
             }
 
-            // Breathing holographic center (pure geometry, no raster image)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.White, accent, accent.copy(alpha = 0.15f), Color.Transparent),
-                    center = center,
-                    radius = radius * 0.46f * breath
-                ),
-                radius = radius * 0.46f * breath,
-                center = center
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.9f),
-                radius = radius * 0.13f * breath,
-                center = center
-            )
+            // Center: geometric orb core, or the selected holographic avatar bust.
+            if (avatarMode == AssistantAvatarMode.ORB) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White, accent, accent.copy(alpha = 0.15f), Color.Transparent),
+                        center = center,
+                        radius = radius * 0.46f * breath
+                    ),
+                    radius = radius * 0.46f * breath,
+                    center = center
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.9f),
+                    radius = radius * 0.13f * breath,
+                    center = center
+                )
+            } else {
+                val sway = kotlin.math.sin(Math.toRadians(rotation.toDouble())).toFloat()
+                drawHologramBust(
+                    female = avatarMode == AssistantAvatarMode.FEMALE,
+                    accent = accent,
+                    sway = sway
+                )
+            }
 
             if (state == OrbVisualState.ERROR) {
                 val d = radius * 0.15f
@@ -1163,6 +1269,46 @@ private fun ModuleChip(
     }
 }
 
+/** Orb / Female / Male avatar selector shown above the AI core. */
+@Composable
+private fun AvatarModeSegment(
+    mode: AssistantAvatarMode,
+    onSelect: (AssistantAvatarMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = JarvisColors.GlassSurface,
+        border = BorderStroke(1.dp, JarvisColors.GlassBorder),
+        modifier = modifier.height(34.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxHeight().padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AssistantAvatarMode.entries.forEach { option ->
+                val selected = option == mode
+                Surface(
+                    onClick = { onSelect(option) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                    color = if (selected) JarvisColors.NeonCyan.copy(alpha = 0.28f) else Color.Transparent,
+                    modifier = Modifier.width(64.dp).fillMaxHeight()
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = avatarModeLabel(option),
+                            color = if (selected) JarvisColors.NeonCyan else JarvisColors.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * The connected AI-core stage. All geometry is computed in Dp first and only
  * converted to pixels inside the Canvas, so connector lines, chips and the orb
@@ -1173,6 +1319,8 @@ fun AiCoreStage(
     state: OrbVisualState,
     rmsLevel: Float,
     lowPower: Boolean,
+    avatarMode: AssistantAvatarMode,
+    onAvatarModeSelected: (AssistantAvatarMode) -> Unit,
     modules: List<DashboardModule>,
     moduleStatuses: Map<String, String>,
     selectedModule: String?,
@@ -1185,13 +1333,13 @@ fun AiCoreStage(
         val stageHeight = maxHeight
         val compact = stageWidth < 340.dp
         val chipWidth = if (compact) 108.dp else 124.dp
-        val chipHeight = 44.dp
-        val chipGap = 8.dp
+        val chipHeight = 52.dp
+        val chipGap = 14.dp
         val totalChipHeight = chipHeight * modules.size + chipGap * (modules.size - 1)
         val firstChipY = (stageHeight - totalChipHeight) / 2f
         val orbDiameter = minOf(stageWidth * 0.58f, stageHeight * 0.72f).coerceIn(180.dp, 252.dp)
         val orbCenterX = stageWidth * 0.69f
-        val orbCenterY = stageHeight * 0.5f
+        val orbCenterY = stageHeight * 0.56f
 
         // Elbow connector lines from each chip to the orb edge.
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1238,6 +1386,15 @@ fun AiCoreStage(
             )
         }
 
+        // Orb / Female / Male segmented control above the avatar.
+        AvatarModeSegment(
+            mode = avatarMode,
+            onSelect = onAvatarModeSelected,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(x = orbCenterX - stageWidth / 2f, y = 6.dp)
+        )
+
         modules.forEachIndexed { index, module ->
             Box(
                 modifier = Modifier
@@ -1265,6 +1422,7 @@ fun AiCoreStage(
                 state = state,
                 rmsLevel = rmsLevel,
                 lowPower = lowPower,
+                avatarMode = avatarMode,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1312,11 +1470,9 @@ data class DashboardModuleSpec(
 /** The six connected core modules in display order. */
 fun jarvisCoreModuleSpecs(): List<DashboardModuleSpec> = listOf(
     DashboardModuleSpec("MEMORY", "Memory", JarvisRoutes.USER_MEMORY, JarvisColors.ModuleMemory),
-    DashboardModuleSpec("AI CHAT", "AI Chat", JarvisRoutes.CHAT, JarvisColors.ModuleChat),
-    DashboardModuleSpec("VISION", "Vision", JarvisRoutes.VISION_CAMERA, JarvisColors.ModuleVision),
-    DashboardModuleSpec("AUTOMATION", "Automation", JarvisRoutes.PHONE_AUTOMATION, JarvisColors.ModuleAutomation),
-    DashboardModuleSpec("VOICE", "Voice", JarvisRoutes.VOICE_ASSISTANT, JarvisColors.ModuleVoice),
-    DashboardModuleSpec("SETTINGS", "Settings", JarvisRoutes.HOLOGRAPHIC_ORB, JarvisColors.ModuleSettings)
+    DashboardModuleSpec("CHAT", "AI Chat", JarvisRoutes.CHAT, JarvisColors.ModuleChat),
+    DashboardModuleSpec("SOUL", "Soul", JarvisRoutes.PERSONALIZATION, JarvisColors.ModuleVision),
+    DashboardModuleSpec("SETTING", "Setting", JarvisRoutes.PROVIDER_SETTINGS, JarvisColors.ModuleSettings)
 )
 
 /** Pure spec for one module-launcher tile. */

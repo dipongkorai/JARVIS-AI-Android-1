@@ -17,23 +17,21 @@ class DashboardDesignPolicyTest {
     @Test
     fun coreModulesAreSixRealDestinationsInDisplayOrder() {
         val specs = jarvisCoreModuleSpecs()
-        assertEquals(6, specs.size)
+        assertEquals(4, specs.size)
         assertEquals(
-            listOf("MEMORY", "AI CHAT", "VISION", "AUTOMATION", "VOICE", "SETTINGS"),
+            listOf("MEMORY", "CHAT", "SOUL", "SETTING"),
             specs.map { it.id }
         )
         assertEquals(
             listOf(
                 JarvisRoutes.USER_MEMORY,
                 JarvisRoutes.CHAT,
-                JarvisRoutes.VISION_CAMERA,
-                JarvisRoutes.PHONE_AUTOMATION,
-                JarvisRoutes.VOICE_ASSISTANT,
-                JarvisRoutes.HOLOGRAPHIC_ORB
+                JarvisRoutes.PERSONALIZATION,
+                JarvisRoutes.PROVIDER_SETTINGS
             ),
             specs.map { it.route }
         )
-        assertEquals(6, specs.map { it.accent }.distinct().size)
+        assertEquals(4, specs.map { it.accent }.distinct().size)
     }
 
     @Test
