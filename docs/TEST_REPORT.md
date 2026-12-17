@@ -9,8 +9,9 @@
 5. `VoiceRoutingTest.kt` (9 tests) — bn-BD priority, offline-only-when-measured, network-only voice honesty, ElevenLabs enable/key fallback, online preference fallback, English fallback, unavailable state, and locale short codes.
 6. `ServiceStateTest.kt` (5 tests) — Running / Paused / Stopped / Permission Required transitions, recoverable errors, and restart semantics.
 7. `OrbStateTest.kt` (3 tests) — all six orb visual states, waveform clamping, and waveform clearing on inactive states.
+8. `CognitiveBrainTest.kt` (4 tests) — offline local command routing, localized offline response, Research routing and specialist provider routing.
 
-**Total: 29 JVM unit tests defined** (4 `IntentParserTest` + 3 `LlmChatClientIntegrationTest` + 3 `ProviderConfigTest` + 2 `ElevenLabsModelTest` + 9 `VoiceRoutingTest` + 5 `ServiceStateTest` + 3 `OrbStateTest`).
+**Total: 33 JVM unit tests defined** (4 `IntentParserTest` + 3 `LlmChatClientIntegrationTest` + 3 `ProviderConfigTest` + 2 `ElevenLabsModelTest` + 9 `VoiceRoutingTest` + 5 `ServiceStateTest` + 3 `OrbStateTest` + 4 `CognitiveBrainTest`).
 
 ## Included Android Instrumentation Tests (`app/src/androidTest/`)
 
@@ -22,12 +23,9 @@ Run on a device or emulator with:
 ./gradlew connectedAndroidTest
 ```
 
-## Build Verification Status (Local Environment)
+## Build Verification Status
 
-- **Gradle Wrapper:** `bash gradlew --version` executed cleanly (Gradle 8.9, OpenJDK 21 locally; CI uses JDK 17).
-- **Pure JVM decision logic:** compiled with `kotlinc` and executed with JUnit 4 — **17 tests passed** (`VoiceRoutingTest`, `ServiceStateTest`, `OrbStateTest`).
-- **Full Android build / unit task / lint:** **NOT VERIFIED LOCALLY**. `bash gradlew --no-daemon testDebugUnitTest` failed with `SDK location not found. Define a valid SDK location with an ANDROID_HOME environment variable or by setting the sdk.dir path ... local.properties` (`ANDROID_HOME` / `ANDROID_SDK_ROOT` unset; no `android.jar` installed).
-- **`assembleDebug`:** **NOT VERIFIED LOCALLY**. `bash gradlew --no-daemon assembleDebug` failed with the identical `SDK location not found` error. No successful APK build is claimed.
-- **Authoritative verification:** GitHub Actions (`.github/workflows/android.yml`) installs Android SDK 35, then runs `testDebugUnitTest`, `lintDebug`, and `assembleDebug` and uploads the APK plus test reports.
+- **Local environment:** `./gradlew testDebugUnitTest lintDebug assembleDebug` could not start because this workspace has no `java` executable; `ANDROID_HOME` and `ANDROID_SDK_ROOT` are unset. No local test or build success is claimed.
+- **GitHub Actions:** all 33 JVM unit tests, Android lint, and Debug APK build passed for commit `cf3a324`. [View the CI run](https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/49989123142). The APK and test reports were uploaded as workflow artifacts.
 
 See `docs/MASTER_UPDATE.md` for the complete change report and build limitations.
