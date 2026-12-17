@@ -245,7 +245,7 @@ Notes / evidence:
 
 | Gate | Result |
 |---|---|
-| Automated JVM tests (CI) | PASS — 151 tests, 0 failed |
+| Automated JVM tests (CI) | PASS — 155 tests, 0 failed |
 | Android Lint (CI) | PASS |
 | Debug APK build/upload (CI) | PASS |
 | Manual device cases 1–12 | NOT RUN |
