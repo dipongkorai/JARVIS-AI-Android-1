@@ -53,7 +53,7 @@ import com.jarvisai.assistant.ui.components.JarvisTopBar
 import com.jarvisai.assistant.ui.theme.JarvisColors
 import com.jarvisai.assistant.voice.VoiceOutputEngine
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
-import org.koin.androidx.compose.koinInject
+import org.koin.core.context.GlobalContext
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -66,10 +66,11 @@ private data class FaceOverlay(val left: Float, val top: Float, val right: Float
 fun VisionCameraScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val voiceOutput: VoiceOutputEngine = koinInject()
-    val voiceRecognizer: VoiceRecognizerManager = koinInject()
-    val cognitiveBrain: CognitiveBrain = koinInject()
-    val settingsStore: AppSettingsStore = koinInject()
+    val koin = remember { GlobalContext.get() }
+    val voiceOutput: VoiceOutputEngine = remember(koin) { koin.get<VoiceOutputEngine>() }
+    val voiceRecognizer: VoiceRecognizerManager = remember(koin) { koin.get<VoiceRecognizerManager>() }
+    val cognitiveBrain: CognitiveBrain = remember(koin) { koin.get<CognitiveBrain>() }
+    val settingsStore: AppSettingsStore = remember(koin) { koin.get<AppSettingsStore>() }
     val assistantSettings by settingsStore.settingsFlow.collectAsState(initial = com.jarvisai.assistant.data.preferences.JarvisSettings())
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var active by remember { mutableStateOf(false) }
