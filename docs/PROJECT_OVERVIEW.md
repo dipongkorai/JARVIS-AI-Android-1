@@ -1,6 +1,7 @@
 # JARVIS AI — Project Overview
 
 See [APP_WORKFLOW.md](APP_WORKFLOW.md) for the end-to-end workflow across chat, specialist modes, voice, background commands, confirmations, and local memory.
+See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for the source audit, current capability boundaries, and phased implementation criteria.
 
 ## Identity & Aesthetic
 - **App Name:** JARVIS AI

@@ -18,12 +18,14 @@ import com.jarvisai.assistant.database.ReminderEntity
 import com.jarvisai.assistant.database.VoiceProfileEntity
 import com.jarvisai.assistant.domain.AssistantIntent
 import com.jarvisai.assistant.domain.AssistantAgent
-import com.jarvisai.assistant.domain.IntentParser
+import com.jarvisai.assistant.domain.CognitiveBrain
+import com.jarvisai.assistant.domain.CognitivePlan
 import com.jarvisai.assistant.domain.PersonalizationReply
 import com.jarvisai.assistant.domain.PersonalizationSettings
 import com.jarvisai.assistant.network.ElevenLabsClient
 import com.jarvisai.assistant.network.ElevenLabsRemoteVoice
 import com.jarvisai.assistant.network.LlmChatClient
+import com.jarvisai.assistant.network.NetworkAvailability
 import com.jarvisai.assistant.network.StreamChunk
 import com.jarvisai.assistant.network.WebResearchClient
 import com.jarvisai.assistant.network.WebResearchResult
@@ -71,7 +73,9 @@ class ChatViewModel(
     private val voiceRecognizer: VoiceRecognizerManager,
     private val voiceOutput: VoiceOutputEngine,
     private val webResearchClient: WebResearchClient,
-    private val personalizationStore: PersonalizationStore
+    private val personalizationStore: PersonalizationStore,
+    private val cognitiveBrain: CognitiveBrain,
+    private val networkAvailability: NetworkAvailability
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -156,6 +160,13 @@ class ChatViewModel(
         viewModelScope.launch {
             val settings = settingsStore.settingsFlow.first()
             val personalization = personalizationStore.current()
+            val selectedAgent = _uiState.value.activeAgent
+            val plan = cognitiveBrain.plan(
+                input = text,
+                agent = selectedAgent,
+                internetAvailable = networkAvailability.hasValidatedInternet(),
+                languageCode = settings.language.code
+            )
             val model = settingsStore.providerModelFlow(settings.activeProvider).first()
             val convId = _uiState.value.activeConversationId ?: chatRepository.createConversation(
                 title = text.take(48),
@@ -170,7 +181,7 @@ class ChatViewModel(
             chatRepository.saveMessage(convId, "user", text)
 
             // Explicit command chains are validated as a whole, then executed step by step.
-            val commandSequence = IntentParser.parseSequence(text)
+            val commandSequence = (plan as? CognitivePlan.LocalActions)?.actions.orEmpty()
             if (commandSequence.size > 1) {
                 val sensitiveIndex = commandSequence.indexOfFirst { intent ->
                     intent is AssistantIntent.CallContactConfirm ||
@@ -231,7 +242,8 @@ class ChatViewModel(
             }
 
             // 1. Check allowlisted local device actions first (never triggers arbitrary LLM execution)
-            val intent = IntentParser.parse(text)
+            val intent = (plan as? CognitivePlan.LocalActions)?.actions?.singleOrNull()
+                ?: AssistantIntent.None
             if (intent != AssistantIntent.None) {
                 if (intent is AssistantIntent.SaveNote) {
                     productivityRepository.saveNote("Voice Note", intent.content)
@@ -268,13 +280,17 @@ class ChatViewModel(
                 return@launch
             }
 
-            val selectedAgent = _uiState.value.activeAgent
+            if (plan is CognitivePlan.OfflineReply) {
+                chatRepository.saveMessage(convId, "assistant", plan.message, "Offline Brain")
+                _uiState.value = _uiState.value.copy(statusBanner = "Offline mode")
+                if (speakReply) voiceOutput.speak(plan.message)
+                return@launch
+            }
+
             // Explicit research commands retain their compact, source-first response.
-            if (selectedAgent != AssistantAgent.RESEARCH &&
-                (text.lowercase().startsWith("research ") || text.lowercase().startsWith("search web "))) {
-                val query = text.substringAfter(" ").trim()
+            if (plan is CognitivePlan.Research && selectedAgent != AssistantAgent.RESEARCH) {
                 _uiState.value = _uiState.value.copy(isGenerating = true, statusBanner = "Researching web...")
-                val res = webResearchClient.search(query)
+                val res = webResearchClient.search(plan.query)
                 val rawReply = res.fold(
                     onSuccess = { "${it.sourceTitle}: ${it.summary}\n\nSource: ${it.sourceUrl}" },
                     onFailure = { "Web research failed: ${it.message}" }

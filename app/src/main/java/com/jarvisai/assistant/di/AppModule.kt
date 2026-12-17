@@ -8,8 +8,10 @@ import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.repository.ChatRepository
 import com.jarvisai.assistant.data.repository.ProductivityRepository
 import com.jarvisai.assistant.database.JarvisDatabase
+import com.jarvisai.assistant.domain.CognitiveBrain
 import com.jarvisai.assistant.network.ElevenLabsClient
 import com.jarvisai.assistant.network.LlmChatClient
+import com.jarvisai.assistant.network.NetworkAvailability
 import com.jarvisai.assistant.network.WebResearchClient
 import com.jarvisai.assistant.presentation.AutomationViewModel
 import com.jarvisai.assistant.presentation.ChatViewModel
@@ -58,6 +60,8 @@ val appModule = module {
     single { LlmChatClient(get(), get()) }
     single { ElevenLabsClient(androidContext(), get(), get()) }
     single { WebResearchClient(get()) }
+    single { NetworkAvailability(androidContext()) }
+    single { CognitiveBrain() }
 
     single { ChatRepository(get(), get(), get(), get(), get(), get()) }
     single { ProductivityRepository(get(), get(), get(), get()) }
@@ -68,7 +72,7 @@ val appModule = module {
     single { OnlineTtsClient(androidContext(), get()) }
     single { VoiceOutputEngine(androidContext(), get(), get(), get(), get(), get(), get()) }
 
-    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProductivityViewModel(get(), get()) }
     viewModel { AutomationViewModel(get()) }

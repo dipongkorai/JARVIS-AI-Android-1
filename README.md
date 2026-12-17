@@ -28,6 +28,7 @@ JARVIS AI (`com.jarvisai.assistant`) is a production-structured native Android a
 - **Live task activity** — home dashboard card reflects listening, thinking, speaking and background voice status, with an active progress indicator while a request is running.
 - **Phone automation** — volume, brightness, flashlight, battery telemetry, app launching, Wi-Fi/Bluetooth panels, screenshot/power dialog, YouTube voice search, media controls, confirmation-gated Calls/SMS, and WhatsApp message drafts prepared through explicit Accessibility consent.
 - **Productivity & vision** — Room conversation history, notes & reminders, user-controlled memory injection, DuckDuckGo/Wikipedia research, and on-device ML Kit OCR + QR scanner.
+- **Cognitive routing** — A pure Kotlin brain policy routes allowlisted device commands locally, online Research requests to web lookup, online conversation to the selected specialist/provider, and cloud-required requests to a localized offline response when internet is unavailable. This is a bounded router, not an autonomous planner.
 
 ## Technology stack
 
@@ -48,7 +49,8 @@ app/          presentation, domain, data, network, providers, voice,
               navigation, ui, utils
 branding/     logos, 512px icon, adaptive icons, orb, HUD background, banner
 docs/         ARCHITECTURE, API_SETUP, ELEVENLABS_SETUP, PERMISSIONS_GUIDE,
-              BUILD_GUIDE, PROJECT_OVERVIEW, MASTER_UPDATE, TEST_REPORT
+              BUILD_GUIDE, PROJECT_OVERVIEW, APP_WORKFLOW, DEVELOPMENT_ROADMAP,
+              MASTER_UPDATE, TEST_REPORT
 ```
 
 ## Installation
@@ -83,6 +85,7 @@ GitHub Actions (`.github/workflows/android.yml`) provisions SDK 35, runs unit te
 ## Roadmap
 
 Planned work is tracked in [`docs/MASTER_UPDATE.md`](docs/MASTER_UPDATE.md); no unimplemented capability is presented as released here.
+The audited status and phased acceptance criteria for the Cognitive Brain, memory, agents, offline support, provider routing and privacy are in [`docs/DEVELOPMENT_ROADMAP.md`](docs/DEVELOPMENT_ROADMAP.md).
 
 ## Contributing
 

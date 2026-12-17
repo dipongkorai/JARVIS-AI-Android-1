@@ -8,7 +8,7 @@ JARVIS AI follows **MVVM + Clean Architecture** principles with unidirectional d
 - `database/` — Room database (`JarvisDatabase`) storing conversations, messages, notes, reminders, user memory facts, and ElevenLabs voice profiles.
 - `providers/` — Typed definitions for OpenAI, Groq, OpenRouter, DeepSeek, Mistral, Together AI, and Cerebras.
 - `network/` — `LlmChatClient` (OkHttp SSE streaming + retries), `ElevenLabsClient`, `WebResearchClient`, and `OnlineTtsClient` (configurable cloud TTS with validated network checks).
-- `domain/` — `AssistantIntent` and `IntentParser` enforcing strict client-side allowlists (never executing arbitrary AI model output).
+- `domain/` — `CognitiveBrain` produces pure routing plans; `AssistantIntent` and `IntentParser` enforce strict client-side allowlists (never executing arbitrary AI model output).
 - `voice/` — `VoiceRecognizerManager` (multilingual STT + RMS stream), `SpeechAndTtsEngine` (hybrid output), `TtsVoiceInspector` (installed voice measurement), and pure `VoiceRouting` (JVM-testable decisions).
 - `data/preferences/` — `AppSettingsStore` persists language, engine, voice, gestures, desired service state, and opt-in boot recovery.
 - `automation/` — `PhoneAutomationManager` and `JarvisAccessibilityService`.
@@ -20,6 +20,7 @@ JARVIS AI follows **MVVM + Clean Architecture** principles with unidirectional d
 - **Voice:** `SpeechAndTtsEngine` publishes measured `VoiceStatusSnapshot`; settings and diagnostics consume the same snapshot.
 - **Services:** `ServiceStatusBus` publishes `RUNNING`, `PAUSED`, `STOPPED`, or `PERMISSION_REQUIRED` plus runtime detail, last error, FGS/wake-lock flags, and update time.
 - **Orb:** `OrbStateBus` publishes `IDLE`, `LISTENING`, `PROCESSING`, `SPEAKING`, `ERROR`, `STOPPED` and low-power mode; the in-app orb and floating overlay react to the same state.
+- **Brain routing:** `CognitiveBrain` decides between a local allowlisted action, online research, an online specialist prompt, or a localized offline response. `NetworkAvailability` only reports validated internet; Android actions and network I/O stay outside the pure domain policy.
 
 ## Testability Rule
 Decision logic that does not need Android APIs (`VoiceRouting`, `ServiceStateReducer`, orb state/waveform helpers) stays in pure Kotlin files under `src/main` and is covered by JVM unit tests. Android-facing wrappers remain thin.
