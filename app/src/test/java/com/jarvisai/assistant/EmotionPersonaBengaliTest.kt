@@ -81,10 +81,15 @@ class EmotionPersonaBengaliTest {
 
     @Test
     fun mixedLanguageTurnsKeepBengaliPrimary() {
-        val signal = BengaliIntelligence.detect("আমি Termux server connect করবো")
+        // Bengali-dominant mixed turn: Bengali script wins, English term preserved.
+        val signal = BengaliIntelligence.detect("আমি Termux চালাবো")
         assertTrue(signal.mixed)
         assertEquals("bn-BD", signal.primaryCode)
         assertTrue(signal.bengaliRatio > 0.2f)
+        // Latin-dominant mixed turn honestly reports en-US as primary while still mixed.
+        val latinDominant = BengaliIntelligence.detect("connect the Termux server আমি করবো")
+        assertTrue(latinDominant.mixed)
+        assertEquals("en-US", latinDominant.primaryCode)
     }
 
     @Test
