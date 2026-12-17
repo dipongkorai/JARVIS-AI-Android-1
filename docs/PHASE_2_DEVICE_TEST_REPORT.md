@@ -234,8 +234,9 @@ memory, battery) was measured. Per the rules, no performance claim is made.
 
 These bugs were found via CI (not device tests) and fixed with the smallest possible changes:
 
-1. `NeedsConfirmation` was declared as `data object` in `ToolExecutionEngine.kt`; the project
-   does not support `data object` in that Kotlin version, causing compilation failure.
+1. `NeedsConfirmation` was declared as `data object NeedsConfirmation(val request: String)` in
+   `ToolExecutionEngine.kt`; a Kotlin `data object` cannot declare constructor parameters, causing
+   compilation failure under the project's Kotlin 2.0.21 toolchain.
    Fixed by changing it to a `data class` (`1b4c425`). Tests re-verified green in CI.
 2. `ReasoningEngine` and `PlanningEngine` did not split steps on the word `then` (only `and`,
    `,`, `;`). Fixed by adding `\bthen\b` to the split regexes (`3668901`).

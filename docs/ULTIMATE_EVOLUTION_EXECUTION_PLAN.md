@@ -13,7 +13,7 @@ Dependency-aware plan for the JARVIS AI Ultimate Evolution. Derived from the aud
 - Pure `CognitiveBrain` routing (local actions / research / provider / localized offline reply) is implemented.
 - Remaining known gaps (tracked in `docs/ARCHITECTURE_GAP_ANALYSIS.md`): generic tool execution/verification engine, typed action results, planning model with timeouts/idempotency.
 
-## Phase 2 — Self-Owned Cognitive Brain (immediate next step)
+## Phase 2 — Self-Owned Cognitive Brain (DONE)
 
 Modules to implement (all in a new pure-Kotlin `domain/brain` package, thin Android adapters only, JVM unit tests for every core module):
 
@@ -39,12 +39,16 @@ Acceptance for Phase 2:
 - Docs updated: `docs/COGNITIVE_BRAIN_ARCHITECTURE.md`, `docs/PHASE_2_IMPLEMENTATION_REPORT.md`.
 - Commit message: `feat(core): implement self-owned cognitive brain`.
 
-## Phase 3 — Advanced memory and personality
+## Phase 3 — Advanced memory and personality (DONE)
 
 - Typed memory records with source, timestamp, confidence, expiry, user approval.
 - Retrieval ranking (recency, project, keywords); disabled-memory exclusion; expiry handling.
 - Inspect, edit, forget, export and retention controls; confirm before turning a conversation inference into a durable personal fact.
 - Personality profiles: explicit user-controlled emotion/tone preferences; adaptation only from direct user preference or explicit feedback.
+
+Implementation report: `docs/PHASE_3_IMPLEMENTATION_REPORT.md`; plan: `docs/PHASE_3_IMPLEMENTATION_PLAN.md`.
+Implemented in commits `d13a7ad`, `359e068`, `e3f7c66` (plus documentation commit). Verified in CI run
+`50028020738`: JVM unit tests (108 tests, 28 files, 0 failed), Android Lint, Debug APK build.
 
 ## Phase 4 — Camera Vision and voice (remaining sub-capabilities)
 
