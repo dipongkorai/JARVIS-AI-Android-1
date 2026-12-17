@@ -50,6 +50,7 @@ object IntentParser {
         val raw = input.trim()
         val lower = raw.lowercase()
         val parsedAlarm = AlarmTimeParser.parse(raw, nowMillis)
+        val parsedWhatsAppMessage = parseWhatsAppMessage(raw)
 
         return when {
             // Volume (English / Bengali / Hindi phrases)
@@ -122,27 +123,7 @@ object IntentParser {
             lower.startsWith("take a note:") || lower.startsWith("save note:") ->
                 AssistantIntent.SaveNote(raw.substringAfter(":").trim())
 
-            Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s*:\\s*(.+)$")
-                .find(raw)?.let { match ->
-                    return AssistantIntent.WhatsAppMessageConfirm(
-                        target = match.groupValues[1].trim(),
-                        body = match.groupValues[2].trim()
-                    )
-                }
-            Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s+(?:saying|with text|message is)\\s+(.+)$")
-                .find(raw)?.let { match ->
-                    return AssistantIntent.WhatsAppMessageConfirm(
-                        target = match.groupValues[1].trim(),
-                        body = match.groupValues[2].trim()
-                    )
-                }
-            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও\\s*[:：]\\s*(.+)$")
-                .find(raw)?.let { match ->
-                    return AssistantIntent.WhatsAppMessageConfirm(
-                        target = match.groupValues[1].trim(),
-                        body = match.groupValues[2].trim()
-                    )
-                }
+            parsedWhatsAppMessage != null -> parsedWhatsAppMessage
 
             // Date/time alarm or reminder — parsed locally before any AI request.
             parsedAlarm != null -> AssistantIntent.SetAlarm(
@@ -174,6 +155,22 @@ object IntentParser {
 
             else -> AssistantIntent.None
         }
+    }
+
+    private fun parseWhatsAppMessage(raw: String): AssistantIntent.WhatsAppMessageConfirm? {
+        val patterns = listOf(
+            Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s*:\\s*(.+)$"),
+            Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s+(?:saying|with text|message is)\\s+(.+)$"),
+            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও\\s*[:：]\\s*(.+)$")
+        )
+        for (pattern in patterns) {
+            val match = pattern.find(raw) ?: continue
+            return AssistantIntent.WhatsAppMessageConfirm(
+                target = match.groupValues[1].trim(),
+                body = match.groupValues[2].trim()
+            )
+        }
+        return null
     }
 
     /** Removes the wake phrase from a recognized utterance so the rest can be executed directly. */
