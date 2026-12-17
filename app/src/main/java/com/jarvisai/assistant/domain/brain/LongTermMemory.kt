@@ -33,7 +33,7 @@ object MemoryRetrieval {
 
     fun keywords(text: String): List<String> =
         text.lowercase()
-            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .split(Regex("[^\\p{L}\\p{M}\\p{N}]+"))
             .filter { it.length >= 2 }
             .distinct()
 

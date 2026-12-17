@@ -28,22 +28,22 @@ object MemoryInferenceEngine {
     private val RULES: List<Rule> = listOf(
         Rule(
             "Name",
-            Regex("""(?i)\bmy name is\s+([\p{L}][\p{L}'-]{1,30})"""),
+            Regex("""(?i)\bmy name is\s+([\p{L}\p{M}][\p{L}\p{M}'-]{1,30})"""),
             0.9
         ),
         Rule(
             "Name",
-            Regex("""আমার নাম\s+([\p{L}]+(?:\s+[\p{L}]+)?)"""),
+            Regex("""আমার নাম\s+([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)"""),
             0.9
         ),
         Rule(
             "Name",
-            Regex("""मेरा नाम\s+([\p{L}]+(?:\s+[\p{L}]+)?)(?:\s+है|$)"""),
+            Regex("""मेरा नाम\s+([\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)?)(?:\s+है|$)"""),
             0.9
         ),
         Rule(
             "Preference",
-            Regex("""(?i)\bi\s+(?:really\s+)?(?:like|prefer|love)\s+([\p{L}\p{N}][\p{L}\p{N} .,'-]{1,60})"""),
+            Regex("""(?i)\bi\s+(?:really\s+)?(?:like|prefer|love)\s+([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,'-]{1,60})"""),
             0.75
         ),
         Rule(
@@ -58,12 +58,12 @@ object MemoryInferenceEngine {
         ),
         Rule(
             "Location",
-            Regex("""(?i)\bi live in\s+([\p{L}][\p{L} .,'-]{1,40})"""),
+            Regex("""(?i)\bi live in\s+([\p{L}\p{M}][\p{L}\p{M} .,'-]{1,40})"""),
             0.8
         ),
         Rule(
             "Profession",
-            Regex("""(?i)\bi work as\s+([\p{L}][\p{L} .,'-]{1,40})"""),
+            Regex("""(?i)\bi work as\s+([\p{L}\p{M}][\p{L}\p{M} .,'-]{1,40})"""),
             0.8
         )
     )
