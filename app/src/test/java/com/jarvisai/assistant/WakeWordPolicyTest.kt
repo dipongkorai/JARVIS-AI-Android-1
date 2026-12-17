@@ -4,6 +4,7 @@ import com.jarvisai.assistant.services.AssistantServiceState
 import com.jarvisai.assistant.services.ServiceStatus
 import com.jarvisai.assistant.services.WakeWordPhase
 import com.jarvisai.assistant.services.WakeWordPolicy
+import com.jarvisai.assistant.services.WakeWordStartupStatus
 import com.jarvisai.assistant.ui.components.OrbVisualState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +25,7 @@ class WakeWordPolicyTest {
         assertEquals(WakeWordPhase.PERMISSION_REQUIRED, WakeWordPolicy.phaseFor(status(AssistantServiceState.PERMISSION_REQUIRED, "Microphone permission required")))
         assertEquals(WakeWordPhase.PAUSED, WakeWordPolicy.phaseFor(status(AssistantServiceState.PAUSED, "Paused by user")))
         assertEquals(WakeWordPhase.ERROR, WakeWordPolicy.phaseFor(status(AssistantServiceState.PAUSED, "Recoverable error")))
+        assertEquals(WakeWordPhase.ERROR, WakeWordPolicy.phaseFor(status(AssistantServiceState.PAUSED, "Speech recognition unavailable")))
         assertEquals(WakeWordPhase.STOPPED, WakeWordPolicy.phaseFor(status(AssistantServiceState.STOPPED, "Stopped by user")))
         assertEquals(WakeWordPhase.OFF, WakeWordPolicy.phaseFor(status(AssistantServiceState.STOPPED, "Wake word disabled in settings")))
         assertEquals(WakeWordPhase.FOLLOW_UP, WakeWordPolicy.phaseFor(status(AssistantServiceState.RUNNING, "Listening for wake word"), followUpActive = true))
@@ -58,5 +60,25 @@ class WakeWordPolicyTest {
     @Test fun permissionErrorsAreClassified() {
         assertTrue(WakeWordPolicy.isPermissionError("Microphone permission is required."))
         assertFalse(WakeWordPolicy.isPermissionError("No speech detected."))
+    }
+
+    @Test fun startupGateRequiresPermissionAndAvailableEngine() {
+        assertEquals(
+            WakeWordStartupStatus.READY,
+            WakeWordPolicy.startupStatus(permissionGranted = true, engineAvailable = true)
+        )
+        assertEquals(
+            WakeWordStartupStatus.PERMISSION_REQUIRED,
+            WakeWordPolicy.startupStatus(permissionGranted = false, engineAvailable = true)
+        )
+        assertEquals(
+            WakeWordStartupStatus.ENGINE_UNAVAILABLE,
+            WakeWordPolicy.startupStatus(permissionGranted = true, engineAvailable = false)
+        )
+        // Permission failure is reported before engine availability when both are missing.
+        assertEquals(
+            WakeWordStartupStatus.PERMISSION_REQUIRED,
+            WakeWordPolicy.startupStatus(permissionGranted = false, engineAvailable = false)
+        )
     }
 }

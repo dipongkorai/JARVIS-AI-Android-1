@@ -196,11 +196,13 @@ class VoiceSessionCoordinator {
         }
     }
 
+    /**
+     * Clears the active session while keeping session/utterance counters monotonic so a stale
+     * callback from before the reset can never match a new session that reused an old token.
+     */
     fun reset() {
         synchronized(lock) {
             _state.value = VoiceSessionSnapshot()
-            nextSessionId = 0L
-            nextUtterance = 0L
         }
     }
 

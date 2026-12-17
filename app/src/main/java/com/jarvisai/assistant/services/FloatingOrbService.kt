@@ -57,6 +57,7 @@ class FloatingOrbService : Service() {
     private var orbView: ComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var foregroundStarted = false
+    private var startContractSatisfied = false
     private var doubleTapEnabled = false
     private var longPressEnabled = false
 
@@ -89,6 +90,8 @@ class FloatingOrbService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Each startForegroundService request must be answered by startForeground or a stop.
+        startContractSatisfied = false
         when (intent?.action) {
             ACTION_STOP -> {
                 stopService("Hidden by user")
@@ -119,7 +122,7 @@ class FloatingOrbService : Service() {
             return START_NOT_STICKY
         }
         ServiceStatusBus.updateOrb(ServiceCommand.START, "Floating orb visible")
-        OrbStateBus.setState(OrbVisualState.IDLE)
+        OrbStateBus.applyServiceState(OrbVisualState.IDLE)
         _isRunning.value = true
         return START_STICKY
     }
@@ -132,7 +135,7 @@ class FloatingOrbService : Service() {
             "Overlay permission required",
             "SYSTEM_ALERT_WINDOW was revoked or not granted"
         )
-        OrbStateBus.setState(OrbVisualState.ERROR)
+        OrbStateBus.applyServiceState(OrbVisualState.ERROR)
         demoteToNotification("Overlay permission required")
         _isRunning.value = false
         return false
@@ -143,7 +146,7 @@ class FloatingOrbService : Service() {
         if (!attachOrbIfNeeded()) return
         promoteToForeground("Floating orb active")
         ServiceStatusBus.updateOrb(ServiceCommand.RESUME, "Floating orb visible")
-        OrbStateBus.setState(OrbVisualState.IDLE)
+        OrbStateBus.applyServiceState(OrbVisualState.IDLE)
         _isRunning.value = true
     }
 
@@ -153,7 +156,7 @@ class FloatingOrbService : Service() {
         if (!attachOrbIfNeeded()) return
         ServiceStatusBus.updateOrb(ServiceCommand.RESTART, "Restarting floating orb")
         promoteToForeground("Floating orb active")
-        OrbStateBus.setState(OrbVisualState.IDLE)
+        OrbStateBus.applyServiceState(OrbVisualState.IDLE)
         _isRunning.value = orbView != null
     }
 
@@ -161,7 +164,7 @@ class FloatingOrbService : Service() {
         detachOrb()
         serviceScope.launch { settingsStore.setFloatingOrbEnabled(false) }
         ServiceStatusBus.updateOrb(ServiceCommand.PAUSE, "Orb paused — overlay hidden")
-        OrbStateBus.setState(OrbVisualState.STOPPED)
+        OrbStateBus.applyServiceState(OrbVisualState.STOPPED)
         demoteToNotification("Paused — overlay hidden")
     }
 
@@ -170,7 +173,7 @@ class FloatingOrbService : Service() {
         serviceScope.launch { settingsStore.setFloatingOrbEnabled(false) }
         ServiceStatusBus.updateOrb(ServiceCommand.STOP, detail)
         ServiceStatusBus.updateOrbRuntime(foregroundActive = false)
-        OrbStateBus.setState(OrbVisualState.STOPPED)
+        OrbStateBus.applyServiceState(OrbVisualState.STOPPED)
         _isRunning.value = false
         cancelNotification()
         stopSelf()
@@ -297,9 +300,17 @@ class FloatingOrbService : Service() {
         layoutParams = null
     }
 
+    private fun startForegroundOverlay(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
     private fun promoteToForeground(statusText: String) {
         val notification = buildNotification(statusText)
-        if (foregroundStarted) {
+        if (foregroundStarted && startContractSatisfied) {
             try {
                 NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
             } catch (_: SecurityException) {
@@ -308,29 +319,46 @@ class FloatingOrbService : Service() {
             ServiceStatusBus.updateOrbRuntime(foregroundActive = true)
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        startForegroundOverlay(notification)
         foregroundStarted = true
+        startContractSatisfied = true
         ServiceStatusBus.updateOrbRuntime(foregroundActive = true)
     }
 
-    private fun demoteToNotification(statusText: String) {
-        if (foregroundStarted) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    private fun satisfyForegroundStartContract(statusText: String) {
+        if (startContractSatisfied) return
+        runCatching {
+            startForegroundOverlay(buildNotification(statusText))
+            startContractSatisfied = true
             foregroundStarted = false
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         }
         ServiceStatusBus.updateOrbRuntime(foregroundActive = false)
+    }
+
+    private fun demoteToNotification(statusText: String) {
+        val notification = buildNotification(statusText)
+        if (!startContractSatisfied) {
+            runCatching {
+                startForegroundOverlay(notification)
+                startContractSatisfied = true
+                foregroundStarted = false
+            }.onFailure { ServiceStatusBus.recordOrbError("Notification update failed") }
+        }
+        if (startContractSatisfied) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+        }
+        foregroundStarted = false
+        ServiceStatusBus.updateOrbRuntime(foregroundActive = false)
         try {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(statusText))
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             ServiceStatusBus.recordOrbError("Notification update blocked")
         }
     }
 
     private fun cancelNotification() {
+        satisfyForegroundStartContract("Stopping floating orb")
         if (foregroundStarted) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             foregroundStarted = false
@@ -383,7 +411,7 @@ class FloatingOrbService : Service() {
         if (ServiceStatusBus.orb.value.state != AssistantServiceState.STOPPED) {
             ServiceStatusBus.updateOrb(ServiceCommand.STOP, "Service destroyed")
         }
-        OrbStateBus.setState(OrbVisualState.STOPPED)
+        OrbStateBus.applyServiceState(OrbVisualState.STOPPED)
         _isRunning.value = false
         cancelNotification()
         serviceScope.cancel()

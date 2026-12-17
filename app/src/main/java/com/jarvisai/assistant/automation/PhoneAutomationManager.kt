@@ -18,6 +18,9 @@ import androidx.core.content.ContextCompat
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.preferences.JarvisSettings
 import com.jarvisai.assistant.domain.AssistantIntent
+import com.jarvisai.assistant.domain.CallLaunchMode
+import com.jarvisai.assistant.domain.DeviceActionDisposition
+import com.jarvisai.assistant.domain.DeviceActionPolicy
 import com.jarvisai.assistant.services.AlarmScheduler
 import com.jarvisai.assistant.services.JarvisServiceController
 import com.jarvisai.assistant.utils.VisionScannerHelper
@@ -124,7 +127,16 @@ class PhoneAutomationManager(
                 pendingConfirmation = PendingSensitiveAction.Sms(intent.recipient, intent.body)
             )
             is AssistantIntent.LaunchAppByName -> launchAppByLabel(intent.appName)
-            else -> AutomationOutcome(false, "Action handled by UI screen.")
+            else -> when (DeviceActionPolicy.disposition(intent)) {
+                DeviceActionDisposition.RUNS_IN_UI ->
+                    AutomationOutcome(false, DeviceActionPolicy.nonExecutableReason(intent).orEmpty())
+                DeviceActionDisposition.UNSUPPORTED ->
+                    AutomationOutcome(false, DeviceActionPolicy.nonExecutableReason(intent).orEmpty())
+                DeviceActionDisposition.REQUIRES_CONFIRMATION ->
+                    AutomationOutcome(false, DeviceActionPolicy.nonExecutableReason(intent).orEmpty())
+                DeviceActionDisposition.EXECUTE_DIRECTLY ->
+                    AutomationOutcome(false, "Action is not available in this automation layer.")
+            }
         }
     }
 
@@ -293,15 +305,20 @@ class PhoneAutomationManager(
     }
 
     fun executeConfirmedCall(target: String): AutomationOutcome {
-        val sanitized = target.filter { it.isDigit() || it == '+' }
+        val sanitized = DeviceActionPolicy.sanitizedPhoneTarget(target)
         val hasCallPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
-        val action = if (hasCallPerm && sanitized.isNotEmpty()) Intent.ACTION_CALL else Intent.ACTION_DIAL
+        val mode = DeviceActionPolicy.callLaunchMode(hasCallPerm, target)
+        val action = if (mode == CallLaunchMode.DIRECT_CALL) Intent.ACTION_CALL else Intent.ACTION_DIAL
         val intent = Intent(action, Uri.parse("tel:${Uri.encode(sanitized.ifEmpty { target })}")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
-        return AutomationOutcome(true, if (action == Intent.ACTION_CALL) "Calling $target..." else "Opened dialer for $target.")
+        return runCatching {
+            context.startActivity(intent)
+            AutomationOutcome(true, if (action == Intent.ACTION_CALL) "Calling $target..." else "Opened dialer for $target.")
+        }.getOrElse { err ->
+            AutomationOutcome(false, "Could not open the dialer or place the call: ${err.message ?: "no activity available"}")
+        }
     }
 
     fun executeConfirmedSms(recipient: String, body: String): AutomationOutcome {
@@ -309,12 +326,16 @@ class PhoneAutomationManager(
             putExtra("sms_body", body)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
-        return AutomationOutcome(true, "Opened messaging composer for $recipient with your message pre-filled.")
+        return runCatching {
+            context.startActivity(intent)
+            AutomationOutcome(true, "Opened messaging composer for $recipient with your message pre-filled.")
+        }.getOrElse { err ->
+            AutomationOutcome(false, "Could not open a messaging composer: ${err.message ?: "no SMS app available"}")
+        }
     }
 
     fun executeConfirmedWhatsAppVideoCall(target: String): AutomationOutcome {
-        val digits = target.filter { it.isDigit() || it == '+' }
+        val digits = DeviceActionPolicy.sanitizedPhoneTarget(target)
         if (digits.replace("+", "").length >= 7) {
             val chatUri = Uri.parse("https://wa.me/${digits.trimStart('+')}")
             val appIntent = Intent(Intent.ACTION_VIEW, chatUri).apply {

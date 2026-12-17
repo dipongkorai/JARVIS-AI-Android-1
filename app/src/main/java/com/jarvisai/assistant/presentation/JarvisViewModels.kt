@@ -23,6 +23,7 @@ import com.jarvisai.assistant.domain.AssistantIntent
 import com.jarvisai.assistant.domain.AssistantAgent
 import com.jarvisai.assistant.domain.CognitiveBrain
 import com.jarvisai.assistant.domain.CognitivePlan
+import com.jarvisai.assistant.domain.DeviceActionPolicy
 import com.jarvisai.assistant.domain.PersonalizationReply
 import com.jarvisai.assistant.domain.PersonalizationSettings
 import com.jarvisai.assistant.network.ElevenLabsClient
@@ -237,17 +238,12 @@ class ChatViewModel(
             // Explicit command chains are validated as a whole, then executed step by step.
             val commandSequence = (plan as? CognitivePlan.LocalActions)?.actions.orEmpty()
             if (commandSequence.size > 1) {
-                val sensitiveIndex = commandSequence.indexOfFirst { intent ->
-                    intent is AssistantIntent.CallContactConfirm ||
-                        intent is AssistantIntent.SendSmsConfirm ||
-                        intent is AssistantIntent.WhatsAppVideoCallConfirm ||
-                        intent is AssistantIntent.WhatsAppMessageConfirm
-                }
-                if (sensitiveIndex >= 0 && sensitiveIndex != commandSequence.lastIndex) {
+                if (!DeviceActionPolicy.allowsChain(commandSequence)) {
                     val reply = "This sequence places a sensitive action before its last step. I stopped without running it. Send that action separately."
                     chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
                     _uiState.value = _uiState.value.copy(statusBanner = reply)
                     if (speakReply) voiceOutput.speak(reply)
+                    else voiceRecognizer.markProcessingComplete()
                     return@launch
                 }
 

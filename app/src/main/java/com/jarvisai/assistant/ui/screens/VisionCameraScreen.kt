@@ -239,6 +239,14 @@ fun VisionCameraScreen(onBack: () -> Unit) {
                             }
                         },
                         onError = { error ->
+                            // An errored frame must not leave old detections looking current.
+                            frameStore.clear()
+                            latestOcr.set(null)
+                            faceOverlays = emptyList()
+                            objectOverlays = emptyList()
+                            faceCount = 0
+                            objectCount = 0
+                            sceneSummary = ""
                             status = "Vision analysis error: ${error.localizedMessage ?: "unknown"}"
                             OrbStateBus.setState(OrbVisualState.ERROR)
                         }

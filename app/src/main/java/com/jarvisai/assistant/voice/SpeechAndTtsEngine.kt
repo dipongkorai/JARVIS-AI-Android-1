@@ -1,7 +1,9 @@
 package com.jarvisai.assistant.voice
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -9,6 +11,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.core.content.ContextCompat
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.preferences.AssistantLanguage
 import com.jarvisai.assistant.data.preferences.JarvisSettings
@@ -46,7 +49,10 @@ class VoiceRecognizerManager(
     /** Shared lifecycle state for listening/processing/speaking/interruption. */
     val session: StateFlow<VoiceSessionSnapshot> = sessionCoordinator.state
 
-    fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
+    fun isAvailable(): Boolean = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+
+    fun hasMicrophonePermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun startListening(
         language: AssistantLanguage,
@@ -54,6 +60,12 @@ class VoiceRecognizerManager(
         onError: (String) -> Unit,
         owner: MicOwner = MicOwner.CHAT
     ) {
+        if (!hasMicrophonePermission()) {
+            _isListening.value = false
+            _rmsLevel.value = 0f
+            onError("Microphone permission is required.")
+            return
+        }
         if (!isAvailable()) {
             _isListening.value = false
             _rmsLevel.value = 0f
@@ -630,6 +642,8 @@ class VoiceOutputEngine(
         activeUtteranceId = null
         _isSpeaking.value = false
         sessionCoordinator.stopSpeaking()
+        // If a processing turn was waiting for speech, clear it so the microphone is not stuck.
+        sessionCoordinator.completeProcessing()
     }
 
     /** User-initiated mute/barge-in: stops playback and records interruption state. */

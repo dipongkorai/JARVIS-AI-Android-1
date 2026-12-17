@@ -129,6 +129,44 @@ class VoiceSessionCoordinatorTest {
         assertEquals(MicOwner.VISION, coordinator.current().owner)
     }
 
+    @Test fun foregroundTakeoverOfWakeMicSurvivesBackgroundCleanup() {
+        val coordinator = VoiceSessionCoordinator()
+        val wake = (coordinator.requestListening(MicOwner.WAKE_WORD) as MicRequestResult.Granted).sessionId
+        // User opens chat/vision while wake-word monitoring owns the microphone.
+        val chat = coordinator.requestListening(MicOwner.CHAT)
+        assertTrue(chat is MicRequestResult.Granted)
+        assertEquals(MicOwner.CHAT, coordinator.current().owner)
+        assertFalse(coordinator.isSessionCurrent(wake))
+
+        // Background lifecycle cleanup passes its own owner and must not cancel foreground chat.
+        assertFalse(coordinator.cancelSession(MicOwner.WAKE_WORD))
+        assertEquals(VoiceSessionPhase.LISTENING, coordinator.current().phase)
+        assertEquals(MicOwner.CHAT, coordinator.current().owner)
+        assertTrue(coordinator.cancelSession(MicOwner.CHAT))
+        assertEquals(VoiceSessionPhase.IDLE, coordinator.current().phase)
+    }
+
+    @Test fun resetClearsSessionButNeverReusesOldSessionTokens() {
+        val coordinator = VoiceSessionCoordinator()
+        val oldSession = (coordinator.requestListening(MicOwner.CHAT) as MicRequestResult.Granted).sessionId
+        coordinator.completeRecognition(oldSession)
+        coordinator.startSpeaking("old-utterance")
+        coordinator.reset()
+        assertEquals(VoiceSessionPhase.IDLE, coordinator.current().phase)
+        assertEquals(MicOwner.NONE, coordinator.current().owner)
+        assertFalse(coordinator.isSessionCurrent(oldSession))
+        assertFalse(coordinator.isSpeakingUtterance("old-utterance"))
+        assertFalse(coordinator.completeRecognition(oldSession))
+
+        val fresh = (coordinator.requestListening(MicOwner.VISION) as MicRequestResult.Granted).sessionId
+        assertTrue(fresh > oldSession)
+        assertFalse(coordinator.isListeningSession(oldSession))
+        assertTrue(coordinator.isListeningSession(fresh))
+        val freshUtterance = coordinator.startSpeaking()!!
+        assertTrue(freshUtterance.isNotBlank())
+        assertFalse(coordinator.isSpeakingUtterance("old-utterance"))
+    }
+
     @Test fun wakeServiceActiveFlagIsTracked() {
         val coordinator = VoiceSessionCoordinator()
         assertFalse(coordinator.current().wakeWordServiceActive)

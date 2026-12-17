@@ -18,6 +18,12 @@ enum class WakeWordPhase {
     ERROR
 }
 
+enum class WakeWordStartupStatus {
+    READY,
+    PERMISSION_REQUIRED,
+    ENGINE_UNAVAILABLE
+}
+
 object WakeWordPolicy {
     const val FOLLOW_UP_WINDOW_MS = 45_000L
     const val RECOGNITION_CYCLE_TIMEOUT_MS = 6_000L
@@ -33,7 +39,9 @@ object WakeWordPolicy {
                 if (detail.contains("disabled", ignoreCase = true)) WakeWordPhase.OFF else WakeWordPhase.STOPPED
             status.state == AssistantServiceState.PERMISSION_REQUIRED -> WakeWordPhase.PERMISSION_REQUIRED
             status.state == AssistantServiceState.PAUSED ->
-                if (detail.contains("error", ignoreCase = true)) WakeWordPhase.ERROR else WakeWordPhase.PAUSED
+                if (detail.contains("error", ignoreCase = true) ||
+                    detail.contains("unavailable", ignoreCase = true)
+                ) WakeWordPhase.ERROR else WakeWordPhase.PAUSED
             detail.contains("Working", ignoreCase = true) || detail.startsWith("Step ", ignoreCase = true) ->
                 WakeWordPhase.PROCESSING
             detail.contains("next instruction", ignoreCase = true) -> WakeWordPhase.FOLLOW_UP
@@ -53,6 +61,13 @@ object WakeWordPolicy {
         WakeWordPhase.ERROR -> OrbVisualState.ERROR
         WakeWordPhase.WAITING -> OrbVisualState.IDLE
         WakeWordPhase.OFF, WakeWordPhase.STOPPED, WakeWordPhase.PAUSED, WakeWordPhase.PERMISSION_REQUIRED -> null
+    }
+
+    /** Startup gate checked before claiming the microphone foreground service. */
+    fun startupStatus(permissionGranted: Boolean, engineAvailable: Boolean): WakeWordStartupStatus = when {
+        !permissionGranted -> WakeWordStartupStatus.PERMISSION_REQUIRED
+        !engineAvailable -> WakeWordStartupStatus.ENGINE_UNAVAILABLE
+        else -> WakeWordStartupStatus.READY
     }
 
     fun shouldListen(

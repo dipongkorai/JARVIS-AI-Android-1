@@ -66,7 +66,19 @@ object OrbStateBus {
     private val _waveform = MutableStateFlow(0f)
     val waveform: StateFlow<Float> = _waveform.asStateFlow()
 
+    // Tracks whether the current ERROR visual came from the background wake service, so only
+    // wake-owned errors may transition back to WAKE_WORD. Foreground errors stay untouched.
+    private var wakeOwnedError = false
+
     fun setState(state: OrbVisualState) {
+        _state.value = state
+        wakeOwnedError = false
+        if (state != OrbVisualState.LISTENING && state != OrbVisualState.SPEAKING && state != OrbVisualState.RESPONDING) {
+            _waveform.value = 0f
+        }
+    }
+
+    private fun publish(state: OrbVisualState) {
         _state.value = state
         if (state != OrbVisualState.LISTENING && state != OrbVisualState.SPEAKING && state != OrbVisualState.RESPONDING) {
             _waveform.value = 0f
@@ -75,22 +87,62 @@ object OrbStateBus {
 
     /**
      * Background wake-word updates must not overwrite foreground chat/vision activity.
-     * Only applies when the orb is idle/waiting for the wake word (or showing a wake error).
+     * Only applies when the orb is idle/waiting for the wake word, or when recovering from an
+     * error that the wake service itself published.
      */
     fun applyWakePhase(state: OrbVisualState?) {
         if (state == null) return
         val current = _state.value
         val canApply = current == OrbVisualState.IDLE ||
             current == OrbVisualState.WAKE_WORD ||
-            (current == OrbVisualState.ERROR && state == OrbVisualState.WAKE_WORD)
-        if (canApply) setState(state)
+            (current == OrbVisualState.ERROR && wakeOwnedError)
+        if (canApply) {
+            publish(state)
+            wakeOwnedError = state == OrbVisualState.ERROR
+        } else if (current != OrbVisualState.ERROR) {
+            wakeOwnedError = false
+        }
+    }
+
+    /**
+     * Service start/pause/stop notifications from the floating orb service must not clear an
+     * active foreground voice, chat, vision or error state.
+     */
+    fun applyServiceState(state: OrbVisualState?) {
+        when (state) {
+            null -> return
+            OrbVisualState.IDLE ->
+                if (_state.value == OrbVisualState.STOPPED || _state.value == OrbVisualState.IDLE) {
+                    setState(OrbVisualState.IDLE)
+                }
+            OrbVisualState.STOPPED ->
+                if (_state.value == OrbVisualState.IDLE || _state.value == OrbVisualState.STOPPED) {
+                    setState(OrbVisualState.STOPPED)
+                }
+            OrbVisualState.ERROR ->
+                if (_state.value == OrbVisualState.IDLE || _state.value == OrbVisualState.STOPPED) {
+                    setState(OrbVisualState.ERROR)
+                }
+            else -> applyWakePhase(state)
+        }
     }
 
     fun setCameraStatus(active: Boolean, analyzing: Boolean = false) {
-        _state.value = when (VisionContextEngine.cameraState(active, analyzing)) {
+        val target = when (VisionContextEngine.cameraState(active, analyzing)) {
             CameraBrainState.IDLE -> OrbVisualState.IDLE
             CameraBrainState.VISION -> OrbVisualState.VISION
             CameraBrainState.ANALYZING -> OrbVisualState.ANALYZING
+        }
+        if (active) {
+            // Do not overwrite an active voice interaction with a camera analysis update.
+            if (_state.value != OrbVisualState.LISTENING &&
+                _state.value != OrbVisualState.SPEAKING &&
+                _state.value != OrbVisualState.RESPONDING
+            ) {
+                setState(target)
+            }
+        } else if (_state.value == OrbVisualState.VISION || _state.value == OrbVisualState.ANALYZING) {
+            setState(target)
         }
     }
 
