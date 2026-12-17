@@ -43,6 +43,7 @@ import com.jarvisai.assistant.R
 import com.jarvisai.assistant.data.preferences.JarvisSettings
 import com.jarvisai.assistant.domain.AssistantAgent
 import com.jarvisai.assistant.navigation.JarvisRoutes
+import com.jarvisai.assistant.network.NetworkAvailability
 import com.jarvisai.assistant.permissions.PermissionDashboardHelper
 import com.jarvisai.assistant.presentation.ChatViewModel
 import com.jarvisai.assistant.presentation.SettingsViewModel
@@ -178,14 +179,36 @@ fun HomeDashboardScreen(
     chatViewModel: ChatViewModel,
     onNavigate: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val uiState by chatViewModel.uiState.collectAsState()
     val isListening by chatViewModel.isListening.collectAsState()
     val isSpeaking by chatViewModel.isSpeaking.collectAsState()
     val rmsLevel by chatViewModel.rmsLevel.collectAsState()
+    val partialTranscript by chatViewModel.partialTranscript.collectAsState()
     val orbState by OrbStateBus.state.collectAsState()
     val lowPower by OrbStateBus.lowPower.collectAsState()
     val voiceStatus by chatViewModel.voiceStatus.collectAsState()
     val wakeStatus by ServiceStatusBus.wake.collectAsState()
+    val networkAvailability = remember(context) { NetworkAvailability(context) }
+    val networkFlow = remember(networkAvailability) { networkAvailability.observeValidatedInternet() }
+    val hasInternet by networkFlow.collectAsState(initial = networkAvailability.hasValidatedInternet())
+
+    val appBrainState = OrbStateReducer.resolve(
+        isListening = isListening,
+        isSpeaking = isSpeaking,
+        isGenerating = uiState.isGenerating,
+        hasStreamedOutput = uiState.streamingBuffer.isNotEmpty(),
+        status = uiState.statusBanner,
+        hasError = uiState.errorBanner != null
+    )
+    val brainState = when {
+        appBrainState == OrbVisualState.OFFLINE && hasInternet -> OrbVisualState.IDLE
+        appBrainState != OrbVisualState.IDLE -> appBrainState
+        wakeStatus.detail.contains("Working", ignoreCase = true) -> OrbVisualState.PROCESSING
+        wakeStatus.detail.contains("Listening", ignoreCase = true) -> OrbVisualState.LISTENING
+        !hasInternet -> OrbVisualState.OFFLINE
+        else -> orbState
+    }
 
     val tiles = remember {
         listOf(
@@ -223,26 +246,43 @@ fun HomeDashboardScreen(
                 }
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                JarvisReactorOrb(
-                    size = 156.dp,
-                    isActive = isListening || isSpeaking || uiState.isGenerating,
-                    state = orbState,
+                val brainHeight = minOf(
+                    (maxWidth * 0.64f).coerceAtLeast(170.dp),
+                    238.dp,
+                    maxWidth / (312f / 325f)
+                )
+                HolographicBrain(
+                    state = brainState,
                     lowPower = lowPower,
-                    rmsLevel = rmsLevel,
-                    onClick = { onNavigate(JarvisRoutes.VOICE_ASSISTANT) }
+                    waveform = rmsLevel,
+                    hasInternet = hasInternet,
+                    statusText = when {
+                        uiState.errorBanner != null -> uiState.errorBanner.orEmpty()
+                        isListening -> partialTranscript.ifBlank { "Microphone active" }
+                        uiState.isGenerating -> uiState.statusBanner
+                        isSpeaking -> "Speaking response"
+                        wakeStatus.detail.contains("Working", ignoreCase = true) -> wakeStatus.detail
+                        wakeStatus.detail.contains("Listening", ignoreCase = true) -> wakeStatus.detail
+                        brainState == OrbVisualState.OFFLINE -> "Offline · local commands ready"
+                        else -> "Ready when you are"
+                    },
+                    modifier = Modifier
+                        .height(brainHeight)
+                        .width(brainHeight * (312f / 325f))
+                        .clickable { onNavigate(JarvisRoutes.VOICE_ASSISTANT) }
                 )
             }
 
             val activityTitle = when {
                 isListening -> "Listening to you"
+                uiState.isGenerating && uiState.streamingBuffer.isNotEmpty() -> "Forming a response"
                 uiState.isGenerating -> "Thinking through your request"
                 isSpeaking -> "Speaking with you"
+                brainState == OrbVisualState.OFFLINE -> "Offline · local commands ready"
                 wakeStatus.detail.contains("Working", ignoreCase = true) -> wakeStatus.detail
                 wakeStatus.state == AssistantServiceState.RUNNING -> "Background voice is ready"
                 else -> "Ready when you are"
@@ -268,7 +308,11 @@ fun HomeDashboardScreen(
                         Text("LIVE ACTIVITY", style = MaterialTheme.typography.labelSmall, color = JarvisColors.NeonCyan)
                         Text(activityTitle, style = MaterialTheme.typography.bodyMedium, color = JarvisColors.TextPrimary)
                         Text(
-                            text = if (wakeStatus.state == AssistantServiceState.RUNNING) wakeStatus.detail else uiState.statusBanner,
+                            text = when {
+                                wakeStatus.state == AssistantServiceState.RUNNING -> wakeStatus.detail
+                                brainState == OrbVisualState.OFFLINE -> "Cloud AI and web research need internet"
+                                else -> uiState.statusBanner
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = JarvisColors.TextSecondary,
                             maxLines = 1

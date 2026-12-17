@@ -14,7 +14,7 @@ JARVIS AI follows **MVVM + Clean Architecture** principles with unidirectional d
 - `automation/` — `PhoneAutomationManager` and `JarvisAccessibilityService`.
 - `services/` — `FloatingOrbService` (`WindowManager` overlay), `VoiceWakeWordService` (foreground mic service), `JarvisNotificationListenerService`, `ServiceStatusBus` (shared explicit states), `JarvisServiceController` (single control path), `BatteryOptimizationHelper`, and opt-in `BootRecoveryReceiver`.
 - `presentation/` — `MainActivity` and ViewModels (`ChatViewModel`, `SettingsViewModel`, `ProductivityViewModel`, `AutomationViewModel`).
-- `ui/` — Material 3 theme, reusable HUD components, state-driven `JarvisReactorOrb`, `OrbStateBus`, and Jetpack Compose screens including Service Diagnostics and Quick Actions.
+- `ui/` — Material 3 theme, reusable HUD components, state-driven `HolographicBrain` and `JarvisReactorOrb`, `OrbStateBus` / `OrbStateReducer`, and Jetpack Compose screens including Service Diagnostics and Quick Actions.
 
 ## Shared State Boundaries
 - **Voice:** `SpeechAndTtsEngine` publishes measured `VoiceStatusSnapshot`; settings and diagnostics consume the same snapshot.

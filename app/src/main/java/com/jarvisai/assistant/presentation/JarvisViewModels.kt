@@ -34,7 +34,7 @@ import com.jarvisai.assistant.providers.ProviderRuntimeConfig
 import com.jarvisai.assistant.security.PersonalizationStore
 import com.jarvisai.assistant.security.SecretStore
 import com.jarvisai.assistant.ui.components.OrbStateBus
-import com.jarvisai.assistant.ui.components.OrbVisualState
+import com.jarvisai.assistant.ui.components.OrbStateReducer
 import com.jarvisai.assistant.voice.TtsVoiceOption
 import com.jarvisai.assistant.voice.VoiceEnginePreference
 import com.jarvisai.assistant.voice.VoiceOutputEngine
@@ -106,13 +106,14 @@ class ChatViewModel(
             combine(isListening, isSpeaking, uiState) { listening, speaking, state ->
                 Triple(listening, speaking, state)
             }.collect { (listening, speaking, state) ->
-                val next = when {
-                    state.errorBanner != null -> OrbVisualState.ERROR
-                    listening -> OrbVisualState.LISTENING
-                    speaking -> OrbVisualState.SPEAKING
-                    state.isGenerating -> OrbVisualState.PROCESSING
-                    else -> OrbVisualState.IDLE
-                }
+                val next = OrbStateReducer.resolve(
+                    isListening = listening,
+                    isSpeaking = speaking,
+                    isGenerating = state.isGenerating,
+                    hasStreamedOutput = state.streamingBuffer.isNotEmpty(),
+                    status = state.statusBanner,
+                    hasError = state.errorBanner != null
+                )
                 OrbStateBus.setState(next)
             }
         }
@@ -322,7 +323,10 @@ class ChatViewModel(
                     when (chunk) {
                         is StreamChunk.Token -> {
                             accumulated.append(chunk.text)
-                            _uiState.value = _uiState.value.copy(streamingBuffer = accumulated.toString())
+                            _uiState.value = _uiState.value.copy(
+                                streamingBuffer = accumulated.toString(),
+                                statusBanner = "Response streaming"
+                            )
                         }
                         StreamChunk.Completed -> {
                             val finalReply = PersonalizationReply.decorate(

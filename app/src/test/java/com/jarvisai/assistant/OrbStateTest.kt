@@ -1,6 +1,7 @@
 package com.jarvisai.assistant
 
 import com.jarvisai.assistant.ui.components.OrbStateBus
+import com.jarvisai.assistant.ui.components.OrbStateReducer
 import com.jarvisai.assistant.ui.components.OrbVisualState
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -8,11 +9,26 @@ import org.junit.Test
 class OrbStateTest {
 
     @Test
-    fun allSixVisualStatesAreRepresentable() {
+    fun allVisualStatesAreRepresentable() {
         OrbVisualState.entries.forEach { state ->
             OrbStateBus.setState(state)
             assertEquals(state, OrbStateBus.state.value)
         }
+    }
+
+    @Test
+    fun reducerTracksRealVoiceAndBrainActivity() {
+        fun state(listening: Boolean = false, speaking: Boolean = false, generating: Boolean = false,
+                  streamed: Boolean = false, status: String = "Ready", error: Boolean = false) =
+            OrbStateReducer.resolve(listening, speaking, generating, streamed, status, error)
+
+        assertEquals(OrbVisualState.LISTENING, state(listening = true))
+        assertEquals(OrbVisualState.THINKING, state(generating = true, status = "Developer thinking"))
+        assertEquals(OrbVisualState.PROCESSING, state(generating = true, streamed = true, status = "Developer thinking"))
+        assertEquals(OrbVisualState.RESPONDING, state(speaking = true))
+        assertEquals(OrbVisualState.OFFLINE, state(status = "Offline mode"))
+        assertEquals(OrbVisualState.ERROR, state(error = true))
+        assertEquals(OrbVisualState.ERROR, state(speaking = true, error = true))
     }
 
     @Test

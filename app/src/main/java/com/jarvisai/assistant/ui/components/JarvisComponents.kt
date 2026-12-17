@@ -104,9 +104,11 @@ fun JarvisReactorOrb(
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = if (lowPower) 14000 else when (visualState) {
-                    OrbVisualState.PROCESSING -> 1600
-                    OrbVisualState.SPEAKING -> 2600
-                    OrbVisualState.LISTENING -> 4200
+                    OrbVisualState.PROCESSING -> 950
+                    OrbVisualState.THINKING -> 2100
+                    OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> 1800
+                    OrbVisualState.LISTENING -> 2800
+                    OrbVisualState.OFFLINE -> 16000
                     OrbVisualState.ERROR -> 8000
                     else -> 9000
                 },
@@ -128,7 +130,10 @@ fun JarvisReactorOrb(
     val pulseScale by animateFloatAsState(
         targetValue = when (visualState) {
             OrbVisualState.LISTENING -> 1f + rmsLevel * 0.18f
-            OrbVisualState.SPEAKING -> 1.03f + (breath - 0.94f) * 0.4f
+            OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> 1.03f + (breath - 0.94f) * 0.4f
+            OrbVisualState.THINKING -> 1.02f + (breath - 0.94f) * 0.28f
+            OrbVisualState.PROCESSING -> 1.02f + (breath - 0.94f) * 0.5f
+            OrbVisualState.OFFLINE -> 0.98f
             OrbVisualState.ERROR -> 1.03f
             OrbVisualState.STOPPED -> 0.98f
             else -> breath
@@ -138,12 +143,14 @@ fun JarvisReactorOrb(
     )
 
     val coreColors = when (visualState) {
-        OrbVisualState.ERROR -> listOf(Color(0xFFFF8A80), JarvisColors.DangerRed, Color.Transparent)
+        OrbVisualState.ERROR -> listOf(Color(0xFFFFB15C), JarvisColors.WarningAmber, Color.Transparent)
+        OrbVisualState.OFFLINE -> listOf(Color(0xFF6B93B7), Color(0xFF294766), Color.Transparent)
         OrbVisualState.STOPPED -> listOf(JarvisColors.TextSecondary, JarvisColors.CardBorder, Color.Transparent)
         else -> listOf(Color.White, JarvisColors.NeonCyan, JarvisColors.ElectricPurple, Color.Transparent)
     }
     val ringColors = when (visualState) {
-        OrbVisualState.ERROR -> listOf(JarvisColors.DangerRed, JarvisColors.WarningAmber, Color.Transparent, JarvisColors.DangerRed)
+        OrbVisualState.ERROR -> listOf(Color(0xFFFF9B45), JarvisColors.WarningAmber, Color.Transparent, Color(0xFFFF9B45))
+        OrbVisualState.OFFLINE -> listOf(Color(0xFF5B9DCE), Color(0xFF18324E), Color.Transparent)
         OrbVisualState.STOPPED -> listOf(JarvisColors.TextSecondary, JarvisColors.CardBorder, Color.Transparent)
         else -> listOf(JarvisColors.NeonCyan, Color(0xFF2979FF), JarvisColors.ElectricPurple, Color.Transparent, JarvisColors.NeonCyan)
     }
@@ -210,7 +217,7 @@ fun JarvisReactorOrb(
                 )
             }
 
-            if (!lowPower || visualState == OrbVisualState.LISTENING || visualState == OrbVisualState.SPEAKING) {
+            if (!lowPower || visualState == OrbVisualState.LISTENING || visualState == OrbVisualState.SPEAKING || visualState == OrbVisualState.RESPONDING) {
                 val particleCount = if (lowPower) 6 else 14
                 repeat(particleCount) { index ->
                     val angleRad = Math.toRadians((index * 360f / particleCount).toDouble() + rotation.toDouble() * 1.15).toFloat()
@@ -228,8 +235,9 @@ fun JarvisReactorOrb(
 
                 val waveStrength = when (visualState) {
                     OrbVisualState.LISTENING -> 0.25f + rmsLevel * 0.75f
-                    OrbVisualState.SPEAKING -> 0.35f + 0.35f * kotlin.math.abs(kotlin.math.sin(rotation * 0.08f))
-                    OrbVisualState.PROCESSING -> 0.28f
+                    OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> 0.35f + 0.35f * kotlin.math.abs(kotlin.math.sin(rotation * 0.08f))
+                    OrbVisualState.PROCESSING -> 0.48f
+                    OrbVisualState.THINKING -> 0.32f
                     else -> 0.08f
                 }
                 if (waveStrength > 0.1f) {
@@ -277,7 +285,12 @@ fun JarvisReactorOrb(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(size * 0.72f)
-                .alpha(if (visualState == OrbVisualState.STOPPED) 0.35f else 0.85f)
+                .alpha(when (visualState) {
+                    OrbVisualState.STOPPED -> 0.35f
+                    OrbVisualState.OFFLINE -> 0.48f
+                    OrbVisualState.ERROR -> 0.72f
+                    else -> 0.85f
+                })
                 .clip(CircleShape)
         )
     }

@@ -2,6 +2,7 @@
 
 See [APP_WORKFLOW.md](APP_WORKFLOW.md) for the end-to-end workflow across chat, specialist modes, voice, background commands, confirmations, and local memory.
 See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for the source audit, current capability boundaries, and phased implementation criteria.
+See [BRAIN_ANIMATION.md](BRAIN_ANIMATION.md) for the Dashboard brain states, asset handling, and rendering/performance notes.
 
 ## Identity & Aesthetic
 - **App Name:** JARVIS AI
@@ -11,7 +12,7 @@ See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for the source audit, curre
 ## Implemented Screens (21 Total)
 1. **Splash Screen** — Branded entry screen with Android 12+ SplashScreen API integration.
 2. **Onboarding** — 3-step introduction covering encryption, multilingual voice, and explicit consent.
-3. **Home Dashboard** — Audio-reactive holographic orb, quick navigation grid, and Service Diagnostics tile.
+3. **Home Dashboard** — State-driven holographic brain animation, live activity status, responsive quick navigation grid, and Service Diagnostics tile.
 4. **AI Chat Screen** — Real-time SSE token streaming, conversation context, voice input, confirmation modals, and selectable Research / Developer / Personal / Document specialist modes. Research mode adds live DuckDuckGo / Wikipedia context when available; Document mode analyzes supplied text.
 5. **Voice Assistant Screen** — Fullscreen HUD voice console with live RMS pulsing and transcript display.
 6. **Holographic Orb Interface** — Controls for `FloatingOrbService`, wake word, gestures, low-power mode, and overlay permission.
@@ -42,3 +43,4 @@ See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for the source audit, curre
 
 ## Responsive UI
 - Dashboard tiles use a width-aware one, two, or three column grid. Chat agent controls scroll horizontally on narrow screens, and glass cards animate size changes.
+- Dashboard brain animation scales to the screen, follows mic / request / TTS / error / connectivity state, and slows or freezes in low-power/offline mode.

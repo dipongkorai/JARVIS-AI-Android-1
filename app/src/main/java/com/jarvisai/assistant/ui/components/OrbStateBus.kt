@@ -11,10 +11,34 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class OrbVisualState {
     IDLE,
     LISTENING,
+    THINKING,
     PROCESSING,
+    RESPONDING,
+    OFFLINE,
     SPEAKING,
     ERROR,
     STOPPED
+}
+
+/** Maps app-observed activity to animation state without inventing progress or percentages. */
+object OrbStateReducer {
+    fun resolve(
+        isListening: Boolean,
+        isSpeaking: Boolean,
+        isGenerating: Boolean,
+        hasStreamedOutput: Boolean,
+        status: String,
+        hasError: Boolean
+    ): OrbVisualState = when {
+        hasError -> OrbVisualState.ERROR
+        isListening -> OrbVisualState.LISTENING
+        isSpeaking -> OrbVisualState.RESPONDING
+        isGenerating && !hasStreamedOutput && status.contains("thinking", ignoreCase = true) -> OrbVisualState.THINKING
+        isGenerating -> OrbVisualState.PROCESSING
+        status.equals("Offline mode", ignoreCase = true) -> OrbVisualState.OFFLINE
+        status.startsWith("Step ", ignoreCase = true) -> OrbVisualState.PROCESSING
+        else -> OrbVisualState.IDLE
+    }
 }
 
 object OrbStateBus {
@@ -29,7 +53,7 @@ object OrbStateBus {
 
     fun setState(state: OrbVisualState) {
         _state.value = state
-        if (state != OrbVisualState.LISTENING && state != OrbVisualState.SPEAKING) {
+        if (state != OrbVisualState.LISTENING && state != OrbVisualState.SPEAKING && state != OrbVisualState.RESPONDING) {
             _waveform.value = 0f
         }
     }

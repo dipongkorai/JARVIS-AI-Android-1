@@ -26,6 +26,7 @@ JARVIS AI (`com.jarvisai.assistant`) is a production-structured native Android a
 - **Holographic floating orb & background voice** — draggable `WindowManager` overlay with six animated states, and an opt-in foreground microphone service ("Hey Jarvis") that listens for the wake phrase, accepts follow-up commands for 45 seconds, runs short command chains in order, shows per-step progress and exposes a Cancel task action. Android permissions, battery policy and Force Stop still apply.
 - **Diagnostics & quick actions** — FGS state, permissions, voice status, battery optimization, wake-word state, wake lock, last error and restart in one dashboard.
 - **Live task activity** — home dashboard card reflects listening, thinking, speaking and background voice status, with an active progress indicator while a request is running.
+- **Holographic brain dashboard** — Uses the supplied brain animation with real listening, thinking, processing, responding, offline and error states. State-linked neural pulses, validated-network indicator, and low-power frame throttling; see [`docs/BRAIN_ANIMATION.md`](docs/BRAIN_ANIMATION.md).
 - **Phone automation** — volume, brightness, flashlight, battery telemetry, app launching, Wi-Fi/Bluetooth panels, screenshot/power dialog, YouTube voice search, media controls, confirmation-gated Calls/SMS, and WhatsApp message drafts prepared through explicit Accessibility consent.
 - **Productivity & vision** — Room conversation history, notes & reminders, user-controlled memory injection, DuckDuckGo/Wikipedia research, and on-device ML Kit OCR + QR scanner.
 - **Cognitive routing** — A pure Kotlin brain policy routes allowlisted device commands locally, online Research requests to web lookup, online conversation to the selected specialist/provider, and cloud-required requests to a localized offline response when internet is unavailable. This is a bounded router, not an autonomous planner.
@@ -49,7 +50,8 @@ app/          presentation, domain, data, network, providers, voice,
               navigation, ui, utils
 branding/     logos, 512px icon, adaptive icons, orb, HUD background, banner
 docs/         ARCHITECTURE, API_SETUP, ELEVENLABS_SETUP, PERMISSIONS_GUIDE,
-              BUILD_GUIDE, PROJECT_OVERVIEW, APP_WORKFLOW, DEVELOPMENT_ROADMAP,
+              BUILD_GUIDE, PROJECT_OVERVIEW, APP_WORKFLOW, BRAIN_ANIMATION,
+              DEVELOPMENT_ROADMAP,
               MASTER_UPDATE, TEST_REPORT
 ```
 
