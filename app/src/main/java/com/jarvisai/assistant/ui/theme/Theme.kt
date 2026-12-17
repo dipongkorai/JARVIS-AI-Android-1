@@ -28,7 +28,6 @@ object JarvisColors {
     // Circuit board / technical grid
     val CircuitGrid = Color(0x1A1E3256)       // subtle grid lines
     val CircuitGlow = Color(0x3357D7FF)       // luminous grid accent
-    val CircuitDark = Color(0xFF0B1124)       // deeper navy for depth
 
     // Module neon accents (Archer AI inspired)
     val ModuleMemory = Color(0xFF22D3EE)      // cyan
