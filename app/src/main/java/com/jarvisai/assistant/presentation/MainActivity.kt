@@ -57,6 +57,14 @@ class MainActivity : ComponentActivity() {
                     val externalRoute by externalNavigation.collectAsState()
                     LaunchedEffect(externalRoute) {
                         externalRoute?.let { route ->
+                            val launchIntent = intent
+                            val whatsAppTarget = launchIntent.getStringExtra(EXTRA_WHATSAPP_TARGET)
+                            val whatsAppBody = launchIntent.getStringExtra(EXTRA_WHATSAPP_BODY)
+                            if (route == JarvisRoutes.CHAT && !whatsAppTarget.isNullOrBlank() && !whatsAppBody.isNullOrBlank()) {
+                                chatVm.requestWhatsAppMessageConfirmation(whatsAppTarget, whatsAppBody)
+                                launchIntent.removeExtra(EXTRA_WHATSAPP_TARGET)
+                                launchIntent.removeExtra(EXTRA_WHATSAPP_BODY)
+                            }
                             navController.navigate(route)
                             externalNavigation.value = null
                         }
@@ -265,11 +273,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun routeForIntent(intent: Intent?): String? = when {
+        intent?.let { it.hasExtra(EXTRA_WHATSAPP_TARGET) && it.hasExtra(EXTRA_WHATSAPP_BODY) } == true ->
+            JarvisRoutes.CHAT
         intent?.getBooleanExtra(FloatingOrbService.EXTRA_OPEN_QUICK_ACTIONS, false) == true ->
             JarvisRoutes.QUICK_ACTIONS
         intent?.getBooleanExtra(FloatingOrbService.EXTRA_OPEN_VOICE, false) == true ||
             intent?.getBooleanExtra(VoiceWakeWordService.EXTRA_WAKE_TRIGGERED, false) == true ->
             JarvisRoutes.VOICE_ASSISTANT
         else -> null
+    }
+
+    companion object {
+        const val EXTRA_WHATSAPP_TARGET = "com.jarvisai.assistant.extra.WHATSAPP_TARGET"
+        const val EXTRA_WHATSAPP_BODY = "com.jarvisai.assistant.extra.WHATSAPP_BODY"
     }
 }

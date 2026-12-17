@@ -1,5 +1,14 @@
 # Master Update — Change Report
 
+## 2026-12-17 — Background voice workflow and live activity
+
+- Background voice now reports when it is working on a request in the foreground notification and the home screen's Live Activity card.
+- After the wake phrase, the voice service accepts follow-up commands for 45 seconds before returning to wake-phrase-only monitoring; unrecognized follow-up speech is not sent to arbitrary device actions.
+- The assistant prompt now encourages warm, emotionally considerate replies, short clarifying questions for ambiguous requests, and honest reporting of action outcomes without claiming human feelings or consciousness.
+- Added an English WhatsApp voice command (`Send WhatsApp message to NAME saying MESSAGE`) and the colon-delimited form. A background request opens a JARVIS review prompt; after confirmation, Accessibility can search WhatsApp or WhatsApp Business and prepare a draft. The user checks the contact and text and taps Send in WhatsApp.
+- The Live Activity card follows the existing dark holographic theme and reflects voice, response generation and background service state, inspired by the task/status layout in the provided Archer AI video.
+- The WhatsApp UI automation depends on the current WhatsApp accessibility labels and may need adjustment if the app changes. This environment has no Android SDK, so the Android build was not run; no tests were run for this change.
+
 This update was applied in place to the original JARVIS AI project. The original uploaded ZIP was **not modified**. All existing screens, providers, keys, Room entities, branding assets, Koin modules, and Gradle wrapper files are preserved.
 
 ## 1. Hybrid Bengali voice

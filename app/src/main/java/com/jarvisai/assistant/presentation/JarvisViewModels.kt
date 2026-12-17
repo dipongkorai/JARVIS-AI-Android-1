@@ -295,6 +295,8 @@ class ChatViewModel(
             is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(pending.recipient, pending.body)
             is PendingSensitiveAction.WhatsAppVideoCall ->
                 automationManager.executeConfirmedWhatsAppVideoCall(pending.target)
+            is PendingSensitiveAction.WhatsAppMessage ->
+                automationManager.executeConfirmedWhatsAppMessage(pending.target, pending.body)
         }
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
@@ -306,6 +308,13 @@ class ChatViewModel(
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
             statusBanner = "Sensitive action cancelled by user."
+        )
+    }
+
+    fun requestWhatsAppMessageConfirmation(target: String, body: String) {
+        _uiState.value = _uiState.value.copy(
+            statusBanner = "Review the WhatsApp recipient and message.",
+            pendingSensitiveAction = PendingSensitiveAction.WhatsAppMessage(target, body)
         )
     }
 
@@ -729,6 +738,8 @@ class AutomationViewModel(
             is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(action.recipient, action.body)
             is PendingSensitiveAction.WhatsAppVideoCall ->
                 automationManager.executeConfirmedWhatsAppVideoCall(action.target)
+            is PendingSensitiveAction.WhatsAppMessage ->
+                automationManager.executeConfirmedWhatsAppMessage(action.target, action.body)
         }
     }
 

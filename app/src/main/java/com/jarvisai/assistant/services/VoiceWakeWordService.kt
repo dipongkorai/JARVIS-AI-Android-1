@@ -64,6 +64,7 @@ class VoiceWakeWordService : LifecycleService() {
     private var loopJob: Job? = null
     private var foregroundStarted = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var followUpUntilMillis = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -159,6 +160,20 @@ class VoiceWakeWordService : LifecycleService() {
                     continue
                 }
 
+                val followUpActive = System.currentTimeMillis() < followUpUntilMillis
+                val listenStatus = if (followUpActive) {
+                    "Listening for your next instruction"
+                } else {
+                    "Listening for wake word"
+                }
+                if (ServiceStatusBus.wake.value.detail != listenStatus) {
+                    ServiceStatusBus.updateWake(ServiceCommand.START, listenStatus)
+                    promoteToForeground(
+                        if (followUpActive) "Listening for your next instruction…" else "Listening for wake word…",
+                        microphonePermitted = true
+                    )
+                }
+
                 val targetPhrase = settings.wakeWordPhrase.lowercase()
                 var cycleCompleted = false
                 acquireWakeLock()
@@ -166,9 +181,19 @@ class VoiceWakeWordService : LifecycleService() {
                 recognizer.startListening(
                     language = settings.language,
                     onFinalResult = { text ->
-                        if (targetPhrase in text.lowercase()) {
+                        val includesWakePhrase = targetPhrase in text.lowercase()
+                        val isInFollowUpWindow = System.currentTimeMillis() < followUpUntilMillis
+                        if (includesWakePhrase || isInFollowUpWindow) {
                             WakeWordEventBus.emitWake(text)
-                            val command = IntentParser.stripWakePhrase(text, settings.wakeWordPhrase)
+                            if (includesWakePhrase) {
+                                followUpUntilMillis = System.currentTimeMillis() + FOLLOW_UP_WINDOW_MS
+                            }
+                            val command = if (includesWakePhrase) {
+                                IntentParser.stripWakePhrase(text, settings.wakeWordPhrase)
+                            } else {
+                                text.trim()
+                            }
+                            val isFollowUpCommand = !includesWakePhrase
                             if (command.isBlank()) {
                                 // Only the wake phrase was spoken. Listen once more for the actual
                                 // command and execute it without pulling JARVIS to the foreground.
@@ -177,7 +202,7 @@ class VoiceWakeWordService : LifecycleService() {
                                     onFinalResult = { spokenCommand ->
                                         serviceScope.launch {
                                             try {
-                                                backgroundCommandDispatcher.process(spokenCommand)
+                                                processBackgroundCommand(spokenCommand, ignoreUnknown = true)
                                             } finally {
                                                 cycleCompleted = true
                                             }
@@ -188,7 +213,7 @@ class VoiceWakeWordService : LifecycleService() {
                             } else {
                                 serviceScope.launch {
                                     try {
-                                        backgroundCommandDispatcher.process(command)
+                                            processBackgroundCommand(command, ignoreUnknown = isFollowUpCommand)
                                     } finally {
                                         cycleCompleted = true
                                     }
@@ -214,6 +239,20 @@ class VoiceWakeWordService : LifecycleService() {
                 recognizer.stopListening()
                 releaseWakeLock()
                 delay(650)
+            }
+        }
+    }
+
+    private suspend fun processBackgroundCommand(command: String, ignoreUnknown: Boolean = false) {
+        ServiceStatusBus.updateWake(ServiceCommand.START, "Working on a voice request")
+        promoteToForeground("Working on your request…", microphonePermitted = true)
+        try {
+            backgroundCommandDispatcher.process(command, ignoreUnknown)
+        } finally {
+            if (loopJob?.isActive == true && hasMicrophonePermission()) {
+                followUpUntilMillis = System.currentTimeMillis() + FOLLOW_UP_WINDOW_MS
+                ServiceStatusBus.updateWake(ServiceCommand.START, "Listening for your next instruction")
+                promoteToForeground("Listening for your next instruction…", microphonePermitted = true)
             }
         }
     }
@@ -361,6 +400,7 @@ class VoiceWakeWordService : LifecycleService() {
         const val EXTRA_WAKE_TRIGGERED = "extra_wake_triggered"
         const val EXTRA_WAKE_TRANSCRIPT = "extra_wake_transcript"
         private const val NOTIFICATION_ID = 2001
+        private const val FOLLOW_UP_WINDOW_MS = 45_000L
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

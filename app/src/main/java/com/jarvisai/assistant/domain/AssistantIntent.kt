@@ -30,6 +30,7 @@ sealed interface AssistantIntent {
     data object OpenQrScanner : AssistantIntent
     data object OpenInstagramReels : AssistantIntent
     data class WhatsAppVideoCallConfirm(val target: String) : AssistantIntent
+    data class WhatsAppMessageConfirm(val target: String, val body: String) : AssistantIntent
     data class SetAlarm(
         val triggerAtMillis: Long,
         val label: String,
@@ -120,6 +121,28 @@ object IntentParser {
                 AssistantIntent.OpenQrScanner
             lower.startsWith("take a note:") || lower.startsWith("save note:") ->
                 AssistantIntent.SaveNote(raw.substringAfter(":").trim())
+
+            Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s*:\\s*(.+)$")
+                .find(raw)?.let { match ->
+                    return AssistantIntent.WhatsAppMessageConfirm(
+                        target = match.groupValues[1].trim(),
+                        body = match.groupValues[2].trim()
+                    )
+                }
+            Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s+(?:saying|with text|message is)\\s+(.+)$")
+                .find(raw)?.let { match ->
+                    return AssistantIntent.WhatsAppMessageConfirm(
+                        target = match.groupValues[1].trim(),
+                        body = match.groupValues[2].trim()
+                    )
+                }
+            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও\\s*[:：]\\s*(.+)$")
+                .find(raw)?.let { match ->
+                    return AssistantIntent.WhatsAppMessageConfirm(
+                        target = match.groupValues[1].trim(),
+                        body = match.groupValues[2].trim()
+                    )
+                }
 
             // Date/time alarm or reminder — parsed locally before any AI request.
             parsedAlarm != null -> AssistantIntent.SetAlarm(

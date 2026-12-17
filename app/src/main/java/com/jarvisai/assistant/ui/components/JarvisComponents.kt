@@ -394,6 +394,8 @@ fun SensitiveActionDialog(
             "Confirm SMS Composer" to "Open SMS composer to \"${action.recipient}\" with message:\n\"${action.body}\"?"
         is PendingSensitiveAction.WhatsAppVideoCall ->
             "Confirm WhatsApp Video Call" to "Open WhatsApp for a video call to \"${action.target}\"? JARVIS will open the chat; tap the video-call button to start it."
+        is PendingSensitiveAction.WhatsAppMessage ->
+            "Review WhatsApp Message" to "Prepare a message for \"${action.target}\"? Check the contact and message in WhatsApp, then tap Send there.\n\n${action.body}"
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -405,7 +407,7 @@ fun SensitiveActionDialog(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = JarvisColors.NeonCyan, contentColor = JarvisColors.Obsidian)
             ) {
-                Text("Confirm")
+                Text(if (action is PendingSensitiveAction.WhatsAppMessage) "Prepare draft" else "Confirm")
             }
         },
         dismissButton = {

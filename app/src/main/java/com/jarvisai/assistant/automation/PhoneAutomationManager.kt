@@ -41,6 +41,7 @@ sealed interface PendingSensitiveAction {
     data class Call(val target: String) : PendingSensitiveAction
     data class Sms(val recipient: String, val body: String) : PendingSensitiveAction
     data class WhatsAppVideoCall(val target: String) : PendingSensitiveAction
+    data class WhatsAppMessage(val target: String, val body: String) : PendingSensitiveAction
 }
 
 class PhoneAutomationManager(
@@ -104,6 +105,11 @@ class PhoneAutomationManager(
                 success = true,
                 message = "Confirmation required before opening a WhatsApp video call to ${intent.target}.",
                 pendingConfirmation = PendingSensitiveAction.WhatsAppVideoCall(intent.target)
+            )
+            is AssistantIntent.WhatsAppMessageConfirm -> AutomationOutcome(
+                success = true,
+                message = "Review the recipient and message before preparing the WhatsApp draft.",
+                pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body)
             )
             AssistantIntent.TakeScreenshot -> triggerAccessibilityScreenshot()
             AssistantIntent.OpenPowerMenu -> triggerAccessibilityPowerMenu()
@@ -340,6 +346,22 @@ class PhoneAutomationManager(
         }.getOrElse { err ->
             AutomationOutcome(false, "Could not open WhatsApp: ${err.message}")
         }
+    }
+
+    /** Opens WhatsApp and fills a draft after the user has reviewed the exact recipient and text.
+     * JARVIS deliberately leaves the final Send action to the user inside WhatsApp. */
+    fun executeConfirmedWhatsAppMessage(target: String, body: String): AutomationOutcome {
+        val cleanTarget = target.trim().take(100)
+        val cleanBody = body.trim().take(4000)
+        if (cleanTarget.isBlank() || cleanBody.isBlank()) {
+            return AutomationOutcome(false, "A contact name and message are required.")
+        }
+        val service = JarvisAccessibilityService.instance
+            ?: return AutomationOutcome(
+                false,
+                "Enable JARVIS Accessibility in Permissions to prepare a WhatsApp draft."
+            )
+        return service.openWhatsAppDraft(cleanTarget, cleanBody)
     }
 
     private fun keepBackgroundReady() {

@@ -2,6 +2,10 @@ package com.jarvisai.assistant.automation
 
 import android.content.Context
 import android.content.Intent
+import android.app.PendingIntent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.jarvisai.assistant.JarvisApplication
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.repository.ProductivityRepository
 import com.jarvisai.assistant.domain.AssistantIntent
@@ -27,7 +31,7 @@ class BackgroundCommandDispatcher(
     private val productivityRepository: ProductivityRepository
 ) {
 
-    suspend fun process(transcript: String) {
+    suspend fun process(transcript: String, ignoreUnknown: Boolean = false) {
         val text = transcript.trim()
         if (text.isEmpty()) return
 
@@ -41,8 +45,24 @@ class BackgroundCommandDispatcher(
             return
         }
 
+        if (intent is AssistantIntent.WhatsAppMessageConfirm) {
+            speak(
+                "I found a WhatsApp message request. Please review the contact and exact message in JARVIS before I prepare it.",
+                personalization,
+                settings.language.code
+            )
+            openUi(intent.target, intent.body)
+            notifyWhatsAppReview(intent.target, intent.body)
+            return
+        }
+
         if (intent is AssistantIntent.OpenOcrScanner || intent is AssistantIntent.OpenQrScanner) {
             speak("Open JARVIS to use the scanner.", personalization, settings.language.code)
+            return
+        }
+
+        if (intent == AssistantIntent.None && ignoreUnknown) {
+            speak("I did not catch a supported command. You can say Hey Jarvis to start again.", personalization, settings.language.code)
             return
         }
 
@@ -72,10 +92,45 @@ class BackgroundCommandDispatcher(
         )
     }
 
-    private fun openUi() {
+    private fun openUi(whatsAppTarget: String? = null, whatsAppBody: String? = null) {
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (whatsAppTarget != null && whatsAppBody != null) {
+                putExtra(MainActivity.EXTRA_WHATSAPP_TARGET, whatsAppTarget)
+                putExtra(MainActivity.EXTRA_WHATSAPP_BODY, whatsAppBody)
+            }
         }
         runCatching { context.startActivity(intent) }
+    }
+
+    private fun notifyWhatsAppReview(target: String, body: String) {
+        val open = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(MainActivity.EXTRA_WHATSAPP_TARGET, target)
+            putExtra(MainActivity.EXTRA_WHATSAPP_BODY, body)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            WHATSAPP_REVIEW_REQUEST,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        runCatching {
+            NotificationManagerCompat.from(context).notify(
+                WHATSAPP_REVIEW_NOTIFICATION,
+                NotificationCompat.Builder(context, JarvisApplication.CHANNEL_VOICE)
+                    .setSmallIcon(com.jarvisai.assistant.R.drawable.ic_notification)
+                    .setContentTitle("JARVIS · Review WhatsApp message")
+                    .setContentText("Tap to check the recipient and message.")
+                    .setContentIntent(pendingIntent)
+                    .setAutoCancel(true)
+                    .build()
+            )
+        }
+    }
+
+    private companion object {
+        const val WHATSAPP_REVIEW_REQUEST = 7621
+        const val WHATSAPP_REVIEW_NOTIFICATION = 7622
     }
 }

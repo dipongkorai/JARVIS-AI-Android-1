@@ -23,9 +23,10 @@ JARVIS AI (`com.jarvisai.assistant`) is a production-structured native Android a
 - **7 AI providers** — OpenAI, Groq, OpenRouter, DeepSeek, Mistral, Together AI and Cerebras, each with an isolated encrypted key slot, custom model IDs, `/models` discovery, custom endpoints and SSE token streaming.
 - **Hybrid multilingual voice** — Bengali (`bn-BD`, priority), English (`en-US`) and Hindi (`hi-IN`) speech recognition, live RMS visualizer, native offline-capable `TextToSpeech`, optional cloud TTS and ElevenLabs premium synthesis.
 - **Voice settings** — engine, system voice, speed, pitch, ElevenLabs key/profile, plus live Bengali voice availability check and a shortcut to install a `bn-BD` voice.
-- **Holographic floating orb & wake word** — draggable `WindowManager` overlay with six animated states, and a permission-gated foreground microphone service ("Hey Jarvis") with explicit Running / Paused / Stopped / Permission Required states.
+- **Holographic floating orb & background voice** — draggable `WindowManager` overlay with six animated states, and an opt-in foreground microphone service ("Hey Jarvis") that listens for the wake phrase, accepts follow-up commands for 45 seconds, and shows Listening / Working status. Android permissions, battery policy and Force Stop still apply.
 - **Diagnostics & quick actions** — FGS state, permissions, voice status, battery optimization, wake-word state, wake lock, last error and restart in one dashboard.
-- **Phone automation** — volume, brightness, flashlight, battery telemetry, app launching, Wi-Fi/Bluetooth panels, screenshot/power dialog, YouTube voice search, media controls, and confirmation-gated Calls/SMS.
+- **Live task activity** — home dashboard card reflects listening, thinking, speaking and background voice status, with an active progress indicator while a request is running.
+- **Phone automation** — volume, brightness, flashlight, battery telemetry, app launching, Wi-Fi/Bluetooth panels, screenshot/power dialog, YouTube voice search, media controls, confirmation-gated Calls/SMS, and WhatsApp message drafts prepared through explicit Accessibility consent.
 - **Productivity & vision** — Room conversation history, notes & reminders, user-controlled memory injection, DuckDuckGo/Wikipedia research, and on-device ML Kit OCR + QR scanner.
 
 ## Technology stack
@@ -64,6 +65,8 @@ Add provider keys in the in-app **API Key Management** screen; each provider is 
 ## Usage
 
 Launch the app, complete onboarding, add at least one provider key, then chat or speak. Enable the overlay orb and wake-word service only after reviewing the permission prompts. The diagnostics dashboard reports actual service/voice state.
+
+For a WhatsApp draft, say `Hey Jarvis, send WhatsApp message to Alex saying I will be there at six` (or use `: MESSAGE` as a delimiter). JARVIS shows the contact and message for review, then opens WhatsApp or WhatsApp Business and prepares the draft after confirmation. Check the contact and text in WhatsApp and tap **Send** yourself; JARVIS does not send the message automatically. This requires the optional Accessibility Service.
 
 ## Security notes
 

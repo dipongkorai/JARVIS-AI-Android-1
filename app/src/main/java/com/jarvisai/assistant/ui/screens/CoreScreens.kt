@@ -183,6 +183,7 @@ fun HomeDashboardScreen(
     val orbState by OrbStateBus.state.collectAsState()
     val lowPower by OrbStateBus.lowPower.collectAsState()
     val voiceStatus by chatViewModel.voiceStatus.collectAsState()
+    val wakeStatus by ServiceStatusBus.wake.collectAsState()
 
     val tiles = remember {
         listOf(
@@ -236,15 +237,55 @@ fun HomeDashboardScreen(
                 )
             }
 
-            Text(
-                text = uiState.statusBanner,
-                style = MaterialTheme.typography.bodyMedium,
-                color = JarvisColors.NeonCyan,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            val activityTitle = when {
+                isListening -> "Listening to you"
+                uiState.isGenerating -> "Thinking through your request"
+                isSpeaking -> "Speaking with you"
+                wakeStatus.detail.contains("Working", ignoreCase = true) -> wakeStatus.detail
+                wakeStatus.state == AssistantServiceState.RUNNING -> "Background voice is ready"
+                else -> "Ready when you are"
+            }
+            GlassCard(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                borderColor = if (isListening || uiState.isGenerating || isSpeaking) JarvisColors.NeonCyan else JarvisColors.CardBorder
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = when {
+                            isListening -> Icons.Default.Mic
+                            uiState.isGenerating -> Icons.Default.AutoAwesome
+                            isSpeaking -> Icons.Default.GraphicEq
+                            else -> Icons.Default.Bolt
+                        },
+                        contentDescription = null,
+                        tint = JarvisColors.NeonCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("LIVE ACTIVITY", style = MaterialTheme.typography.labelSmall, color = JarvisColors.NeonCyan)
+                        Text(activityTitle, style = MaterialTheme.typography.bodyMedium, color = JarvisColors.TextPrimary)
+                        Text(
+                            text = if (wakeStatus.state == AssistantServiceState.RUNNING) wakeStatus.detail else uiState.statusBanner,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = JarvisColors.TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                    StatusPill(
+                        label = if (wakeStatus.state == AssistantServiceState.RUNNING) "ACTIVE" else "READY",
+                        active = wakeStatus.state == AssistantServiceState.RUNNING || isListening || isSpeaking || uiState.isGenerating
+                    )
+                }
+                if (uiState.isGenerating || wakeStatus.detail.contains("Working", ignoreCase = true)) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = JarvisColors.NeonCyan,
+                        trackColor = JarvisColors.CardBorder
+                    )
+                }
+            }
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
