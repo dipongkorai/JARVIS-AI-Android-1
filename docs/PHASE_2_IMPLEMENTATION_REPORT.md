@@ -34,4 +34,7 @@ SelfReflectionEngineTest, ControlledSelfCorrectionTest, ToolExecutionEngineTest,
 
 This workspace has no `java` and no Android SDK, so Gradle tasks could not be run locally.
 The authoritative verification is the GitHub Actions workflow (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
-Results must be read from the CI run for the Phase 2 commit; no success is claimed without CI evidence.
+CI evidence for the Phase 2 work (run `50018625033`, commit `096f04b`): unit tests (91 tests, 26 test files, 0 failed),
+Android Lint (success), Build Debug APK (success).
+The earlier Phase 2 run (`50013433769`) failed on two tests; both were fixed in subsequent commits
+(`NeedsConfirmation` data-object→data-class, plus test assertion fixes) and re-verified green in `50018625033`.
