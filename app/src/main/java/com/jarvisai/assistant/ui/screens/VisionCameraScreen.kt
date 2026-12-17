@@ -1,3 +1,5 @@
+@file:OptIn(androidx.camera.core.ExperimentalGetImage::class)
+
 package com.jarvisai.assistant.ui.screens
 
 import android.Manifest
