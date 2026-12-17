@@ -154,8 +154,8 @@ class TermuxIntegrationTest {
         assertTrue(result.isFailure)
         val msg = result.exceptionOrNull()?.message ?: ""
         // Android NetworkSecurityConfig blocks remote cleartext but allows localhost
-        assertTrue(msg.contains("cleartext") || msg.contains("localhost") || msg.contains("HTTP"),
-            "Expected cleartext/localhost error, got: $msg")
+        assertTrue("Expected cleartext/localhost error, got: $msg",
+            msg.contains("cleartext") || msg.contains("localhost") || msg.contains("HTTP"))
     }
 
     @Test
@@ -163,20 +163,20 @@ class TermuxIntegrationTest {
         // 127.0.0.1 should be allowed by EndpointSecurity
         val allowed = com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("http://127.0.0.1:3001/v1")
         assertTrue(allowed, "127.0.0.1:3001 should be valid loopback endpoint")
-        // localhost should also be allowed
+        assertTrue("127.0.0.1:3001 should be valid loopback endpoint", allowed)
         val allowed2 = com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("http://localhost:3001/v1")
         assertTrue(allowed2, "localhost:3001 should be valid loopback endpoint")
-    }
+        assertTrue("localhost:3001 should be valid loopback endpoint", allowed2)
 
     @Test
     fun remoteHttpRejectedByEndpointSecurity() = runTest {
         // Remote HTTP should be rejected
         val rejected = !com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("http://example.com/v1")
         assertTrue(rejected, "example.com HTTP should be rejected")
-        // HTTPS should be allowed
+        assertTrue("example.com HTTP should be rejected", rejected)
         val allowed = com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("https://example.com/v1")
         assertTrue(allowed, "example.com HTTPS should be allowed")
-    }
+        assertTrue("example.com HTTPS should be allowed", allowed)
 
     @Test
     fun offlineFallbackDecisionCoversServerUnavailable() {
