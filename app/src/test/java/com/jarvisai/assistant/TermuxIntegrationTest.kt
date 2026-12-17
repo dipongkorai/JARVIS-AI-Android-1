@@ -169,7 +169,7 @@ class TermuxIntegrationTest {
     }
 
     @Test
-    remoteHttpRejectedByEndpointSecurity() = runTest {
+    fun remoteHttpRejectedByEndpointSecurity() = runTest {
         // Remote HTTP should be rejected
         val rejected = !com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("http://example.com/v1")
         assertTrue(rejected, "example.com HTTP should be rejected")
