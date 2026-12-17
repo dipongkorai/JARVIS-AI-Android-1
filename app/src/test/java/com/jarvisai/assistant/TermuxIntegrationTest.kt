@@ -162,21 +162,21 @@ class TermuxIntegrationTest {
     fun loopbackAllowedForTermuxEndpoint() = runTest {
         // 127.0.0.1 should be allowed by EndpointSecurity
         val allowed = com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("http://127.0.0.1:3001/v1")
-        assertTrue(allowed, "127.0.0.1:3001 should be valid loopback endpoint")
         assertTrue("127.0.0.1:3001 should be valid loopback endpoint", allowed)
+        // localhost should also be allowed
         val allowed2 = com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("http://localhost:3001/v1")
-        assertTrue(allowed2, "localhost:3001 should be valid loopback endpoint")
         assertTrue("localhost:3001 should be valid loopback endpoint", allowed2)
+    }
 
     @Test
     fun remoteHttpRejectedByEndpointSecurity() = runTest {
         // Remote HTTP should be rejected
         val rejected = !com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("http://example.com/v1")
-        assertTrue(rejected, "example.com HTTP should be rejected")
         assertTrue("example.com HTTP should be rejected", rejected)
+        // HTTPS should be allowed
         val allowed = com.jarvisai.assistant.network.EndpointSecurity.isValidEndpoint("https://example.com/v1")
-        assertTrue(allowed, "example.com HTTPS should be allowed")
         assertTrue("example.com HTTPS should be allowed", allowed)
+    }
 
     @Test
     fun offlineFallbackDecisionCoversServerUnavailable() {
