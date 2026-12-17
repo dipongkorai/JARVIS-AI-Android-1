@@ -26,7 +26,7 @@ Run on a device or emulator with:
 ## Build Verification Status
 
 - **Local environment:** `./gradlew testDebugUnitTest lintDebug assembleDebug` could not start because this workspace has no `java` executable; `ANDROID_HOME` and `ANDROID_SDK_ROOT` are unset. No local test or build success is claimed.
-- **Brain animation implementation:** all 34 JVM unit tests, Android lint, and Debug APK build passed for source commit `99e662a`. [View the CI run](https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/49992692251). APK and test reports were uploaded as workflow artifacts.
+- **Brain animation implementation:** all 34 JVM unit tests, Android lint, and Debug APK build passed for source commit `12d1639`. [View the CI run](https://github.com/dipongkorray553-crypto/JARVIS-AI-Android/actions/runs/49994093603). APK and test reports were uploaded as workflow artifacts.
 - **Device profiling:** frame-time, thermal and battery measurements remain unverified because no Android device/emulator is connected in this workspace. The animation's low-power frame limits are implementation settings, not measured performance claims.
 
 See `docs/MASTER_UPDATE.md` for the complete change report and build limitations.
