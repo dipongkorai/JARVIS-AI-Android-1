@@ -222,7 +222,7 @@ fun HomeDashboardScreen(
             DashboardTile("Voice Profiles", "Custom Voice IDs", Icons.Default.RecordVoiceOver, JarvisRoutes.VOICE_PROFILE_MANAGER, JarvisColors.ElectricPurple),
             DashboardTile("Languages", "Speech & TTS", Icons.Default.Translate, JarvisRoutes.LANGUAGE_SETTINGS),
             DashboardTile("Personalization", "Preferred Name", Icons.Default.Person, JarvisRoutes.PERSONALIZATION, JarvisColors.ElectricPurple),
-            DashboardTile("OCR & QR", "ML Kit Vision", Icons.Default.QrCodeScanner, JarvisRoutes.OCR_QR_TOOLS, JarvisColors.ElectricPurple),
+            DashboardTile("Vision Camera", "Face tracking · On-device", Icons.Default.QrCodeScanner, JarvisRoutes.VISION_CAMERA, JarvisColors.ElectricPurple),
             DashboardTile("Web Research", "Live Search", Icons.Default.TravelExplore, JarvisRoutes.WEB_RESEARCH),
             DashboardTile("Notes & Tasks", "Room Storage", Icons.Default.EditNote, JarvisRoutes.NOTES_REMINDERS, JarvisColors.ElectricPurple),
             DashboardTile("History", "Saved Chats", Icons.Default.History, JarvisRoutes.CONVERSATION_HISTORY),

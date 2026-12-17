@@ -18,6 +18,7 @@ datastore = "1.1.1"
 camerax = "1.4.1"
 mlkit-text = "16.0.1"
 mlkit-barcode = "17.3.0"
+mlkit-face = "16.1.7"
 junit = "4.13.2"
 mockk = "1.13.13"
 androidx-test = "1.6.1"
@@ -65,6 +66,7 @@ androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", versi
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit-text" }
 mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkit-barcode" }
+mlkit-face-detection = { module = "com.google.mlkit:face-detection", version.ref = "mlkit-face" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }

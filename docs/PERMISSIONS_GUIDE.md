@@ -6,7 +6,7 @@ JARVIS AI follows strict least-privilege and explicit-consent principles. Every 
 | :--- | :--- | :--- |
 | `INTERNET` / `ACCESS_NETWORK_STATE` | LLM APIs, ElevenLabs, configurable online TTS, Web Research | Normal permission; cloud voice used only after a network check |
 | `RECORD_AUDIO` | Multilingual STT & wake-word monitoring | Runtime prompt; microphone FGS started only after grant |
-| `CAMERA` | Flashlight torch, OCR & QR scanning | Runtime prompt |
+| `CAMERA` | Flashlight torch, gallery OCR/QR tools, and user-started live face tracking | Runtime prompt; live frames are analyzed on device and are not uploaded |
 | `POST_NOTIFICATIONS` | Foreground voice & orb status notifications (Android 13+) | Runtime prompt; Stop / Pause / Resume / Open controls |
 | `FOREGROUND_SERVICE_MICROPHONE` | Wake-word foreground service (Android 14+) | Granted with `RECORD_AUDIO`; mic type used only when permitted |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | Permission-required status notification and floating orb | Declared with a special-use subtype in the manifest |

@@ -71,7 +71,8 @@ fun HolographicBrain(
     }
 
     val rotationDuration = if (lowPower) 18_000 else when (state) {
-        OrbVisualState.PROCESSING -> 1_400
+        OrbVisualState.PROCESSING, OrbVisualState.ANALYZING -> 1_400
+        OrbVisualState.VISION -> 5_000
         OrbVisualState.THINKING -> 3_200
         OrbVisualState.LISTENING, OrbVisualState.RESPONDING, OrbVisualState.SPEAKING -> 4_000
         else -> 10_000
@@ -93,7 +94,7 @@ fun HolographicBrain(
     val accent = when (state) {
         OrbVisualState.ERROR -> Color(0xFFFFA34D)
         OrbVisualState.OFFLINE, OrbVisualState.STOPPED -> Color(0xFF6B9AC4)
-        OrbVisualState.LISTENING, OrbVisualState.RESPONDING, OrbVisualState.SPEAKING -> JarvisColors.NeonCyan
+        OrbVisualState.LISTENING, OrbVisualState.RESPONDING, OrbVisualState.SPEAKING, OrbVisualState.VISION, OrbVisualState.ANALYZING -> JarvisColors.NeonCyan
         else -> Color(0xFF39A7FF)
     }
     val dynamic = !lowPower && state != OrbVisualState.OFFLINE && state != OrbVisualState.STOPPED
@@ -129,7 +130,8 @@ fun HolographicBrain(
             val intensity = when (state) {
                 OrbVisualState.LISTENING -> 0.2f + waveform.coerceIn(0f, 1f) * 0.72f
                 OrbVisualState.RESPONDING, OrbVisualState.SPEAKING -> 0.48f + breath * 0.42f
-                OrbVisualState.PROCESSING -> 0.58f + breath * 0.4f
+                OrbVisualState.PROCESSING, OrbVisualState.ANALYZING -> 0.58f + breath * 0.4f
+                OrbVisualState.VISION -> 0.35f + breath * 0.4f
                 OrbVisualState.THINKING -> 0.28f + breath * 0.55f
                 OrbVisualState.ERROR -> 0.38f
                 OrbVisualState.OFFLINE, OrbVisualState.STOPPED -> 0.18f

@@ -21,6 +21,7 @@ object JarvisRoutes {
     const val CONVERSATION_HISTORY = "conversation_history"
     const val USER_MEMORY = "user_memory"
     const val OCR_QR_TOOLS = "ocr_qr_tools"
+    const val VISION_CAMERA = "vision_camera"
     const val WEB_RESEARCH = "web_research"
     const val ABOUT = "about"
 }

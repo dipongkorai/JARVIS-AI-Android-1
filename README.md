@@ -28,7 +28,7 @@ JARVIS AI (`com.jarvisai.assistant`) is a production-structured native Android a
 - **Live task activity** — home dashboard card reflects listening, thinking, speaking and background voice status, with an active progress indicator while a request is running.
 - **Holographic brain dashboard** — Uses the supplied brain animation with real listening, thinking, processing, responding, offline and error states. State-linked neural pulses, validated-network indicator, and low-power frame throttling; see [`docs/BRAIN_ANIMATION.md`](docs/BRAIN_ANIMATION.md).
 - **Phone automation** — volume, brightness, flashlight, battery telemetry, app launching, Wi-Fi/Bluetooth panels, screenshot/power dialog, YouTube voice search, media controls, confirmation-gated Calls/SMS, and WhatsApp message drafts prepared through explicit Accessibility consent.
-- **Productivity & vision** — Room conversation history, notes & reminders, user-controlled memory injection, DuckDuckGo/Wikipedia research, and on-device ML Kit OCR + QR scanner.
+- **Productivity & vision** — Room conversation history, notes & reminders, user-controlled memory injection, DuckDuckGo/Wikipedia research, on-device ML Kit OCR + QR scanner, and an opt-in CameraX face-tracking companion with spoken Bengali/English camera questions. See [`docs/VISION_CAMERA.md`](docs/VISION_CAMERA.md).
 - **Cognitive routing** — A pure Kotlin brain policy routes allowlisted device commands locally, online Research requests to web lookup, online conversation to the selected specialist/provider, and cloud-required requests to a localized offline response when internet is unavailable. This is a bounded router, not an autonomous planner.
 
 ## Technology stack
@@ -52,7 +52,7 @@ branding/     logos, 512px icon, adaptive icons, orb, HUD background, banner
 docs/         ARCHITECTURE, API_SETUP, ELEVENLABS_SETUP, PERMISSIONS_GUIDE,
               BUILD_GUIDE, PROJECT_OVERVIEW, APP_WORKFLOW, BRAIN_ANIMATION,
               DEVELOPMENT_ROADMAP,
-              MASTER_UPDATE, TEST_REPORT
+              MASTER_UPDATE, TEST_REPORT, VISION_CAMERA
 ```
 
 ## Installation

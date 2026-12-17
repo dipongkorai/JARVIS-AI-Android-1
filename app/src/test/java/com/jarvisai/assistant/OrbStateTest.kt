@@ -45,4 +45,14 @@ class OrbStateTest {
         OrbStateBus.setState(OrbVisualState.STOPPED)
         assertEquals(0f, OrbStateBus.waveform.value, 0.0001f)
     }
+
+    @Test
+    fun cameraEventsDriveVisionAnimationStates() {
+        OrbStateBus.setCameraStatus(active = true)
+        assertEquals(OrbVisualState.VISION, OrbStateBus.state.value)
+        OrbStateBus.setCameraStatus(active = true, analyzing = true)
+        assertEquals(OrbVisualState.ANALYZING, OrbStateBus.state.value)
+        OrbStateBus.setCameraStatus(active = false)
+        assertEquals(OrbVisualState.IDLE, OrbStateBus.state.value)
+    }
 }

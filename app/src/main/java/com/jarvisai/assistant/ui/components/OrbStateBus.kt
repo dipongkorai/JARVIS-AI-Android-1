@@ -1,5 +1,7 @@
 package com.jarvisai.assistant.ui.components
 
+import com.jarvisai.assistant.domain.CameraBrainState
+import com.jarvisai.assistant.domain.VisionContextEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +19,8 @@ enum class OrbVisualState {
     OFFLINE,
     SPEAKING,
     ERROR,
+    VISION,
+    ANALYZING,
     STOPPED
 }
 
@@ -55,6 +59,14 @@ object OrbStateBus {
         _state.value = state
         if (state != OrbVisualState.LISTENING && state != OrbVisualState.SPEAKING && state != OrbVisualState.RESPONDING) {
             _waveform.value = 0f
+        }
+    }
+
+    fun setCameraStatus(active: Boolean, analyzing: Boolean = false) {
+        _state.value = when (VisionContextEngine.cameraState(active, analyzing)) {
+            CameraBrainState.IDLE -> OrbVisualState.IDLE
+            CameraBrainState.VISION -> OrbVisualState.VISION
+            CameraBrainState.ANALYZING -> OrbVisualState.ANALYZING
         }
     }
 

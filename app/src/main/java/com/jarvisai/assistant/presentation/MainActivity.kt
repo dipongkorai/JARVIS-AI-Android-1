@@ -260,6 +260,10 @@ class MainActivity : ComponentActivity() {
                             OcrQrToolsScreen(onBack = { navController.popBackStack() })
                         }
 
+                        composable(JarvisRoutes.VISION_CAMERA) {
+                            VisionCameraScreen(onBack = { navController.popBackStack() })
+                        }
+
                         composable(JarvisRoutes.WEB_RESEARCH) {
                             WebResearchScreen(
                                 productivityViewModel = productivityVm,
