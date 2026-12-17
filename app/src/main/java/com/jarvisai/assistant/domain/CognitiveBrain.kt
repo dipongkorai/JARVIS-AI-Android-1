@@ -1,5 +1,7 @@
 package com.jarvisai.assistant.domain
 
+import com.jarvisai.assistant.domain.brain.*
+
 /** Pure routing plan. Android effects and all execution remain in their existing modules. */
 sealed interface CognitivePlan {
     data class LocalActions(val actions: List<AssistantIntent>) : CognitivePlan
@@ -11,6 +13,22 @@ sealed interface CognitivePlan {
 data class VisionObservation(val faceCount: Int, val smilingCue: Boolean, val eyesClosedCue: Boolean)
 
 class CognitiveBrain {
+    // Self-owned cognitive brain engines (Phase 2 integration).
+    val reasoningEngine: ReasoningEngine = ReasoningEngine
+    val decisionEngine: DecisionEngine = DecisionEngine
+    val contextEngine: ContextAwarenessEngine = ContextAwarenessEngine
+    val workingMemory: WorkingMemory = WorkingMemory()
+    val longTermMemory: LongTermMemory = InMemoryLongTermMemory()
+    val episodicMemory: EpisodicMemory = InMemoryEpisodicMemory()
+    val knowledgeGraph: KnowledgeGraph = KnowledgeGraph()
+    val planningEngine: PlanningEngine = PlanningEngine()
+    val personalityEngine: PersonalityEngine = PersonalityEngine
+    val emotionalContextEngine: EmotionalContextEngine = EmotionalContextEngine
+    val selfReflectionEngine: SelfReflectionEngine = SelfReflectionEngine
+    val controlledSelfCorrection: ControlledSelfCorrection = ControlledSelfCorrection
+    val toolExecutionEngine: ToolExecutionEngine = ToolExecutionEngine()
+    val actionVerificationEngine: ActionVerificationEngine = ActionVerificationEngine()
+
     fun respondToVision(observation: VisionObservation, languageCode: String, variation: Int = 0): String? =
         VisionContextEngine.faceSummary(
             faceCount = observation.faceCount,
