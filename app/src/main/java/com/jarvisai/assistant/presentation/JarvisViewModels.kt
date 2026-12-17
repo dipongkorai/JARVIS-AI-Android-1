@@ -17,6 +17,7 @@ import com.jarvisai.assistant.database.NoteEntity
 import com.jarvisai.assistant.database.ReminderEntity
 import com.jarvisai.assistant.database.VoiceProfileEntity
 import com.jarvisai.assistant.domain.AssistantIntent
+import com.jarvisai.assistant.domain.AssistantAgent
 import com.jarvisai.assistant.domain.IntentParser
 import com.jarvisai.assistant.domain.PersonalizationReply
 import com.jarvisai.assistant.domain.PersonalizationSettings
@@ -57,7 +58,8 @@ data class ChatUiState(
     val statusBanner: String = "Systems Ready",
     val errorBanner: String? = null,
     val pendingSensitiveAction: PendingSensitiveAction? = null,
-    val navigationTrigger: String? = null
+    val navigationTrigger: String? = null,
+    val activeAgent: AssistantAgent = AssistantAgent.PERSONAL
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -128,6 +130,13 @@ class ChatViewModel(
             activeConversationId = null,
             streamingBuffer = "",
             errorBanner = null
+        )
+    }
+
+    fun selectAgent(agent: AssistantAgent) {
+        _uiState.value = _uiState.value.copy(
+            activeAgent = agent,
+            statusBanner = "${agent.title} agent ready"
         )
     }
 
@@ -259,8 +268,10 @@ class ChatViewModel(
                 return@launch
             }
 
-            // 2. Check explicit web research prefix
-            if (text.lowercase().startsWith("research ") || text.lowercase().startsWith("search web ")) {
+            val selectedAgent = _uiState.value.activeAgent
+            // Explicit research commands retain their compact, source-first response.
+            if (selectedAgent != AssistantAgent.RESEARCH &&
+                (text.lowercase().startsWith("research ") || text.lowercase().startsWith("search web "))) {
                 val query = text.substringAfter(" ").trim()
                 _uiState.value = _uiState.value.copy(isGenerating = true, statusBanner = "Researching web...")
                 val res = webResearchClient.search(query)
@@ -280,12 +291,18 @@ class ChatViewModel(
             _uiState.value = _uiState.value.copy(
                 isGenerating = true,
                 streamingBuffer = "",
-                statusBanner = "${settings.activeProvider.displayName} thinking..."
+                statusBanner = if (selectedAgent == AssistantAgent.RESEARCH) "Researching web..." else "${selectedAgent.title} agent • ${settings.activeProvider.displayName} thinking..."
             )
 
             val accumulated = StringBuilder()
             streamJob = viewModelScope.launch {
-                chatRepository.sendPromptStreaming(convId, text).collect { chunk ->
+                val researchContext = if (selectedAgent == AssistantAgent.RESEARCH) {
+                    webResearchClient.search(text.removePrefix("research ").removePrefix("search web ").trim()).fold(
+                        onSuccess = { result -> "${result.sourceTitle}\n${result.summary.take(3500)}\nSource: ${result.sourceUrl}" },
+                        onFailure = { "Live web search unavailable: ${it.message}. State that no live results were retrieved." }
+                    )
+                } else null
+                chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext).collect { chunk ->
                     when (chunk) {
                         is StreamChunk.Token -> {
                             accumulated.append(chunk.text)

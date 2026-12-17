@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.jarvisai.assistant.R
 import com.jarvisai.assistant.data.preferences.JarvisSettings
+import com.jarvisai.assistant.domain.AssistantAgent
 import com.jarvisai.assistant.navigation.JarvisRoutes
 import com.jarvisai.assistant.permissions.PermissionDashboardHelper
 import com.jarvisai.assistant.presentation.ChatViewModel
@@ -287,24 +289,31 @@ fun HomeDashboardScreen(
                 }
             }
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(tiles) { tile ->
-                    GlassCard(
-                        borderColor = tile.accent.copy(alpha = 0.35f),
-                        onClick = { onNavigate(tile.route) }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(tile.icon, contentDescription = null, tint = tile.accent, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(tile.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = JarvisColors.TextPrimary)
-                                Text(tile.subtitle, fontSize = 11.sp, color = JarvisColors.TextSecondary)
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val columns = when {
+                    maxWidth < 360.dp -> 1
+                    maxWidth < 700.dp -> 2
+                    else -> 3
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    contentPadding = PaddingValues(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(tiles) { tile ->
+                        GlassCard(
+                            borderColor = tile.accent.copy(alpha = 0.35f),
+                            onClick = { onNavigate(tile.route) }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(tile.icon, contentDescription = null, tint = tile.accent, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(tile.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = JarvisColors.TextPrimary)
+                                    Text(tile.subtitle, fontSize = 11.sp, color = JarvisColors.TextSecondary)
+                                }
                             }
                         }
                     }
@@ -379,6 +388,20 @@ fun ChatScreen(
                         TextButton(onClick = { chatViewModel.clearError() }) { Text("Dismiss") }
                     }
                 }
+            }
+
+            Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 4.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                    items(AssistantAgent.entries) { agent ->
+                        FilterChip(
+                            selected = uiState.activeAgent == agent,
+                            onClick = { chatViewModel.selectAgent(agent) },
+                            label = { Text(agent.title) },
+                            leadingIcon = if (uiState.activeAgent == agent) ({ Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null
+                        )
+                    }
+                }
+                Text(uiState.activeAgent.description, color = JarvisColors.TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
             }
 
             LazyColumn(

@@ -9,7 +9,7 @@
 1. **Splash Screen** — Branded entry screen with Android 12+ SplashScreen API integration.
 2. **Onboarding** — 3-step introduction covering encryption, multilingual voice, and explicit consent.
 3. **Home Dashboard** — Audio-reactive holographic orb, quick navigation grid, and Service Diagnostics tile.
-4. **AI Chat Screen** — Real-time SSE token streaming, conversation context, voice input, and confirmation modals.
+4. **AI Chat Screen** — Real-time SSE token streaming, conversation context, voice input, confirmation modals, and selectable Research / Developer / Personal / Document specialist modes. Research mode adds live DuckDuckGo / Wikipedia context when available; Document mode analyzes supplied text.
 5. **Voice Assistant Screen** — Fullscreen HUD voice console with live RMS pulsing and transcript display.
 6. **Holographic Orb Interface** — Controls for `FloatingOrbService`, wake word, gestures, low-power mode, and overlay permission.
 7. **AI Provider Settings** — Switch among OpenAI, Groq, OpenRouter, DeepSeek, Mistral, Together AI, and Cerebras; fetch live `/models`.
@@ -36,3 +36,6 @@
 - `VoiceWakeWordService`: one microphone capture loop, microphone FGS only with permission, timed wake lock, pause/resume/restart, and status notification.
 - `FloatingOrbService`: `TYPE_APPLICATION_OVERLAY` drag overlay, live gesture settings, low-power mode, and restart.
 - `ServiceStatusBus`: shared Running / Paused / Stopped / Permission Required state; `JarvisServiceController`: single start/stop/restart entry point.
+
+## Responsive UI
+- Dashboard tiles use a width-aware one, two, or three column grid. Chat agent controls scroll horizontally on narrow screens, and glass cards animate size changes.
