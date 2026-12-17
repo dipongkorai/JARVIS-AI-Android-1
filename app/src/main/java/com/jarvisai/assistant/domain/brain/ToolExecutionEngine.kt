@@ -5,7 +5,7 @@ import com.jarvisai.assistant.domain.IntentParser
 sealed interface ToolResult {
     data class Succeeded(val output: String) : ToolResult
     data class Failed(val error: String) : ToolResult
-    data object NeedsConfirmation(val request: String) : ToolResult
+    data class NeedsConfirmation(val request: String) : ToolResult
     data class Unsupported(val reason: String) : ToolResult
 }
 
