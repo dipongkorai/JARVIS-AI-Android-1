@@ -5,4 +5,13 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <match url="*://127.0.0.1/*" />
+        <match url="*://localhost/*" />
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <match url="*://127.0.0.1/*" />
+        <match url="*://localhost/*" />
+        <match url="*://[::1]/*" />
+    </domain-config>
 </network-security-config>
