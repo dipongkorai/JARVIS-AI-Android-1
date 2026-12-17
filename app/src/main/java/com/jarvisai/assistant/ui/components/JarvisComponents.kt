@@ -872,6 +872,39 @@ data class DashboardTile(
 /**  AI CORE – dominant holographic orb driven only by real OrbStateBus state  */
 /** -------------------------------------------------------------------------- */
 
+/** Conversational expression states derived only from real app signals. */
+enum class AvatarExpression {
+    IDLE,
+    LISTENING,
+    THINKING,
+    CURIOUS,
+    SPEAKING,
+    HAPPY_STYLE,
+    CONFUSED,
+    WARNING,
+    ERROR,
+    VISION_ACTIVE,
+    PROCESSING
+}
+
+/**
+ * Maps real orb/conversation state to an avatar expression. HAPPY_STYLE and
+ * CONFUSED are part of the vocabulary but are never triggered without a real
+ * sentiment signal, so they are not produced here.
+ */
+fun expressionFor(state: OrbVisualState, followUpActive: Boolean = false): AvatarExpression = when (state) {
+    OrbVisualState.ERROR -> AvatarExpression.ERROR
+    OrbVisualState.OFFLINE -> AvatarExpression.WARNING
+    OrbVisualState.LISTENING -> if (followUpActive) AvatarExpression.CURIOUS else AvatarExpression.LISTENING
+    OrbVisualState.WAKE_WORD -> AvatarExpression.CURIOUS
+    OrbVisualState.THINKING, OrbVisualState.REASONING -> AvatarExpression.THINKING
+    OrbVisualState.PROCESSING, OrbVisualState.ANALYZING -> AvatarExpression.PROCESSING
+    OrbVisualState.SPEAKING, OrbVisualState.RESPONDING -> AvatarExpression.SPEAKING
+    OrbVisualState.VISION -> AvatarExpression.VISION_ACTIVE
+    OrbVisualState.STOPPED, OrbVisualState.IDLE ->
+        if (followUpActive) AvatarExpression.CURIOUS else AvatarExpression.IDLE
+}
+
 /** Single source for the core status wording so every indicator agrees. */
 fun coreStatusLabel(state: OrbVisualState): String = when (state) {
     OrbVisualState.IDLE -> "IDLE"
@@ -918,7 +951,9 @@ fun avatarModeLabel(mode: AssistantAvatarMode): String = when (mode) {
 private fun DrawScope.drawHologramBust(
     female: Boolean,
     accent: Color,
-    sway: Float
+    sway: Float,
+    expression: AvatarExpression,
+    mouthOpen: Float
 ) {
     val cx = size.width / 2f
     val cy = size.height / 2f
@@ -968,15 +1003,57 @@ private fun DrawScope.drawHologramBust(
 
     val featureAlpha = 0.85f
     val browWidth = if (female) 1.4.dp.toPx() else 2.2.dp.toPx()
-    // Brows
-    drawLine(Color.White.copy(alpha = featureAlpha), p(0.435f, 0.44f), p(0.475f, 0.432f), browWidth, StrokeCap.Round)
-    drawLine(Color.White.copy(alpha = featureAlpha), p(0.525f, 0.432f), p(0.565f, 0.44f), browWidth, StrokeCap.Round)
-    // Serene closed eyes
-    drawArc(Color.White.copy(alpha = featureAlpha), 20f, 140f, false, topLeft = p(0.43f, 0.455f), size = androidx.compose.ui.geometry.Size(size.width * 0.045f, size.height * 0.05f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
-    drawArc(Color.White.copy(alpha = featureAlpha), 20f, 140f, false, topLeft = p(0.52f, 0.455f), size = androidx.compose.ui.geometry.Size(size.width * 0.045f, size.height * 0.05f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
-    // Nose hint and lips
+    // Expression-driven brows: curious/thinking raise, warning/error angle inward.
+    val leftBrowY = when (expression) {
+        AvatarExpression.CURIOUS, AvatarExpression.THINKING -> 0.424f
+        AvatarExpression.WARNING, AvatarExpression.ERROR -> 0.448f
+        else -> 0.44f
+    }
+    val rightBrowY = when (expression) {
+        AvatarExpression.THINKING -> 0.44f
+        AvatarExpression.WARNING, AvatarExpression.ERROR -> 0.448f
+        else -> 0.44f
+    }
+    drawLine(Color.White.copy(alpha = featureAlpha), p(0.435f, leftBrowY), p(0.475f, leftBrowY - 0.008f), browWidth, StrokeCap.Round)
+    drawLine(Color.White.copy(alpha = featureAlpha), p(0.525f, rightBrowY - 0.008f), p(0.565f, rightBrowY), browWidth, StrokeCap.Round)
+    // Serene eyes; thinking gaze drops slightly, listening/curious gaze lifts.
+    val eyeDY = when (expression) {
+        AvatarExpression.THINKING, AvatarExpression.PROCESSING -> 0.008f
+        AvatarExpression.LISTENING, AvatarExpression.CURIOUS -> -0.004f
+        else -> 0f
+    }
+    drawArc(Color.White.copy(alpha = featureAlpha), 20f, 140f, false, topLeft = p(0.43f, 0.455f + eyeDY), size = androidx.compose.ui.geometry.Size(size.width * 0.045f, size.height * 0.05f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+    drawArc(Color.White.copy(alpha = featureAlpha), 20f, 140f, false, topLeft = p(0.52f, 0.455f + eyeDY), size = androidx.compose.ui.geometry.Size(size.width * 0.045f, size.height * 0.05f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+    // Nose hint
     drawLine(Color.White.copy(alpha = 0.6f), p(0.50f, 0.49f), p(0.497f, 0.555f), 1.3.dp.toPx(), StrokeCap.Round)
-    drawArc(Color.White.copy(alpha = featureAlpha), 15f, 150f, false, topLeft = p(0.472f, 0.585f), size = androidx.compose.ui.geometry.Size(size.width * 0.056f, size.height * 0.045f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+    // Mouth: lip-sync oval while speaking, wider smile for happy style, flat when confused.
+    when (expression) {
+        AvatarExpression.SPEAKING -> {
+            val open = mouthOpen.coerceIn(0f, 1f)
+            drawOval(
+                color = Color.White.copy(alpha = featureAlpha),
+                topLeft = p(0.474f, 0.598f - 0.02f * open),
+                size = androidx.compose.ui.geometry.Size(size.width * 0.052f, size.height * (0.018f + 0.045f * open)),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+        AvatarExpression.HAPPY_STYLE -> drawArc(
+            Color.White.copy(alpha = featureAlpha), 15f, 150f, false,
+            topLeft = p(0.468f, 0.572f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.064f, size.height * 0.07f),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+        )
+        AvatarExpression.CONFUSED -> drawLine(
+            Color.White.copy(alpha = featureAlpha),
+            p(0.475f, 0.612f), p(0.525f, 0.606f), 1.5.dp.toPx(), StrokeCap.Round
+        )
+        else -> drawArc(
+            Color.White.copy(alpha = featureAlpha), 15f, 150f, false,
+            topLeft = p(0.472f, 0.585f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.056f, size.height * 0.045f),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
 
     // Hair strands sway gently with the core rotation.
     val strandCount = if (female) 5 else 3
@@ -1008,6 +1085,7 @@ fun JarvisAiCore(
     rmsLevel: Float,
     lowPower: Boolean,
     avatarMode: AssistantAvatarMode = AssistantAvatarMode.ORB,
+    followUpActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "ai_core")
@@ -1182,7 +1260,13 @@ fun JarvisAiCore(
                 drawHologramBust(
                     female = avatarMode == AssistantAvatarMode.FEMALE,
                     accent = accent,
-                    sway = sway
+                    sway = sway,
+                    expression = expressionFor(state, followUpActive),
+                    mouthOpen = if (state == OrbVisualState.SPEAKING || state == OrbVisualState.RESPONDING) {
+                        0.35f + 0.65f * rmsLevel.coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
                 )
             }
 
@@ -1321,6 +1405,7 @@ fun AiCoreStage(
     lowPower: Boolean,
     avatarMode: AssistantAvatarMode,
     onAvatarModeSelected: (AssistantAvatarMode) -> Unit,
+    followUpActive: Boolean = false,
     modules: List<DashboardModule>,
     moduleStatuses: Map<String, String>,
     selectedModule: String?,
@@ -1423,6 +1508,7 @@ fun AiCoreStage(
                 rmsLevel = rmsLevel,
                 lowPower = lowPower,
                 avatarMode = avatarMode,
+                followUpActive = followUpActive,
                 modifier = Modifier.fillMaxSize()
             )
         }

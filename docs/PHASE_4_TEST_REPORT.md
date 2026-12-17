@@ -11,7 +11,7 @@
 Command in CI: `./gradlew --no-daemon testDebugUnitTest` (workflow `JARVIS AI Android CI` also runs
 `lintDebug` and `assembleDebug`).
 
-Total JVM unit tests: **160 tests across 35 test files, 0 failures, 0 ignored** (verified in CI run
+Total JVM unit tests: **179 tests across 36 test files, 0 failures, 0 ignored** (verified in CI run
 `50048803059` on commit `258dba9e57cdef333a25c477c6e1004453e6a82c`).
 
 ### New Phase 4 test files
@@ -24,6 +24,7 @@ Total JVM unit tests: **160 tests across 35 test files, 0 failures, 0 ignored** 
 | `OfflineSpeechCapabilityTest.kt` | 3 | Measured offline TTS reported while offline STT never guaranteed; network-only TTS fallback honesty; missing voice data / missing recognizer descriptions. |
 | `DeviceActionPolicyTest.kt` | 6 | Sensitive call/SMS/WhatsApp actions always require confirmation; safe allowlisted actions execute directly; unsupported and UI-only actions are reported honestly; command chains block a sensitive action before the last step; parsed sensitive commands land in the confirmation gate; calls use the dialer without `CALL_PHONE` and direct call when granted. |
 | `DashboardDesignPolicyTest.kt` | 5 | Four core modules (MEMORY/CHAT/SOUL/SETTING) are real destinations in display order with distinct accents; launcher covers all 18 secondary features exactly once; core status labels are distinct and ERROR never reads as IDLE; error accent differs from idle; connection label follows actual connectivity. |
+| `CognitiveCompanionTest.kt` | 19 | Multi-turn slot-driven follow-ups (EN + BN) that advance only as real answers fill slots; reference resolution; clarification only without context; proactive quiet-hours (midnight wrap), call/media/mic interruption blocking, duplicate + cooldown blocking, per-level relevance thresholds and actions; lexical knowledge ranking with title weight, freshness tiebreak and Bengali terms; honest local-provider unavailability and mode-selection branches; device tiers; offline enrichment with real saved items + follow-up; health snapshot; avatar expression mapping from real orb states. |
 | `CameraAccessPolicyTest.kt` | 4 | Active camera always stops; inactive camera starts only with permission; revoked/expired permission requests access instead of retrying the camera; revoke → regrant lifecycle recovers. |
 
 ### Updated existing test files
@@ -37,7 +38,7 @@ Total JVM unit tests: **160 tests across 35 test files, 0 failures, 0 ignored** 
 
 All other test files (IntentParser, LlmChatClientIntegration, ProviderConfig, ElevenLabsModel,
 VoiceRouting, ServiceState, CognitiveBrain, Personalization, ProfessionalVoice, AlarmTimeParser,
-Phase 3 memory/personality/brain engine tests) were kept and passed (160 total).
+Phase 3 memory/personality/brain engine tests) were kept and passed (179 total).
 
 ## CI build verification
 

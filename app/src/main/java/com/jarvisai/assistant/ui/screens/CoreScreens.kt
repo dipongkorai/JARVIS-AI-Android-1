@@ -558,6 +558,7 @@ fun HomeDashboardScreen(
                     lowPower = lowPower,
                     avatarMode = settings.avatarMode,
                     onAvatarModeSelected = onAvatarModeSelected,
+                    followUpActive = wakePhase == WakeWordPhase.FOLLOW_UP,
                     modules = modules,
                     moduleStatuses = moduleStatuses,
                     selectedModule = selectedModule,

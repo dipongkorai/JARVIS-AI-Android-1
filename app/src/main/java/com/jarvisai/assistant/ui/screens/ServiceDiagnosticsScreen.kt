@@ -42,6 +42,10 @@ import com.jarvisai.assistant.ui.components.GlassCard
 import com.jarvisai.assistant.ui.components.JarvisHudBackground
 import com.jarvisai.assistant.ui.components.JarvisTopBar
 import com.jarvisai.assistant.ui.components.StatusPill
+import com.jarvisai.assistant.domain.cognitive.IntelligenceMode
+import com.jarvisai.assistant.domain.cognitive.ProviderSelectionPolicy
+import com.jarvisai.assistant.domain.cognitive.UnavailableLocalModelProvider
+import com.jarvisai.assistant.domain.cognitive.intelligenceModeDetail
 import com.jarvisai.assistant.ui.theme.JarvisColors
 import com.jarvisai.assistant.voice.TtsVoiceInspector
 import java.text.SimpleDateFormat
@@ -58,6 +62,7 @@ fun ServiceDiagnosticsScreen(
     val settings by settingsViewModel.settings.collectAsState()
     val voice by settingsViewModel.voiceStatus.collectAsState()
     val voiceSession by settingsViewModel.voiceSession.collectAsState()
+    val providerConfigs by settingsViewModel.providerConfigs.collectAsState()
     val wake by ServiceStatusBus.wake.collectAsState()
     val orb by ServiceStatusBus.orb.collectAsState()
     var permissions by remember { mutableStateOf(PermissionDashboardHelper.snapshot(context)) }
@@ -105,6 +110,24 @@ fun ServiceDiagnosticsScreen(
                 DiagnosticsRow("Microphone permission", if (permissions.microphoneGranted) "Granted" else "Required", permissions.microphoneGranted)
                 DiagnosticsRow("Overlay permission", if (permissions.overlayGranted) "Granted" else "Required", permissions.overlayGranted)
                 DiagnosticsRow("Notifications", if (permissions.notificationsGranted) "Granted" else "Required", permissions.notificationsGranted)
+                val activeProviderItem = providerConfigs.firstOrNull { it.type == settings.activeProvider }
+                val intelligenceMode = ProviderSelectionPolicy.select(
+                    local = UnavailableLocalModelProvider.availability(),
+                    cloudConfigured = activeProviderItem?.hasApiKey == true,
+                    hasInternet = voice.networkAvailable
+                )
+                DiagnosticsRow(
+                    "Intelligence mode",
+                    intelligenceMode.name,
+                    intelligenceMode != IntelligenceMode.OFFLINE_RULES,
+                    intelligenceModeDetail(intelligenceMode)
+                )
+                DiagnosticsRow(
+                    "Proactive initiative",
+                    settings.initiativeLevel,
+                    settings.initiativeLevel != "OFF",
+                    "Engine enforces quiet hours, cooldowns and duplicate prevention. It never uses the microphone or camera without permission."
+                )
                 DiagnosticsRow(
                     "Bengali TTS voice (bn-BD)",
                     if (voice.bengaliVoiceInstalled) "Installed" else "Missing",

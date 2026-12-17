@@ -178,6 +178,19 @@ thin luminous borders) without removing any destination:
   (`jarvisCoreModuleSpecs`, `jarvisLauncherTileSpecs`) and status helpers are unit-tested in
   `DashboardDesignPolicyTest` (5 tests; 160 total).
 
+## Ultimate Cognitive Companion pass
+
+See `docs/ULTIMATE_COGNITIVE_COMPANION.md` for the full architecture and honest limitations. In short:
+`CognitiveOrchestrator` now coordinates the existing brain routing with a stateful `ConversationEngine`
+(slot-driven follow-ups in EN/BN/HI, reference resolution, clarification), lexical
+`KnowledgeRetrievalEngine` over real saved notes/memory (wired into the offline reply path in
+`ChatViewModel`), a pure `ProactiveEngine` with quiet-hours/cooldown/duplicate/interruption policy and a
+persisted initiative level shown in Diagnostics, provider-independent mode selection
+(`ProviderSelectionPolicy`; local model honestly unavailable — no bundled GGUF/llama.cpp, never
+auto-downloaded), avatar expressions derived from real orb state (incl. RMS lip-sync in the bust
+holograms), and a verified action audit trail in `PhoneAutomationManager` exposed via
+`AutomationViewModel.auditLog`. 19 new tests (`CognitiveCompanionTest`) bring the suite to 179.
+
 ## Verification status
 
 Local verification was not possible in this environment (no JDK, Android SDK, adb, emulator or KVM).

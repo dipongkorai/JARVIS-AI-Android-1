@@ -62,6 +62,7 @@ data class JarvisSettings(
     val speechPitch: Float = 1.0f,
     val lowPowerMode: Boolean = false,
     val avatarMode: AssistantAvatarMode = AssistantAvatarMode.ORB,
+    val initiativeLevel: String = "BALANCED",
     val orbDoubleTapEnabled: Boolean = false,
     val orbLongPressEnabled: Boolean = false,
     val floatingOrbEnabled: Boolean = false,
@@ -92,6 +93,7 @@ class AppSettingsStore(private val context: Context) {
         val SPEECH_PITCH = floatPreferencesKey("speech_pitch")
         val LOW_POWER_MODE = booleanPreferencesKey("low_power_mode")
         val AVATAR_MODE = stringPreferencesKey("avatar_mode")
+        val INITIATIVE_LEVEL = stringPreferencesKey("initiative_level")
         val ORB_DOUBLE_TAP = booleanPreferencesKey("orb_double_tap_enabled")
         val ORB_LONG_PRESS = booleanPreferencesKey("orb_long_press_enabled")
         val FLOATING_ORB_ENABLED = booleanPreferencesKey("floating_orb_enabled")
@@ -124,6 +126,7 @@ class AppSettingsStore(private val context: Context) {
             speechPitch = prefs[Keys.SPEECH_PITCH] ?: 1.0f,
             lowPowerMode = prefs[Keys.LOW_POWER_MODE] ?: false,
             avatarMode = AssistantAvatarMode.fromStored(prefs[Keys.AVATAR_MODE]),
+            initiativeLevel = prefs[Keys.INITIATIVE_LEVEL] ?: "BALANCED",
             orbDoubleTapEnabled = prefs[Keys.ORB_DOUBLE_TAP] ?: false,
             orbLongPressEnabled = prefs[Keys.ORB_LONG_PRESS] ?: false,
             floatingOrbEnabled = prefs[Keys.FLOATING_ORB_ENABLED] ?: false,
@@ -199,6 +202,11 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setSpeechPitch(pitch: Float) {
         context.dataStore.edit { it[Keys.SPEECH_PITCH] = pitch.coerceIn(0.5f, 2.0f) }
+    }
+
+    suspend fun setInitiativeLevel(level: String) {
+        val allowed = setOf("OFF", "LOW", "BALANCED", "PROACTIVE")
+        context.dataStore.edit { it[Keys.INITIATIVE_LEVEL] = level.uppercase().takeIf { v -> v in allowed } ?: "BALANCED" }
     }
 
     suspend fun setAvatarMode(mode: AssistantAvatarMode) {

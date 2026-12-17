@@ -25,6 +25,8 @@ import com.jarvisai.assistant.domain.AssistantAgent
 import com.jarvisai.assistant.domain.CognitiveBrain
 import com.jarvisai.assistant.domain.CognitivePlan
 import com.jarvisai.assistant.domain.DeviceActionPolicy
+import com.jarvisai.assistant.domain.cognitive.CognitiveOrchestrator
+import com.jarvisai.assistant.domain.cognitive.LocalKnowledgeItem
 import com.jarvisai.assistant.domain.PersonalizationReply
 import com.jarvisai.assistant.domain.PersonalizationSettings
 import com.jarvisai.assistant.network.ElevenLabsClient
@@ -115,6 +117,9 @@ class ChatViewModel(
     val voiceSession: StateFlow<VoiceSessionSnapshot> = voiceRecognizer.session
 
     private var streamJob: Job? = null
+
+    /** Multi-turn conversation + offline knowledge enrichment (pure, provider-independent). */
+    private val cognitiveOrchestrator = CognitiveOrchestrator()
 
     init {
         viewModelScope.launch {
@@ -224,6 +229,7 @@ class ChatViewModel(
             )
 
             chatRepository.saveMessage(convId, "user", text)
+            cognitiveOrchestrator.observeUserTurn(text)
 
             // Conservative memory suggestions are only proposed; nothing is saved without user confirmation.
             if (settings.memoryEnabled) {
@@ -334,9 +340,26 @@ class ChatViewModel(
             }
 
             if (plan is CognitivePlan.OfflineReply) {
-                chatRepository.saveMessage(convId, "assistant", plan.message, "Offline Brain")
+                val knowledgeItems = runCatching {
+                    val savedNotes = productivityRepository.observeNotes().first()
+                    val memoryFacts = productivityRepository.observeMemoryFacts().first()
+                    savedNotes.map { note ->
+                        LocalKnowledgeItem("note-${note.id}", note.title, note.content, "Saved note", note.updatedAt)
+                    } + memoryFacts.filter { it.enabled }.map { fact ->
+                        LocalKnowledgeItem("memory-${fact.id}", fact.factKey, fact.factValue, "User memory", fact.updatedAt)
+                    }
+                }.getOrDefault(emptyList())
+                val enrichedReply = cognitiveOrchestrator.enrichOfflineReply(
+                    baseMessage = plan.message,
+                    userText = text,
+                    languageCode = settings.language.code,
+                    knowledgeItems = knowledgeItems,
+                    nowMillis = System.currentTimeMillis()
+                )
+                cognitiveOrchestrator.observeAssistantReply(enrichedReply)
+                chatRepository.saveMessage(convId, "assistant", enrichedReply, "Offline Brain")
                 _uiState.value = _uiState.value.copy(statusBanner = "Offline mode")
-                if (speakReply) voiceOutput.speak(plan.message)
+                if (speakReply) voiceOutput.speak(enrichedReply)
                 return@launch
             }
 
@@ -392,6 +415,7 @@ class ChatViewModel(
                                 finalReply,
                                 settings.activeProvider.displayName
                             )
+                            cognitiveOrchestrator.observeAssistantReply(finalReply)
                             _uiState.value = _uiState.value.copy(
                                 isGenerating = false,
                                 streamingBuffer = "",
@@ -773,6 +797,10 @@ class SettingsViewModel(
         }
     }
 
+    fun setInitiativeLevel(level: String) {
+        viewModelScope.launch { settingsStore.setInitiativeLevel(level) }
+    }
+
     fun setAvatarMode(mode: AssistantAvatarMode) {
         viewModelScope.launch { settingsStore.setAvatarMode(mode) }
     }
@@ -982,6 +1010,9 @@ class AutomationViewModel(
 ) : ViewModel() {
 
     val flashlightOn: StateFlow<Boolean> = automationManager.flashlightOn
+
+    /** Verified execution audit trail (success, message, time, confirmation flag). */
+    val auditLog = automationManager.auditLog
 
     private val _lastOutcome = MutableStateFlow<AutomationOutcome?>(null)
     val lastOutcome: StateFlow<AutomationOutcome?> = _lastOutcome.asStateFlow()

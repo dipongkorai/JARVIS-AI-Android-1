@@ -40,6 +40,17 @@ data class AutomationOutcome(
     val pendingConfirmation: PendingSensitiveAction? = null
 )
 
+/** One verified execution audit record. Success is only recorded from the real outcome. */
+data class ActionAuditRecord(
+    val actionId: String,
+    val intentLabel: String,
+    val success: Boolean,
+    val message: String,
+    val timestampMillis: Long,
+    val requiresConfirmation: Boolean,
+    val pendingConfirmation: Boolean
+)
+
 sealed interface PendingSensitiveAction {
     data class Call(val target: String) : PendingSensitiveAction
     data class Sms(val recipient: String, val body: String) : PendingSensitiveAction
@@ -64,8 +75,25 @@ class PhoneAutomationManager(
     private val _flashlightOn = MutableStateFlow(false)
     val flashlightOn: StateFlow<Boolean> = _flashlightOn.asStateFlow()
 
+    private val _auditLog = MutableStateFlow<List<ActionAuditRecord>>(emptyList())
+    val auditLog: StateFlow<List<ActionAuditRecord>> = _auditLog.asStateFlow()
+
+    private fun recordAudit(intent: AssistantIntent, outcome: AutomationOutcome) {
+        val label = intent.javaClass.simpleName ?: "UnknownAction"
+        val record = ActionAuditRecord(
+            actionId = label.lowercase(),
+            intentLabel = label,
+            success = outcome.success,
+            message = outcome.message,
+            timestampMillis = System.currentTimeMillis(),
+            requiresConfirmation = DeviceActionPolicy.requiresConfirmation(intent),
+            pendingConfirmation = outcome.pendingConfirmation != null
+        )
+        _auditLog.value = (_auditLog.value + record).takeLast(50)
+    }
+
     fun execute(intent: AssistantIntent): AutomationOutcome {
-        return when (intent) {
+        val outcome = when (intent) {
             AssistantIntent.IncreaseVolume -> adjustVolume(AudioManager.ADJUST_RAISE, "Increased media volume.")
             AssistantIntent.DecreaseVolume -> adjustVolume(AudioManager.ADJUST_LOWER, "Decreased media volume.")
             AssistantIntent.MuteMedia -> adjustVolume(AudioManager.ADJUST_MUTE, "Muted media volume.")
@@ -138,6 +166,8 @@ class PhoneAutomationManager(
                     AutomationOutcome(false, "Action is not available in this automation layer.")
             }
         }
+        recordAudit(intent, outcome)
+        return outcome
     }
 
     fun getCurrentVolumePercent(): Int {
