@@ -15,6 +15,7 @@ class PersonalityEngineTest {
 
     @Test fun instruction_mentions_policy() {
         val text = PersonalityEngine.instruction(PersonalityProfile("Jarvis", "short", "warm"))
-        assertTrue(text.contains("short"))
+        assertTrue(text.contains("warm"))
+        assertTrue(text.contains("80 characters"))
     }
 }
