@@ -14,7 +14,7 @@ object UnavailableLocalLlmRuntime : LocalLlmRuntime {
     override fun isAvailable(): Boolean = false
 
     override suspend fun complete(prompt: String): Result<String> =
-        Result.failure("No local LLM runtime is installed (GGUF/llama.cpp).")
+        Result.failure(IllegalStateException("No local LLM runtime is installed (GGUF/llama.cpp)."))
 }
 
 class LocalLlmRuntimeAdapter(private val runtime: LocalLlmRuntime) {
