@@ -196,7 +196,7 @@ object IntentParser {
         if (parts.size <= 1) return listOf(single)
         if (parts.size > MAX_SEQUENCE_STEPS) return listOf(AssistantIntent.None)
         val intents = parts.map { parse(it, nowMillis) }
-        val merged = mergeAppNameFragments(parts, intents, nowMillis)
+        val merged = mergeAppNameFragments(raw, parts, intents, nowMillis)
         return if (merged.any { it == AssistantIntent.None }) listOf(AssistantIntent.None) else merged
     }
 
@@ -204,9 +204,11 @@ object IntentParser {
      * A connector can be part of a multi-word app name ("open app Notes and Tasks").
      * Fragments after an app launch are merged back only while they are not
      * commands themselves, so real sequences ("open app YouTube and increase
-     * volume") stay split.
+     * volume") stay split. The merged span is taken from the original text so
+     * the connector word itself is preserved in the app name.
      */
     private fun mergeAppNameFragments(
+        raw: String,
         parts: List<String>,
         intents: List<AssistantIntent>,
         nowMillis: Long
@@ -214,20 +216,28 @@ object IntentParser {
         if (parts.size != intents.size) return intents
         val result = mutableListOf<AssistantIntent>()
         var index = 0
+        var searchFrom = 0
         while (index < parts.size) {
+            val partStart = raw.indexOf(parts[index], searchFrom).let { if (it < 0) searchFrom else it }
             val intent = intents[index]
             if (intent !is AssistantIntent.LaunchAppByName) {
                 result += intent
+                searchFrom = partStart + parts[index].length
                 index++
                 continue
             }
-            var mergedText = parts[index]
             var next = index + 1
-            while (next < parts.size && intents[next] == AssistantIntent.None) {
-                mergedText = "$mergedText ${parts[next]}"
-                next++
+            while (next < parts.size && intents[next] == AssistantIntent.None) next++
+            val merged = next > index + 1
+            val mergedText = if (merged) {
+                val lastPart = parts[next - 1]
+                val lastStart = raw.indexOf(lastPart, partStart).let { if (it < 0) partStart else it }
+                raw.substring(partStart, lastStart + lastPart.length)
+            } else {
+                parts[index]
             }
-            result += if (next > index + 1) parse(mergedText, nowMillis) else intent
+            result += if (merged) parse(mergedText, nowMillis) else intent
+            searchFrom = partStart + mergedText.length
             index = next
         }
         return result
