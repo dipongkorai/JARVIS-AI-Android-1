@@ -353,7 +353,8 @@ class VoiceOutputEngine(
     }
 
     fun speak(text: String) {
-        val clean = text.trim()
+        // Speak the meaning, not the Markdown; no content is invented.
+        val clean = SpeechOutputFormatter.format(text).trim()
         if (clean.isEmpty()) {
             sessionCoordinator.completeProcessing()
             return
@@ -624,7 +625,10 @@ class VoiceOutputEngine(
             )
             tts.setSpeechRate((cadence.rate * emotionTone.rateFactor).coerceIn(0.5f, 2.0f))
             tts.setPitch((cadence.pitch * emotionTone.pitchFactor).coerceIn(0.5f, 2.0f))
-            val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            // Bengali-aware preparation: numbers, dates, times and currency become
+            // words; English technical terms are preserved exactly.
+            val spokenText = BengaliSpeechPreprocessor.prepare(text, settings.language.code)
+            val result = tts.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             check(result != TextToSpeech.ERROR) { "TTS engine rejected the utterance" }
         }.onFailure { err ->
             endSpeaking(utteranceId)
