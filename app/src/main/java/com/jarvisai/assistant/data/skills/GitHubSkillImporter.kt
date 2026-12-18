@@ -192,7 +192,7 @@ class GitHubSkillImporter(
 
     private fun download(url: String, maxBytes: Long): ByteArray {
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code} downloading ${url.take(120)}")
             val stream = response.body?.byteStream() ?: error("Empty download for ${url.take(120)}")
             val out = ByteArrayOutputStream()
