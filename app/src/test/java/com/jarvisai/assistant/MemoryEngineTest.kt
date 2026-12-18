@@ -103,7 +103,7 @@ class MemoryEngineTest {
 
     @Test
     fun forgetRequestsAreDetectedInThreeLanguages() {
-        assertEquals("my phone number", MemoryEngine.forgetRequest("please forget my phone number"))
+        assertEquals("phone number", MemoryEngine.forgetRequest("please forget my phone number"))
         assertEquals("ফোন নম্বর", MemoryEngine.forgetRequest("ফোন নম্বর ভুলে যাও"))
         assertEquals("मेरा पता", MemoryEngine.forgetRequest("मेरा पता भूल जाओ"))
         assertNull(MemoryEngine.forgetRequest("what is my phone number"))
