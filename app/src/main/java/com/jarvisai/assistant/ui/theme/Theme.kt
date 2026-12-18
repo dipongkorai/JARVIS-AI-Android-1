@@ -1,5 +1,6 @@
 package com.jarvisai.assistant.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -8,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object JarvisColors {
@@ -45,6 +47,39 @@ object JarvisColors {
     // Status
     val StatusOnline = Color(0xFF22C55E)
     val StatusOffline = Color(0xFFEF4444)
+}
+
+/** Spacing scale (dp) shared by every JARVIS screen. */
+object JarvisSpacing {
+    val Xxs = 2.dp
+    val Xs = 4.dp
+    val Sm = 8.dp
+    val Md = 12.dp
+    val Lg = 16.dp
+    val Xl = 24.dp
+    val Xxl = 32.dp
+}
+
+/** Corner shapes: pills keep the 50% radius, panels are gently rounded. */
+object JarvisShapes {
+    val Chip = RoundedCornerShape(50)
+    val Tile = RoundedCornerShape(12.dp)
+    val Card = RoundedCornerShape(18.dp)
+    val Sheet = RoundedCornerShape(24.dp)
+}
+
+/**
+ * Motion durations in milliseconds. They only time transitions between real
+ * states (listening, thinking, speaking, error); nothing animates on its own.
+ */
+object JarvisMotion {
+    const val TAP_MS = 120
+    const val PANEL_MS = 240
+    const val STATE_MS = 400
+    const val PULSE_MS = 900
+
+    /** Slower, cheaper pulse in low-power mode. */
+    fun pulseMs(lowPower: Boolean): Int = if (lowPower) PULSE_MS * 2 else PULSE_MS
 }
 
 private val JarvisDarkColorScheme = darkColorScheme(

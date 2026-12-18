@@ -1598,6 +1598,186 @@ fun jarvisLauncherTileSpecs(): List<LauncherTileSpec> = listOf(
 )
 
 /** -------------------------------------------------------------------------- */
+/**  T1 SHARED DESIGN-SYSTEM COMPONENTS (additive, no behavior changes)         */
+/** -------------------------------------------------------------------------- */
+
+/** Section label with a luminous dot and an optional trailing action. */
+@Composable
+fun HudSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.size(4.dp)) { drawCircle(JarvisColors.NeonCyan) }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = title,
+            color = JarvisColors.TextSecondary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun MetricTileContent(label: String, value: String, accent: Color) {
+    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+        Text(label, color = JarvisColors.TextSecondary, fontSize = 8.sp, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value,
+            color = accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Compact label/value tile. [onClick] must always navigate somewhere real;
+ * when it is null the tile is intentionally non-interactive.
+ */
+@Composable
+fun MetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    accent: Color = JarvisColors.NeonCyan,
+    onClick: (() -> Unit)? = null
+) {
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(12.dp),
+            color = JarvisColors.GlassSurface,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+            modifier = modifier
+        ) {
+            MetricTileContent(label, value, accent)
+        }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = JarvisColors.GlassSurface,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+            modifier = modifier
+        ) {
+            MetricTileContent(label, value, accent)
+        }
+    }
+}
+
+/** Small presence indicator; [active] must come from real state. */
+@Composable
+fun StatusDot(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    activeColor: Color = JarvisColors.SuccessGreen,
+    inactiveColor: Color = JarvisColors.TextSecondary,
+    label: String? = null
+) {
+    val color = if (active) activeColor else inactiveColor
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(6.dp)) { drawCircle(color) }
+        if (label != null) {
+            Spacer(Modifier.width(5.dp))
+            Text(label, color = color, fontSize = 9.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Neutral empty state, used instead of fake placeholder data. */
+@Composable
+fun EmptyState(
+    title: String,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+    icon: ImageVector? = null
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = JarvisColors.TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+        Text(
+            text = title,
+            color = JarvisColors.TextSecondary,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center
+        )
+        if (hint.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = hint,
+                color = JarvisColors.TextSecondary.copy(alpha = 0.7f),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+/** Inline failure surface; [onRetry] is only shown when a real retry exists. */
+@Composable
+fun ErrorBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = JarvisColors.DangerRed.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, JarvisColors.DangerRed.copy(alpha = 0.50f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                color = JarvisColors.DangerRed,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (onRetry != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "RETRY",
+                    color = JarvisColors.NeonCyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onRetry() }
+                )
+            }
+        }
+    }
+}
+
+/** -------------------------------------------------------------------------- */
 /**  HOME DASHBOARD LOWER SECTIONS – real state only, no demo values            */
 /** -------------------------------------------------------------------------- */
 
