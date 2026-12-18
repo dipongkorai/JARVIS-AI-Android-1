@@ -184,9 +184,9 @@ class GitHubSkillImporter(
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/vnd.github+json")
             .build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code} for $url")
-            return response.body?.string() ?: error("Empty response for $url")
+            response.body?.string() ?: error("Empty response for $url")
         }
     }
 
