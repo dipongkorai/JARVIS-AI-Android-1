@@ -411,7 +411,7 @@ class VoiceOutputEngine(
                                 onSuccess = { data ->
                                     if (sessionCoordinator.isSpeakingUtterance(utteranceId)) {
                                         playMp3File(
-                                            data.playbackCopy(data.file),
+                                            neuralTtsClient!!.playbackCopy(data.file),
                                             utteranceId
                                         )
                                         true
@@ -482,7 +482,7 @@ class VoiceOutputEngine(
         val now = System.currentTimeMillis()
         if (now - neuralAvailableCheckedAt < 30_000L) return neuralAvailableCache
         val health = client.health(settings.localNeuralServerUrl)
-        val ok = health is Result.Success && health.data.ok
+        val ok = health.fold(onSuccess = { it.ok }, onFailure = { false })
         neuralAvailableCache = ok
         neuralAvailableCheckedAt = now
         _lastEngineNote.value = if (ok) {
