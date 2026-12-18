@@ -1202,6 +1202,7 @@ fun ChatScreen(
 fun VoiceAssistantScreen(
     settings: JarvisSettings,
     chatViewModel: ChatViewModel,
+    settingsViewModel: SettingsViewModel,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1279,6 +1280,20 @@ fun VoiceAssistantScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = JarvisColors.TextSecondary
                 )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Real indicators only: capture phase and actual playback state.
+                    StatusDot(
+                        active = voiceSession.phase == com.jarvisai.assistant.voice.VoiceSessionPhase.LISTENING,
+                        label = "Microphone"
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    StatusDot(
+                        active = isSpeaking,
+                        activeColor = JarvisColors.NeonCyan,
+                        label = "Speaking"
+                    )
+                }
                 if (voiceStatus.sttSummary.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -1332,6 +1347,24 @@ fun VoiceAssistantScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(if (isSpeaking) "Interrupt Speech" else "Mute Speech", color = JarvisColors.TextPrimary)
                 }
+            }
+
+            // One reliable action that ends every voice owner: the persistent
+            // wake-word service, the in-app capture and any active speech.
+            OutlinedButton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 20.dp),
+                onClick = {
+                    JarvisServiceController.stopWake(context)
+                    settingsViewModel.setWakeWordEnabled(false)
+                    chatViewModel.stopVoiceCapture()
+                    chatViewModel.stopSpeaking()
+                }
+            ) {
+                Icon(Icons.Default.Stop, contentDescription = null, tint = JarvisColors.DangerRed)
+                Spacer(Modifier.width(8.dp))
+                Text("Stop all voice", color = JarvisColors.DangerRed)
             }
         }
     }

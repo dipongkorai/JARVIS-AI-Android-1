@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                             VoiceAssistantScreen(
                                 settings = settings,
                                 chatViewModel = chatVm,
+                                settingsViewModel = settingsVm,
                                 onBack = { navController.popBackStack() }
                             )
                         }
