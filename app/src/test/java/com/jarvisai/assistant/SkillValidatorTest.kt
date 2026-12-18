@@ -65,7 +65,7 @@ class SkillValidatorTest {
                 source = "ftp://example.com",
                 permissions = emptyList(),
                 tools = listOf(SkillTool.OPEN_YOUTUBE),
-                dependencies = listOf("demo-skill"),
+                dependencies = listOf("x"),
                 minAppVersion = "banana",
                 instructions = ""
             )

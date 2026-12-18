@@ -95,7 +95,8 @@ object SkillManifestParser {
             else tools += tool
         }
         val dependencies = meta["dependencies"].orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
-        val minAppVersion = single("minAppVersion").ifBlank { null }
+        // Frontmatter keys are normalized to lowercase while parsing.
+        val minAppVersion = single("minappversion").ifBlank { null }
 
         if (errors.isNotEmpty()) return Result.failure(IllegalArgumentException(errors.joinToString("; ")))
 
