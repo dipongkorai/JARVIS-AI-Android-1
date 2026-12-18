@@ -124,6 +124,9 @@ class ChatViewModel(
     // T5.4: guards for the multi-command sequence executor.
     private var sequenceRunning = false
     private var sequenceCancelled = false
+    // Synchronous acceptance guard: the coroutine body has suspension points
+    // before sequenceRunning becomes true, so a second utterance could slip in.
+    private var sendInFlight = false
 
     /** Multi-turn conversation + offline knowledge enrichment (pure, provider-independent). */
     private val cognitiveOrchestrator = CognitiveOrchestrator()
@@ -241,6 +244,16 @@ class ChatViewModel(
             voiceRecognizer.markProcessingComplete()
             return
         }
+        // Closes the launch-to-running window: guards are checked and set
+        // synchronously on the Main thread before any suspension can occur.
+        if (sendInFlight) {
+            _uiState.value = _uiState.value.copy(
+                statusBanner = "Still processing the previous command. Please wait a moment."
+            )
+            voiceRecognizer.markProcessingComplete()
+            return
+        }
+        sendInFlight = true
 
         viewModelScope.launch {
             try {
@@ -265,6 +278,14 @@ class ChatViewModel(
             )
 
             chatRepository.saveMessage(convId, "user", text)
+            // R1: never start or continue clarification while a sequence is active.
+            if (sequenceRunning) {
+                val reply = "A command sequence is running. Stop it before sending another command."
+                chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                _uiState.value = _uiState.value.copy(statusBanner = reply)
+                if (speakReply) voiceOutput.speak(reply)
+                return@launch
+            }
             // Incomplete sensitive commands (send a message / call) are clarified
             // first; complete commands and ordinary chat fall through unchanged.
             if (handleClarificationTurn(text, convId, speakReply, settings)) return@launch
@@ -599,6 +620,9 @@ class ChatViewModel(
                     statusBanner = "Error"
                 )
                 voiceRecognizer.markProcessingComplete()
+            } finally {
+                // Released on success, error, cancellation and every early return.
+                sendInFlight = false
             }
         }
     }

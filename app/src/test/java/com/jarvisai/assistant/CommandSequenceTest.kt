@@ -113,6 +113,35 @@ class CommandSequenceTest {
     }
 
     @Test
+    fun appNameWithRepeatedTokenKeepsBothTokens() {
+        // Offsets are exact, so the second "Notes" is not confused with the first.
+        assertEquals(
+            listOf(AssistantIntent.LaunchAppByName("Notes and Notes")),
+            IntentParser.parseSequence("open app Notes and Notes")
+        )
+    }
+
+    @Test
+    fun appNameWithBengaliAndHindiConnectors() {
+        assertEquals(
+            listOf(AssistantIntent.LaunchAppByName("Notes এবং Tasks")),
+            IntentParser.parseSequence("open app Notes এবং Tasks")
+        )
+        assertEquals(
+            listOf(AssistantIntent.LaunchAppByName("Notes और Tasks")),
+            IntentParser.parseSequence("open app Notes और Tasks")
+        )
+    }
+
+    @Test
+    fun repeatedTokenAppNameFollowedByAnotherCommand() {
+        assertEquals(
+            listOf(AssistantIntent.LaunchAppByName("Notes and Notes"), AssistantIntent.OpenYouTube),
+            IntentParser.parseSequence("open app Notes and Notes then open youtube")
+        )
+    }
+
+    @Test
     fun scannerFollowedByCommandParsesBothSteps() {
         // The early-exit *reporting* is ViewModel behavior; the parse must still
         // produce both steps so the sequence knows what was not run.

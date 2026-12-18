@@ -189,55 +189,75 @@ object IntentParser {
             single is AssistantIntent.SetAlarm
         ) return listOf(single)
 
-        val parts = raw.split(
-            SEQUENCE_SEPARATOR,
-            limit = MAX_SEQUENCE_STEPS + 1
-        ).map { it.trim() }.filter { it.isNotEmpty() }
-        if (parts.size <= 1) return listOf(single)
-        if (parts.size > MAX_SEQUENCE_STEPS) return listOf(AssistantIntent.None)
-        val intents = parts.map { parse(it, nowMillis) }
-        val merged = mergeAppNameFragments(raw, parts, intents, nowMillis)
+        val segments = sequenceSegments(raw)
+        if (segments.size <= 1) return listOf(single)
+        if (segments.size > MAX_SEQUENCE_STEPS) return listOf(AssistantIntent.None)
+        val intents = segments.map { parse(it.text, nowMillis) }
+        val merged = mergeAppNameFragments(raw, segments, intents, nowMillis)
         return if (merged.any { it == AssistantIntent.None }) listOf(AssistantIntent.None) else merged
     }
 
+    /** One piece of a command sequence with its exact offsets in the input. */
+    internal data class SequenceSegment(val text: String, val start: Int, val end: Int)
+
     /**
-     * A connector can be part of a multi-word app name ("open app Notes and Tasks").
+     * Splits the input while remembering exact source offsets, so a fragment can
+     * later be merged back without guessing where it was in the text.
+     */
+    private fun sequenceSegments(raw: String): List<SequenceSegment> {
+        val segments = mutableListOf<SequenceSegment>()
+        var cursor = 0
+        var separators = 0
+        for (match in SEQUENCE_SEPARATOR.findAll(raw)) {
+            if (separators >= MAX_SEQUENCE_STEPS) break
+            addSegment(segments, raw, cursor, match.range.first)
+            cursor = match.range.last + 1
+            separators++
+        }
+        addSegment(segments, raw, cursor, raw.length)
+        return segments
+    }
+
+    private fun addSegment(out: MutableList<SequenceSegment>, raw: String, from: Int, to: Int) {
+        if (to <= from) return
+        val piece = raw.substring(from, to)
+        val text = piece.trim()
+        if (text.isEmpty()) return
+        val leading = piece.length - piece.trimStart().length
+        val start = from + leading
+        out += SequenceSegment(text, start, start + text.length)
+    }
+
+    /**
+     * A connector can be part of a multi-word app name ("open app Notes and Notes").
      * Fragments after an app launch are merged back only while they are not
      * commands themselves, so real sequences ("open app YouTube and increase
-     * volume") stay split. The merged span is taken from the original text so
-     * the connector word itself is preserved in the app name.
+     * volume") stay split. The merged span is the exact source range, which keeps
+     * connector words and repeated tokens intact.
      */
     private fun mergeAppNameFragments(
         raw: String,
-        parts: List<String>,
+        segments: List<SequenceSegment>,
         intents: List<AssistantIntent>,
         nowMillis: Long
     ): List<AssistantIntent> {
-        if (parts.size != intents.size) return intents
+        if (segments.size != intents.size) return intents
         val result = mutableListOf<AssistantIntent>()
         var index = 0
-        var searchFrom = 0
-        while (index < parts.size) {
-            val partStart = raw.indexOf(parts[index], searchFrom).let { if (it < 0) searchFrom else it }
+        while (index < segments.size) {
             val intent = intents[index]
             if (intent !is AssistantIntent.LaunchAppByName) {
                 result += intent
-                searchFrom = partStart + parts[index].length
                 index++
                 continue
             }
             var next = index + 1
-            while (next < parts.size && intents[next] == AssistantIntent.None) next++
-            val merged = next > index + 1
-            val mergedText = if (merged) {
-                val lastPart = parts[next - 1]
-                val lastStart = raw.indexOf(lastPart, partStart).let { if (it < 0) partStart else it }
-                raw.substring(partStart, lastStart + lastPart.length)
+            while (next < segments.size && intents[next] == AssistantIntent.None) next++
+            result += if (next > index + 1) {
+                parse(raw.substring(segments[index].start, segments[next - 1].end), nowMillis)
             } else {
-                parts[index]
+                intent
             }
-            result += if (merged) parse(mergedText, nowMillis) else intent
-            searchFrom = partStart + mergedText.length
             index = next
         }
         return result
