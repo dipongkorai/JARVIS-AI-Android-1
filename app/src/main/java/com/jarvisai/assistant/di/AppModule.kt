@@ -41,6 +41,37 @@ val appModule = module {
     single { get<JarvisDatabase>().reminderDao() }
     single { get<JarvisDatabase>().memoryDao() }
     single { get<JarvisDatabase>().voiceProfileDao() }
+    single { get<JarvisDatabase>().skillDao() }
+
+    // S8 Skills foundation: local storage, registry, importer/updater.
+    single { com.jarvisai.assistant.data.skills.SkillFileStore(java.io.File(androidContext().filesDir, "skills")) }
+    single {
+        com.jarvisai.assistant.data.skills.RoomSkillRegistry(
+            get(),
+            com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest
+        )
+    }
+    single {
+        com.jarvisai.assistant.domain.skills.SkillLoader(
+            get<com.jarvisai.assistant.data.skills.SkillFileStore>().rootDir,
+            com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest
+        )
+    }
+    single {
+        com.jarvisai.assistant.domain.skills.SkillCreator(
+            java.io.File(androidContext().filesDir, "skill_drafts"),
+            com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest
+        )
+    }
+    single { com.jarvisai.assistant.data.skills.GitHubSkillImporter(get(), get(), get()) }
+    single {
+        com.jarvisai.assistant.data.skills.GitHubSkillUpdater(
+            get(),
+            get(),
+            get(),
+            com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest
+        )
+    }
 
     single<Gson> { GsonBuilder().setLenient().create() }
 

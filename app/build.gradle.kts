@@ -5,6 +5,11 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+ksp {
+    // Room schema export so migrations are validated against the real history.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 android {
     namespace = "com.jarvisai.assistant"
     compileSdk = 35
