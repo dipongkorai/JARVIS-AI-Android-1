@@ -127,7 +127,13 @@ object BengaliIntelligence {
             append("Reply in natural Bangladeshi Bengali (প্রচলিত বাংলা), not a literal translation. ")
             append("Keep names, app names and technical terms exactly as the user wrote them. ")
             if (signal.mixed) append("The user mixes Bengali with English or Hindi; mirror that naturally. ")
-            if (politeness == Politeness.RESPECTFUL) append("Use the respectful আপনি form. ")
+            when (politeness) {
+                Politeness.RESPECTFUL -> append("Use the respectful আপনি form. ")
+                Politeness.INFORMAL -> append("Mirror the user's informal tone (তুমি) without being rude. ")
+                Politeness.NEUTRAL -> append("Prefer polite আপনি unless the user is clearly informal. ")
+            }
+            append("Vary your opening phrases between turns; never repeat the same address phrase every reply. ")
+            append("Avoid textbook-formal constructions that nobody uses in conversation. ")
         }.trim()
     }
 }

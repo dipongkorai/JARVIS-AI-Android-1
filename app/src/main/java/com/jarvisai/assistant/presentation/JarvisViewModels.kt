@@ -393,10 +393,13 @@ class ChatViewModel(
                     knowledgeItems = knowledgeItems,
                     nowMillis = System.currentTimeMillis()
                 )
+                val contextTurns = cognitiveOrchestrator.conversationEngine.contextTurns()
                 val personaReply = com.jarvisai.assistant.domain.cognitive.PersonaEngine.shapeOfflineReply(
                     reply = enrichedReply,
-                    emotion = com.jarvisai.assistant.domain.cognitive.EmotionEngine.assess(text),
-                    languageCode = settings.language.code
+                    emotion = com.jarvisai.assistant.domain.cognitive.EmotionEngine
+                        .assessWithContext(text, contextTurns),
+                    languageCode = settings.language.code,
+                    variantSeed = contextTurns.size
                 )
                 cognitiveOrchestrator.observeAssistantReply(personaReply)
                 chatRepository.saveMessage(convId, "assistant", personaReply, "Offline Brain")

@@ -53,50 +53,78 @@ object PersonaEngine {
      * Deterministic empathic acknowledgement for offline (rule-based) replies.
      * This is a small, honest behavior: it only adds a short acknowledgement
      * when a signal is strong, and it leaves the actual answer untouched.
+     * [variantSeed] rotates between phrasings so the same sentence is not
+     * repeated every turn.
      */
-    fun shapeOfflineReply(reply: String, emotion: EmotionAssessment, languageCode: String): String {
+    fun shapeOfflineReply(
+        reply: String,
+        emotion: EmotionAssessment,
+        languageCode: String,
+        variantSeed: Int = 0
+    ): String {
         if (reply.isBlank() || !emotion.isStrong) return reply
-        val acknowledgement = when (emotion.signal) {
-            EmotionSignal.SAD -> localized(
-                english = "I'm here with you.",
-                bengali = "আমি আপনার পাশে আছি।",
-                hindi = "मैं आपके साथ हूँ।",
-                languageCode = languageCode
-            )
-            EmotionSignal.FRUSTRATED, EmotionSignal.ANGRY -> localized(
-                english = "I understand this is frustrating.",
-                bengali = "বুঝতে পারছি এটি বিরক্তিকর।",
-                hindi = "मैं समझता हूँ यह परेशान करने वाला है।",
-                languageCode = languageCode
-            )
-            EmotionSignal.CONCERNED -> localized(
-                english = "Take a breath — I'll help you check this.",
-                bengali = "একটু শান্ত হোন — আমি দেখছি।",
-                hindi = "एक पल रुकें — मैं मदद करता हूँ।",
-                languageCode = languageCode
-            )
-            EmotionSignal.CONFUSED -> localized(
-                english = "Let me explain it simply.",
-                bengali = "সহজভাবে বুঝিয়ে বলছি।",
-                hindi = "मैं आसान भाषा में समझाता हूँ।",
-                languageCode = languageCode
-            )
-            EmotionSignal.EXCITED -> localized(
-                english = "Love the energy!",
-                bengali = "দারুণ!",
-                hindi = "बहुत बढ़िया!",
-                languageCode = languageCode
-            )
-            else -> return reply
-        }
-        if (reply.startsWith(acknowledgement)) return reply
+        val variants = acknowledgements[emotion.signal]?.get(languageKey(languageCode)).orEmpty()
+        if (variants.isEmpty()) return reply
+        // Never stack acknowledgements: skip when the reply already opens with one.
+        if (variants.any { reply.startsWith(it) }) return reply
+        val acknowledgement = variants[variantSeed.coerceAtLeast(0) % variants.size]
         return "$acknowledgement $reply"
     }
 
-    private fun localized(english: String, bengali: String, hindi: String, languageCode: String): String =
-        when {
-            languageCode.startsWith("bn", ignoreCase = true) -> bengali
-            languageCode.startsWith("hi", ignoreCase = true) -> hindi
-            else -> english
-        }
+    /**
+     * Several phrasings per signal and language. The first entry is the stable
+     * default; the rest rotate by [variantSeed] to avoid repetition.
+     */
+    private val acknowledgements: Map<EmotionSignal, Map<String, List<String>>> = mapOf(
+        EmotionSignal.SAD to mapOf(
+            "en" to listOf("I'm here with you.", "That sounds heavy.", "I'm sorry you're going through this."),
+            "bn" to listOf("আমি আপনার পাশে আছি।", "মন খারাপ লাগছে শুনে দুঃখ হলো।", "একা লাগছে? আমি তো আছি।"),
+            "hi" to listOf("मैं आपके साथ हूँ।", "यह सुनकर दुख हुआ।")
+        ),
+        EmotionSignal.FRUSTRATED to mapOf(
+            "en" to listOf("I understand this is frustrating.", "Let's untangle this together."),
+            "bn" to listOf("বুঝতে পারছি এটি বিরক্তিকর।", "চিন্তা করবেন না, ধীরে ধীরে দেখি।"),
+            "hi" to listOf("मैं समझता हूँ यह परेशान करने वाला है।", "चलिए इसे साथ में सुलझाते हैं।")
+        ),
+        EmotionSignal.ANGRY to mapOf(
+            "en" to listOf("I hear you.", "Let's focus on fixing the actual problem."),
+            "bn" to listOf("আপনার কথাটা বুঝতে পারছি।", "শান্ত থেকে সমস্যাটা দেখি।"),
+            "hi" to listOf("मैं आपकी बात समझता हूँ।", "शांत होकर समस्या देखते हैं।")
+        ),
+        EmotionSignal.CONCERNED to mapOf(
+            "en" to listOf("Take a breath — I'll help you check this.", "Let's go through this carefully."),
+            "bn" to listOf("একটু শান্ত হোন — আমি দেখছি।", "চিন্তা করবেন না, একসাথে দেখি।"),
+            "hi" to listOf("एक पल रुकें — मैं मदद करता हूँ।", "चलिए ध्यान से देखते हैं।")
+        ),
+        EmotionSignal.CONFUSED to mapOf(
+            "en" to listOf("Let me explain it simply.", "Let's take it step by step."),
+            "bn" to listOf("সহজভাবে বুঝিয়ে বলছি।", "ধাপে ধাপে দেখি।"),
+            "hi" to listOf("मैं आसान भाषा में समझाता हूँ।", "चलिए चरण दर चरण देखते हैं।")
+        ),
+        EmotionSignal.EXCITED to mapOf(
+            "en" to listOf("Love the energy!", "That's exciting!"),
+            "bn" to listOf("দারুণ!", "ছোট্ট celebrations! বলুন তারপর।"),
+            "hi" to listOf("बहुत बढ़िया!", "शानदार!")
+        ),
+        EmotionSignal.HAPPY to mapOf(
+            "en" to listOf("Glad to hear it!", "Nice!"),
+            "bn" to listOf("খুশি হলাম!", "চমৎকার!"),
+            "hi" to listOf("खुशी हुई!", "बहुत अच्छा!")
+        ),
+        EmotionSignal.URGENT to mapOf(
+            "en" to listOf("On it right away.", "Prioritizing this now."),
+            "bn" to listOf("এখনই দেখছি।", "এটাই আগে করি।"),
+            "hi" to listOf("तुरंत देखता हूँ।", "इसे पहले करते हैं।")
+        )
+    )
+
+    private fun languageKey(languageCode: String): String = when {
+        languageCode.startsWith("bn", ignoreCase = true) -> "bn"
+        languageCode.startsWith("hi", ignoreCase = true) -> "hi"
+        else -> "en"
+    }
+
+    /** Exposed for tests: all phrasings for one signal/language. */
+    fun acknowledgementVariants(signal: EmotionSignal, languageCode: String): List<String> =
+        acknowledgements[signal]?.get(languageKey(languageCode)).orEmpty()
 }

@@ -45,6 +45,9 @@ class ConversationEngine {
 
     fun snapshotFacts(): Map<String, String> = facts.toMap()
 
+    /** Prior user turns excluding the current one, which was just observed. */
+    fun contextTurns(): List<String> = recentUserTurns.dropLast(1)
+
     /**
      * Restores context saved in a previous process. Only slots and the goal are
      * restored; no transcripts are replayed and no replies are fabricated.

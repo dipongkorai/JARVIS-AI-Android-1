@@ -1,6 +1,7 @@
 package com.jarvisai.assistant
 
 import com.jarvisai.assistant.domain.cognitive.BengaliIntelligence
+import com.jarvisai.assistant.domain.cognitive.ConversationEngine
 import com.jarvisai.assistant.domain.cognitive.EmotionEngine
 import com.jarvisai.assistant.domain.cognitive.EmotionSignal
 import com.jarvisai.assistant.domain.cognitive.PersonaEngine
@@ -154,5 +155,115 @@ class EmotionPersonaBengaliTest {
         assertTrue(sad.isStrong)
         val shaped = PersonaEngine.shapeOfflineReply("নোটটি এখানে।", sad, "bn-BD")
         assertTrue(shaped.contains("পাশে আছি"))
+    }
+
+    // ---------- Context-aware emotion ----------
+
+    @Test
+    fun repeatedDistressEscalatesConfidence() {
+        val base = EmotionEngine.assess("it is still broken")
+        val contextual = EmotionEngine.assessWithContext(
+            "it is still broken",
+            listOf("not working again", "I am stuck")
+        )
+        assertEquals(base.signal, contextual.signal)
+        assertTrue(contextual.confidence > base.confidence)
+    }
+
+    @Test
+    fun positiveTurnAfterNegativeContextReadsAsRelief() {
+        val contextual = EmotionEngine.assessWithContext(
+            "finally it works, amazing!",
+            listOf("I am sad and tired of this")
+        )
+        assertEquals(EmotionSignal.HAPPY, contextual.signal)
+    }
+
+    @Test
+    fun shortContinuationInheritsPreviousSignalWeakly() {
+        val contextual = EmotionEngine.assessWithContext(
+            "hmm",
+            listOf("I am really sad and lonely")
+        )
+        assertEquals(EmotionSignal.SAD, contextual.signal)
+        assertEquals(0.3f, contextual.confidence, 0.001f)
+    }
+
+    @Test
+    fun longNeutralMessageDoesNotInheritContext() {
+        val contextual = EmotionEngine.assessWithContext(
+            "please open the settings screen and show my notes",
+            listOf("I am really sad and lonely")
+        )
+        assertEquals(EmotionSignal.NEUTRAL, contextual.signal)
+    }
+
+    // ---------- Repetition avoidance ----------
+
+    @Test
+    fun acknowledgementRotatesBetweenTurns() {
+        val sad = EmotionEngine.assess("I am very sad and lonely")
+        val first = PersonaEngine.shapeOfflineReply("Here is your note.", sad, "en-US", variantSeed = 0)
+        val second = PersonaEngine.shapeOfflineReply("Here is your note.", sad, "en-US", variantSeed = 1)
+        assertTrue(first != second)
+        assertTrue(PersonaEngine.acknowledgementVariants(EmotionSignal.SAD, "en-US").size >= 2)
+    }
+
+    @Test
+    fun acknowledgementIsNeverStacked() {
+        val sad = EmotionEngine.assess("I am very sad and lonely")
+        val existing = PersonaEngine.acknowledgementVariants(EmotionSignal.SAD, "en-US").first()
+        val reply = "$existing Here is your note."
+        assertEquals(reply, PersonaEngine.shapeOfflineReply(reply, sad, "en-US", variantSeed = 1))
+    }
+
+    // ---------- Prosody planning (real TTS controls only) ----------
+
+    @Test
+    fun prosodyStaysWithinSupportedBounds() {
+        EmotionSignal.values().forEach { signal ->
+            val tone = EmotionEngine.prosodyFor("Are you there? Is everything okay??", signal)
+            assertTrue(tone.rateFactor in 0.85f..1.15f)
+            assertTrue(tone.pitchFactor in 0.85f..1.15f)
+        }
+    }
+
+    @Test
+    fun questionHeavyTextRaisesPitchOverStatements() {
+        val questions = EmotionEngine.prosodyFor("Are you okay? Can you hear me? Is it fixed?", EmotionSignal.NEUTRAL)
+        val statement = EmotionEngine.prosodyFor("The file is saved.", EmotionSignal.NEUTRAL)
+        assertTrue(questions.pitchFactor > statement.pitchFactor)
+    }
+
+    @Test
+    fun longTextSlowsDownSlightly() {
+        val long = "This is a sentence. ".repeat(20)
+        val short = "This is a sentence."
+        assertTrue(
+            EmotionEngine.prosodyFor(long, EmotionSignal.NEUTRAL).rateFactor <
+                EmotionEngine.prosodyFor(short, EmotionSignal.NEUTRAL).rateFactor
+        )
+    }
+
+    // ---------- Formality and context ----------
+
+    @Test
+    fun replyInstructionAdaptsToUserFormality() {
+        val informalTurn = BengaliIntelligence.detect("তুমি কেমন আছো")
+        val respectfulTurn = BengaliIntelligence.detect("আপনি কেমন আছেন")
+        val informal = BengaliIntelligence.replyInstruction(informalTurn, BengaliIntelligence.politeness("তুমি কেমন আছো"))
+        val respectful = BengaliIntelligence.replyInstruction(respectfulTurn, BengaliIntelligence.politeness("আপনি কেমন আছেন"))
+        assertTrue(informal.contains("informal"))
+        assertTrue(respectful.contains("আপনি"))
+        assertTrue(informal != respectful)
+        assertTrue(informal.contains("Vary your opening phrases"))
+    }
+
+    @Test
+    fun conversationContextTurnsExcludeCurrentTurn() {
+        val engine = ConversationEngine()
+        engine.observeUserTurn("first question")
+        engine.observeUserTurn("second question")
+        assertEquals(listOf("first question"), engine.contextTurns())
     }
 }

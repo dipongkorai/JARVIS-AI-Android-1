@@ -143,6 +143,86 @@ object EmotionEngine {
         return EmotionAssessment(best, confidence, cues[best]?.distinct().orEmpty())
     }
 
+    /**
+     * Context-aware assessment: a single message is often ambiguous, so the
+     * previous user turns decide between escalation, continuation and relief.
+     * Still probabilistic - never a claim of certainty.
+     */
+    fun assessWithContext(text: String, priorTurns: List<String>): EmotionAssessment {
+        val base = assess(text)
+        val recent = priorTurns.takeLast(3).map { assess(it) }.filter { !it.isNeutral }
+        if (recent.isEmpty()) return base
+
+        val negative = setOf(
+            EmotionSignal.SAD, EmotionSignal.FRUSTRATED, EmotionSignal.ANGRY,
+            EmotionSignal.CONCERNED, EmotionSignal.URGENT
+        )
+        val priorNegative = recent.count { it.signal in negative }
+        val currentPositive = base.signal == EmotionSignal.HAPPY ||
+            base.signal == EmotionSignal.EXCITED ||
+            base.signal == EmotionSignal.JOKING
+
+        return when {
+            // Relief: a positive turn right after negative context is happiness, not hype.
+            currentPositive && priorNegative >= 1 ->
+                base.copy(
+                    signal = if (base.signal == EmotionSignal.EXCITED) EmotionSignal.HAPPY else base.signal,
+                    confidence = (base.confidence + 0.1f).coerceAtMost(0.95f),
+                    matchedCues = base.matchedCues + "after-negative-context"
+                )
+            // Escalation: repeated distress raises confidence of the same family.
+            !base.isNeutral && base.signal in negative && priorNegative >= 2 ->
+                base.copy(
+                    confidence = (base.confidence + 0.1f).coerceAtMost(0.95f),
+                    matchedCues = base.matchedCues + "repeated-distress"
+                )
+            // Continuation: a short neutral reply ("ok", "hmm", "তারপর?") keeps
+            // the previous signal with deliberately low confidence.
+            base.isNeutral && isContinuation(text) ->
+                recent.last().copy(
+                    confidence = 0.3f,
+                    matchedCues = recent.last().matchedCues + "inherited-context"
+                )
+            else -> base
+        }
+    }
+
+    /** Very short acknowledgements that only make sense as a continuation. */
+    private fun isContinuation(text: String): Boolean {
+        val words = text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.size > 4) return false
+        val lower = text.lowercase().trim()
+        val markers = listOf("ok", "okay", "hmm", "hm", "then", "and", "go on", "continue",
+            "তারপর", "হুম", "আচ্ছা", "ঠিক আছে", "বলুন", "चलो", "हाँ", "आगे")
+        return markers.any { lower == it || lower.startsWith("$it ") || lower.endsWith(" $it") }
+    }
+
+    /**
+     * Per-utterance prosody plan using only what Android TTS genuinely
+     * supports: speech rate and pitch for one utterance. Sentence mix (many
+     * questions, exclamations, long pauses) shapes the multipliers; there is
+     * no random jitter and no pretend SSML.
+     */
+    fun prosodyFor(text: String, signal: EmotionSignal): VoiceTone {
+        val base = voiceTone(signal)
+        val sentences = text.split(Regex("""(?<=[.!?।])\s+""")).filter { it.isNotBlank() }
+        if (sentences.isEmpty()) return base
+        val questionRatio = sentences.count { it.trimEnd().endsWith("?") }.toFloat() / sentences.size
+        val exclaimRatio = sentences.count { it.trimEnd().endsWith("!") }.toFloat() / sentences.size
+        val longTurn = text.length > 220
+
+        var rate = base.rateFactor
+        var pitch = base.pitchFactor
+        // Rising intonation for questions, brighter for exclamations, slower for long text.
+        pitch *= (1f + questionRatio * 0.03f)
+        rate *= (1f + exclaimRatio * 0.02f)
+        if (longTurn) rate *= 0.96f
+        return VoiceTone(
+            rateFactor = rate.coerceIn(0.85f, 1.15f),
+            pitchFactor = pitch.coerceIn(0.85f, 1.15f)
+        )
+    }
+
     /** "not happy" must not read as HAPPY. Only a simple, local negation check. */
     private fun isNegated(text: String, token: String): Boolean {
         val index = text.indexOf(token)

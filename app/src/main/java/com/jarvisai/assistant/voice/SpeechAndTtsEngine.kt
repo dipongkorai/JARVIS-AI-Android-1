@@ -618,7 +618,8 @@ class VoiceOutputEngine(
             )
             // Emotion-aware delivery: only real TTS rate/pitch controls are used,
             // and engines that ignore them simply keep their defaults.
-            val emotionTone = com.jarvisai.assistant.domain.cognitive.EmotionEngine.voiceTone(
+            val emotionTone = com.jarvisai.assistant.domain.cognitive.EmotionEngine.prosodyFor(
+                text,
                 com.jarvisai.assistant.domain.cognitive.EmotionEngine.assess(text).signal
             )
             tts.setSpeechRate((cadence.rate * emotionTone.rateFactor).coerceIn(0.5f, 2.0f))
