@@ -217,6 +217,7 @@ class BackgroundCommandDispatcher(
         AssistantIntent.OpenQrScanner -> "open QR scanner"
         AssistantIntent.EnableBackgroundMode -> "enable background mode"
         AssistantIntent.DisableBackgroundMode -> "disable background mode"
+        AssistantIntent.ReadNotifications -> "read notifications"
         AssistantIntent.None -> "unknown command"
     }
 
