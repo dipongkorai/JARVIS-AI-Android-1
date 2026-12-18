@@ -72,7 +72,14 @@ val appModule = module {
     single { VoiceRecognizerManager(androidContext(), get()) }
     single { TtsVoiceInspector(androidContext()) }
     single { OnlineTtsClient(androidContext(), get()) }
-    single { VoiceOutputEngine(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
+    single {
+        com.jarvisai.assistant.voice.TermuxNeuralTtsClient(
+            okHttpClient = get(),
+            gson = get(),
+            cacheDir = java.io.File(androidContext().cacheDir, "neural_tts")
+        )
+    }
+    single { VoiceOutputEngine(androidContext(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
     viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }

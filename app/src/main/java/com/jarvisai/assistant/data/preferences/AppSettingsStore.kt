@@ -75,6 +75,10 @@ data class JarvisSettings(
     val professionalBengaliVoice: Boolean = false,
     val backgroundCommandMode: Boolean = false,
     val streamingEnabled: Boolean = true,
+    /** Optional local neural (Mithi) TTS via the Termux loopback server. Off by default. */
+    val localNeuralTtsEnabled: Boolean = false,
+    val localNeuralVoice: String = "charvi",
+    val localNeuralServerUrl: String = "http://127.0.0.1:3002",
     val memoryEnabled: Boolean = true,
     val memoryRetentionDays: Int = 0,
     val customSystemPrompt: String = ""
@@ -107,6 +111,9 @@ class AppSettingsStore(private val context: Context) {
         val PROFESSIONAL_BENGALI_VOICE = booleanPreferencesKey("professional_bengali_voice")
         val BACKGROUND_COMMAND_MODE = booleanPreferencesKey("background_command_mode")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
+        val LOCAL_NEURAL_TTS_ENABLED = booleanPreferencesKey("local_neural_tts_enabled")
+        val LOCAL_NEURAL_VOICE = stringPreferencesKey("local_neural_voice")
+        val LOCAL_NEURAL_SERVER_URL = stringPreferencesKey("local_neural_server_url")
         val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
         val MEMORY_RETENTION_DAYS = intPreferencesKey("memory_retention_days")
         val CUSTOM_SYSTEM_PROMPT = stringPreferencesKey("custom_system_prompt")
@@ -142,6 +149,9 @@ class AppSettingsStore(private val context: Context) {
             professionalBengaliVoice = prefs[Keys.PROFESSIONAL_BENGALI_VOICE] ?: false,
             backgroundCommandMode = prefs[Keys.BACKGROUND_COMMAND_MODE] ?: false,
             streamingEnabled = prefs[Keys.STREAMING_ENABLED] ?: true,
+            localNeuralTtsEnabled = prefs[Keys.LOCAL_NEURAL_TTS_ENABLED] ?: false,
+            localNeuralVoice = prefs[Keys.LOCAL_NEURAL_VOICE] ?: "charvi",
+            localNeuralServerUrl = prefs[Keys.LOCAL_NEURAL_SERVER_URL] ?: "http://127.0.0.1:3002",
             memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
             memoryRetentionDays = prefs[Keys.MEMORY_RETENTION_DAYS] ?: 0,
             customSystemPrompt = prefs[Keys.CUSTOM_SYSTEM_PROMPT] ?: ""
@@ -284,6 +294,20 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setStreamingEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.STREAMING_ENABLED] = enabled }
+    }
+
+    suspend fun setLocalNeuralTtsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LOCAL_NEURAL_TTS_ENABLED] = enabled }
+    }
+
+    suspend fun setLocalNeuralVoice(voice: String) {
+        val allowed = setOf("charvi", "ahana", "vaidehi", "malini", "jahnavi")
+        val safe = voice.lowercase().takeIf { it in allowed } ?: "charvi"
+        context.dataStore.edit { it[Keys.LOCAL_NEURAL_VOICE] = safe }
+    }
+
+    suspend fun setLocalNeuralServerUrl(url: String) {
+        context.dataStore.edit { it[Keys.LOCAL_NEURAL_SERVER_URL] = url.trim() }
     }
 
     suspend fun setMemoryEnabled(enabled: Boolean) {

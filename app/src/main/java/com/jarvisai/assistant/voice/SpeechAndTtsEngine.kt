@@ -249,7 +249,8 @@ class VoiceOutputEngine(
     private val productivityRepository: ProductivityRepository,
     private val onlineTtsClient: OnlineTtsClient,
     private val ttsInspector: TtsVoiceInspector,
-    private val sessionCoordinator: VoiceSessionCoordinator = VoiceSessionCoordinator()
+    private val sessionCoordinator: VoiceSessionCoordinator = VoiceSessionCoordinator(),
+    private val neuralTtsClient: TermuxNeuralTtsClient? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var androidTts: TextToSpeech? = null
@@ -259,6 +260,10 @@ class VoiceOutputEngine(
     private var lastSettings = JarvisSettings()
     private var activeUtteranceId: String? = null
     private var utteranceCounter = 0L
+
+    // Neural TTS health cache (re-checked after 30 s so a restarted server recovers).
+    private var neuralAvailableCache = false
+    private var neuralAvailableCheckedAt = 0L
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
@@ -392,6 +397,35 @@ class VoiceOutputEngine(
                 route.delivery == VoiceDelivery.PREMIUM -> playPremium(clean, settings, key, utteranceId)
                 settings.voiceEngine == VoiceEnginePreference.ONLINE_TTS && route.delivery == VoiceDelivery.ONLINE ->
                     playOnline(clean, settings, null, allowOnlineRetry = true, utteranceId = utteranceId)
+                settings.localNeuralTtsEnabled &&
+                    neuralTtsClient != null &&
+                    settings.language.code.startsWith("bn", ignoreCase = true) -> {
+                    if (neuralServerAvailable(settings)) {
+                        val neuralOk = runCatching {
+                            val voice = settings.localNeuralVoice
+                            val token = key.isNotBlank() ?: ""
+                            val prepared = BengaliSpeechPreprocessor.prepare(clean, settings.language.code)
+                            val synthesized = neuralTtsClient!!
+                                .synthesize(settings.localNeuralServerUrl, prepared, voice, token)
+                            if (synthesized is Result.Success &&
+                                sessionCoordinator.isSpeakingUtterance(utteranceId)) {
+                                playMp3File(
+                                    synthesized.data.playbackCopy(synthesized.data.file),
+                                    utteranceId
+                                )
+                                true
+                            } else {
+                                false
+                            }
+                        }.getOrDefault(false)
+                        if (!neuralOk) {
+                            neuralAvailableCache = false
+                            speakWithAndroidTts(clean, route.useLanguageCode, settings, capability, utteranceId)
+                        }
+                    } else {
+                        speakWithAndroidTts(clean, route.useLanguageCode, settings, capability, utteranceId)
+                    }
+                }
                 route.delivery == VoiceDelivery.NONE -> {
                     endSpeaking(utteranceId)
                     _lastEngineNote.value = route.reason
@@ -429,6 +463,27 @@ class VoiceOutputEngine(
         }
         sessionCoordinator.stopSpeaking(target)
         sessionCoordinator.completeProcessing()
+    }
+
+    /**
+     * Whether the local neural TTS server responded to /health recently.
+     * Cached for 30 s so a down server does not add a 3 s connect timeout to
+     * every Bengali utterance.
+     */
+    private suspend fun neuralServerAvailable(settings: JarvisSettings): Boolean {
+        val client = neuralTtsClient ?: return false
+        val now = System.currentTimeMillis()
+        if (now - neuralAvailableCheckedAt < 30_000L) return neuralAvailableCache
+        val health = client.health(settings.localNeuralServerUrl)
+        val ok = health is Result.Success && health.data.ok
+        neuralAvailableCache = ok
+        neuralAvailableCheckedAt = now
+        _lastEngineNote.value = if (ok) {
+            "Neural TTS · ${settings.localNeuralVoice}"
+        } else {
+            "Neural TTS unavailable"
+        }
+        return ok
     }
 
     private suspend fun playPremium(
