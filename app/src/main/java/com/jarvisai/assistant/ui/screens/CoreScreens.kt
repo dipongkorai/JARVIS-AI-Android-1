@@ -223,6 +223,7 @@ fun HomeDashboardScreen(
 
     val notes by productivityViewModel.notes.collectAsState()
     val reminders by productivityViewModel.reminders.collectAsState()
+    val termuxConnection by TermuxConnectionBus.state.collectAsState()
 
     // Real battery reading from the sticky battery broadcast; never simulated.
     val batteryLabel = remember(context) {
@@ -838,7 +839,7 @@ fun HomeDashboardScreen(
                 // ---------- SYSTEM STATUS ----------
                 SystemStatusCards(
                     providerLabel = settings.activeProvider.displayName,
-                    termuxLabel = if (settings.activeProvider.id == "termux_local") "127.0.0.1:3001" else "Inactive",
+                    termuxLabel = termuxConnection.statusLabel,
                     memoryEnabled = settings.memoryEnabled,
                     wakeLabel = when (wakeStatus.state) {
                         AssistantServiceState.RUNNING -> "Running"

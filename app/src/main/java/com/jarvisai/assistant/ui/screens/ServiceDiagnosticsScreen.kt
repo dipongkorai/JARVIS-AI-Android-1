@@ -63,7 +63,8 @@ fun ServiceDiagnosticsScreen(
     val voice by settingsViewModel.voiceStatus.collectAsState()
     val voiceSession by settingsViewModel.voiceSession.collectAsState()
     val providerConfigs by settingsViewModel.providerConfigs.collectAsState()
-    val termuxModels by settingsViewModel.termuxModels.collectAsState()
+    val termuxConnection by com.jarvisai.assistant.ui.components.TermuxConnectionBus.state.collectAsState()
+    val timeFormat = remember { java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault()) }
     val wake by ServiceStatusBus.wake.collectAsState()
     val orb by ServiceStatusBus.orb.collectAsState()
     var permissions by remember { mutableStateOf(PermissionDashboardHelper.snapshot(context)) }
@@ -137,15 +138,29 @@ fun ServiceDiagnosticsScreen(
                 )
                 DiagnosticsRow(
                     "Termux Local Server",
-                    "Loopback only",
-                    true,
-                    "Default endpoint http://127.0.0.1:3001/v1; cleartext HTTP allowed only for localhost. Gateway token optional and stored encrypted. Use provider settings for Test Connection / model refresh."
+                    termuxConnection.statusLabel,
+                    termuxConnection.status == com.jarvisai.assistant.domain.termux.TermuxConnectionStatus.CONNECTED,
+                    "Endpoint: ${termuxConnection.endpoint}. Auth: ${termuxConnection.authLabel}. " +
+                        "Cleartext HTTP allowed only for loopback; the gateway token is stored encrypted and never shown."
                 )
                 DiagnosticsRow(
                     "Termux gateway models",
-                    termuxModels.size.toString(),
-                    termuxModels.isNotEmpty(),
-                    "Models from the gateway are discovered in provider settings (Test Connection / model discovery)."
+                    termuxConnection.modelCount.toString(),
+                    termuxConnection.modelCount > 0,
+                    "Selected model: ${termuxConnection.activeModel.ifBlank { "none" }}. " +
+                        "Models are discovered from the live /models endpoint, never hardcoded."
+                )
+                DiagnosticsRow(
+                    "Termux last success",
+                    termuxConnection.lastSuccessAt?.let { timeFormat.format(java.util.Date(it)) } ?: "Never",
+                    termuxConnection.lastSuccessAt != null,
+                    "Timestamp of the last successful /models response from the gateway."
+                )
+                DiagnosticsRow(
+                    "Termux last error",
+                    termuxConnection.lastError?.take(60) ?: "None",
+                    termuxConnection.lastError == null,
+                    "Most recent connection failure. Secrets are never included; API keys are never logged."
                 )
                 DiagnosticsRow(
                     "Bengali TTS voice (bn-BD)",
@@ -231,6 +246,25 @@ fun ServiceDiagnosticsScreen(
                     modifier = Modifier.weight(1f),
                     onClick = { BatteryOptimizationHelper.openSettings(context); refresh() }
                 ) { Text("Battery settings") }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        settingsViewModel.testConnectionFor(
+                            com.jarvisai.assistant.providers.AiProviderType.TERMUX_LOCAL
+                        )
+                    }
+                ) { Text("Test Termux connection") }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        settingsViewModel.discoverModelsFor(
+                            com.jarvisai.assistant.providers.AiProviderType.TERMUX_LOCAL
+                        )
+                    }
+                ) { Text("Refresh models") }
             }
 
             OutlinedButton(

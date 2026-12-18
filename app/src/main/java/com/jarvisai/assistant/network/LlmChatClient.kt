@@ -147,7 +147,8 @@ class LlmChatClient(
                 return@withContext Result.failure(e)
             }
             if (attempt < maxAttempts - 1) {
-                delay(750L * (attempt + 1))
+                // Exponential backoff (750, 1500, 3000 … capped), never an infinite retry.
+                delay(com.jarvisai.assistant.domain.termux.TermuxConnectionClassifier.retryDelayMillis(attempt))
             }
         }
         Result.failure(lastError ?: IOException("Failed to contact ${config.provider.displayName}"))

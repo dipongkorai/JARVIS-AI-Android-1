@@ -47,6 +47,7 @@ import com.jarvisai.assistant.services.WakeWordPolicy
 import com.jarvisai.assistant.ui.components.OrbStateBus
 import com.jarvisai.assistant.ui.components.OrbStateReducer
 import com.jarvisai.assistant.ui.components.OrbVisualState
+import com.jarvisai.assistant.ui.components.TermuxConnectionBus
 import com.jarvisai.assistant.voice.MicOwner
 import com.jarvisai.assistant.voice.TtsVoiceOption
 import com.jarvisai.assistant.voice.VoiceEnginePreference
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class ChatUiState(
@@ -772,23 +774,86 @@ class SettingsViewModel(
         }
     }
 
+    // Bounded auto-reconnect bookkeeping for the Termux gateway. The pure
+    // TermuxConnectionClassifier decides delays and when to stop.
+    private var termuxReconnectJob: Job? = null
+    private var termuxReconnectAttempt = 0
+    private var termuxCheckInFlight = false
+
     fun testConnectionFor(provider: AiProviderType) {
+        // A manual check always wins over a pending automatic retry.
+        termuxReconnectJob?.cancel()
+        termuxReconnectAttempt = 0
+        runConnectionCheck(provider, automatic = false)
+    }
+
+    private fun runConnectionCheck(provider: AiProviderType, automatic: Boolean) {
+        if (termuxCheckInFlight) return // single flight: never duplicate requests
+        termuxCheckInFlight = true
         viewModelScope.launch {
-            val key = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
-            val model = settingsStore.providerModelFlow(provider).first()
-            val endpoint = settingsStore.providerEndpointFlow(provider).first()
-            val cfg = ProviderRuntimeConfig(provider, model, endpoint, key.isNotBlank())
-            llmChatClient.fetchAvailableModels(cfg, key).fold(
-                onSuccess = {
-                    if (provider == AiProviderType.TERMUX_LOCAL) {
-                        viewModelScope.launch { settingsStore.setTermuxModels(it) }
-                    }
-                    _feedbackMessage.value = "Connection successful: ${it.size} model(s) available from ${provider.displayName}."
-                },
-                onFailure = {
-                    _feedbackMessage.value = "Connection failed: ${it.message}"
+            try {
+                val key = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
+                val model = settingsStore.providerModelFlow(provider).first()
+                val endpoint = settingsStore.providerEndpointFlow(provider).first()
+                val cfg = ProviderRuntimeConfig(provider, model, endpoint, key.isNotBlank())
+                if (provider == AiProviderType.TERMUX_LOCAL) {
+                    TermuxConnectionBus.update(
+                        TermuxConnectionBus.state.value
+                            .checking(cfg.effectiveBaseUrl, System.currentTimeMillis())
+                    )
                 }
-            )
+                llmChatClient.fetchAvailableModels(cfg, key).fold(
+                    onSuccess = { models ->
+                        if (provider == AiProviderType.TERMUX_LOCAL) {
+                            settingsStore.setTermuxModels(models)
+                            termuxReconnectAttempt = 0
+                            TermuxConnectionBus.update(
+                                TermuxConnectionBus.state.value.connected(
+                                    discovered = models,
+                                    authenticated = key.isNotBlank(),
+                                    activeModel = com.jarvisai.assistant.domain.termux.TermuxModelRouter
+                                        .select(com.jarvisai.assistant.domain.termux.TermuxTask.GENERAL, models)
+                                        .orEmpty()
+                                        .ifBlank { model },
+                                    now = System.currentTimeMillis()
+                                )
+                            )
+                        }
+                        if (!automatic) {
+                            _feedbackMessage.value =
+                                "Connection successful: ${models.size} model(s) available from ${provider.displayName}."
+                        }
+                    },
+                    onFailure = { error ->
+                        val message = error.message ?: "Unknown connection error"
+                        if (provider == AiProviderType.TERMUX_LOCAL) {
+                            TermuxConnectionBus.update(
+                                TermuxConnectionBus.state.value.failed(message, System.currentTimeMillis())
+                            )
+                            scheduleTermuxReconnect(provider)
+                        }
+                        if (!automatic) {
+                            _feedbackMessage.value = "Connection failed: $message"
+                        }
+                    }
+                )
+            } finally {
+                termuxCheckInFlight = false
+            }
+        }
+    }
+
+    /** At most one pending retry, exponential backoff, hard attempt cap. */
+    private fun scheduleTermuxReconnect(provider: AiProviderType) {
+        val status = TermuxConnectionBus.state.value.status
+        if (!com.jarvisai.assistant.domain.termux.TermuxConnectionClassifier.shouldReconnect(status)) return
+        val delayMs = com.jarvisai.assistant.domain.termux.TermuxConnectionClassifier
+            .nextReconnectDelay(termuxReconnectAttempt) ?: return
+        termuxReconnectAttempt += 1
+        termuxReconnectJob?.cancel()
+        termuxReconnectJob = viewModelScope.launch {
+            delay(delayMs)
+            runConnectionCheck(provider, automatic = true)
         }
     }
 
