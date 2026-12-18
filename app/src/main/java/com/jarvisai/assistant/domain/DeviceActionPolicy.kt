@@ -42,6 +42,17 @@ object DeviceActionPolicy {
         disposition(intent) == DeviceActionDisposition.REQUIRES_CONFIRMATION
 
     /**
+     * Collapses duplicate steps while preserving first-occurrence order, so one
+     * spoken instruction can never run the same action twice. Parameterized
+     * intents with different arguments are not equal and are kept.
+     */
+    fun dedupe(intents: List<AssistantIntent>): List<AssistantIntent> {
+        val seen = LinkedHashSet<AssistantIntent>()
+        intents.forEach { seen += it }
+        return seen.toList()
+    }
+
+    /**
      * A command chain may run only when no sensitive action appears before its last step.
      * Sensitive actions must be issued as a separate, explicitly confirmed command.
      */

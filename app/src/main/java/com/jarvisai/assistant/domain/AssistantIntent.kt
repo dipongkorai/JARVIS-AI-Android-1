@@ -190,7 +190,7 @@ object IntentParser {
         ) return listOf(single)
 
         val parts = raw.split(
-            Regex("(?i)\\s*(?:,?\\s+and then\\s+|,?\\s+then\\s+|,?\\s+and\\s+|[,;]\\s*|\\s+তারপর\\s+|\\s+এরপর\\s+|\\s+এবং\\s+)\\s*"),
+            SEQUENCE_SEPARATOR,
             limit = MAX_SEQUENCE_STEPS + 1
         ).map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.size <= 1) return listOf(single)
@@ -261,4 +261,14 @@ object IntentParser {
     }
 
     private const val MAX_SEQUENCE_STEPS = 5
+
+    /**
+     * Command boundaries for EN / BN / HI sequences. Longer connectors are listed
+     * before shorter ones so "और फिर" wins over "और", and "and then" over "and".
+     */
+    private val SEQUENCE_SEPARATOR = Regex(
+        "(?i)\\s*(?:,?\\s+and then\\s+|,?\\s+then\\s+|,?\\s+and\\s+|[,;]\\s*" +
+            "|\\s+তারপর\\s+|\\s+এরপর\\s+|\\s+এবং\\s+" +
+            "|\\s+और\\s+फिर\\s+|\\s+फिर\\s+|\\s+और\\s+)\\s*"
+    )
 }

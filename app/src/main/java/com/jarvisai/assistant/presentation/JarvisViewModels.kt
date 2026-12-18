@@ -121,6 +121,10 @@ class ChatViewModel(
 
     private var streamJob: Job? = null
 
+    // T5.4: guards for the multi-command sequence executor.
+    private var sequenceRunning = false
+    private var sequenceCancelled = false
+
     /** Multi-turn conversation + offline knowledge enrichment (pure, provider-independent). */
     private val cognitiveOrchestrator = CognitiveOrchestrator()
 
@@ -286,7 +290,8 @@ class ChatViewModel(
             }
 
             // Explicit command chains are validated as a whole, then executed step by step.
-            val commandSequence = (plan as? CognitivePlan.LocalActions)?.actions.orEmpty()
+            // Duplicates are collapsed first so one instruction can never run a step twice.
+            val commandSequence = DeviceActionPolicy.dedupe((plan as? CognitivePlan.LocalActions)?.actions.orEmpty())
             if (commandSequence.size > 1) {
                 if (!DeviceActionPolicy.allowsChain(commandSequence)) {
                     val reply = "This sequence places a sensitive action before its last step. I stopped without running it. Send that action separately."
@@ -296,49 +301,86 @@ class ChatViewModel(
                     else voiceRecognizer.markProcessingComplete()
                     return@launch
                 }
-
-                val completed = mutableListOf<String>()
-                for ((index, action) in commandSequence.withIndex()) {
-                    _uiState.value = _uiState.value.copy(
-                        statusBanner = "Step ${index + 1} of ${commandSequence.size}: working…"
-                    )
-                    if (action is AssistantIntent.SaveNote) {
-                        productivityRepository.saveNote("Voice Note", action.content)
-                        completed += "saved note"
-                        continue
-                    }
-                    if (action is AssistantIntent.OpenOcrScanner || action is AssistantIntent.OpenQrScanner) {
-                        val scanner = if (action is AssistantIntent.OpenQrScanner) "qr" else "ocr"
-                        _uiState.value = _uiState.value.copy(navigationTrigger = scanner)
-                        completed += "opened $scanner scanner"
-                        break
-                    }
-
-                    val outcome = automationManager.execute(action)
-                    if (outcome.pendingConfirmation != null) {
-                        val reply = "Step ${index + 1} needs your confirmation. Review the details to continue."
-                        chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
-                        _uiState.value = _uiState.value.copy(
-                            statusBanner = reply,
-                            pendingSensitiveAction = outcome.pendingConfirmation
-                        )
-                        if (speakReply) voiceOutput.speak(reply)
-                        return@launch
-                    }
-                    if (!outcome.success) {
-                        val reply = "Stopped at step ${index + 1}: ${outcome.message}"
-                        chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
-                        _uiState.value = _uiState.value.copy(statusBanner = reply)
-                        if (speakReply) voiceOutput.speak(reply)
-                        return@launch
-                    }
-                    completed += outcome.message
+                if (sequenceRunning) {
+                    val reply = "A command sequence is already running. Stop it before starting another."
+                    chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                    _uiState.value = _uiState.value.copy(statusBanner = reply)
+                    if (speakReply) voiceOutput.speak(reply)
+                    else voiceRecognizer.markProcessingComplete()
+                    return@launch
                 }
-                val reply = "Completed ${completed.size} steps: ${completed.joinToString("; ")}"
-                chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
-                _uiState.value = _uiState.value.copy(statusBanner = "Task complete")
-                if (speakReply) voiceOutput.speak(reply)
-                return@launch
+
+                sequenceRunning = true
+                sequenceCancelled = false
+                val completed = mutableListOf<String>()
+                try {
+                    for ((index, action) in commandSequence.withIndex()) {
+                        if (sequenceCancelled) {
+                            val pendingCount = commandSequence.size - index
+                            val reply = buildString {
+                                append("Stopped by user.")
+                                if (completed.isNotEmpty()) append(" Done: ${completed.joinToString("; ")}.")
+                                append(" Not run: $pendingCount step(s).")
+                            }
+                            chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                            _uiState.value = _uiState.value.copy(statusBanner = "Stopped by user")
+                            if (speakReply) voiceOutput.speak(reply)
+                            return@launch
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            statusBanner = "Step ${index + 1} of ${commandSequence.size}: working…"
+                        )
+                        if (action is AssistantIntent.SaveNote) {
+                            productivityRepository.saveNote("Voice Note", action.content)
+                            completed += "saved note"
+                            continue
+                        }
+                        if (action is AssistantIntent.OpenOcrScanner || action is AssistantIntent.OpenQrScanner) {
+                            val scanner = if (action is AssistantIntent.OpenQrScanner) "qr" else "ocr"
+                            _uiState.value = _uiState.value.copy(navigationTrigger = scanner)
+                            completed += "opened $scanner scanner"
+                            break
+                        }
+
+                        val outcome = automationManager.execute(action)
+                        if (outcome.pendingConfirmation != null) {
+                            val pendingCount = commandSequence.size - index - 1
+                            val reply = buildString {
+                                append("Step ${index + 1} needs your confirmation. Review the details to continue.")
+                                if (completed.isNotEmpty()) append(" Done: ${completed.joinToString("; ")}.")
+                                if (pendingCount > 0) append(" $pendingCount step(s) after it are paused.")
+                            }
+                            chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                            _uiState.value = _uiState.value.copy(
+                                statusBanner = reply,
+                                pendingSensitiveAction = outcome.pendingConfirmation
+                            )
+                            if (speakReply) voiceOutput.speak(reply)
+                            return@launch
+                        }
+                        if (!outcome.success) {
+                            val pendingCount = commandSequence.size - index - 1
+                            val reply = buildString {
+                                append("Stopped at step ${index + 1}: ${outcome.message}")
+                                if (completed.isNotEmpty()) append(" Done: ${completed.joinToString("; ")}.")
+                                if (pendingCount > 0) append(" $pendingCount step(s) not run.")
+                            }
+                            chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                            _uiState.value = _uiState.value.copy(statusBanner = reply)
+                            if (speakReply) voiceOutput.speak(reply)
+                            return@launch
+                        }
+                        completed += outcome.message
+                    }
+                    val reply = "Completed ${completed.size} steps: ${completed.joinToString("; ")}"
+                    chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                    _uiState.value = _uiState.value.copy(statusBanner = "Task complete")
+                    if (speakReply) voiceOutput.speak(reply)
+                    return@launch
+                } finally {
+                    sequenceRunning = false
+                    sequenceCancelled = false
+                }
             }
 
             // 1. Check allowlisted local device actions first (never triggers arbitrary LLM execution)
@@ -564,6 +606,12 @@ class ChatViewModel(
 
     fun stopVoiceCapture() = voiceRecognizer.stopListening(MicOwner.CHAT)
     fun stopSpeaking() = voiceOutput.interruptByUser()
+
+    /** Stops the running multi-command sequence after the current step. */
+    fun stopSequence() {
+        sequenceCancelled = true
+        voiceOutput.interruptByUser()
+    }
 
     fun confirmSensitiveAction() {
         val pending = _uiState.value.pendingSensitiveAction ?: return
