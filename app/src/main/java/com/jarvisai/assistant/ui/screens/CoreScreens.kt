@@ -216,6 +216,7 @@ fun HomeDashboardScreen(
     val orbState by OrbStateBus.state.collectAsState()
     val lowPower by OrbStateBus.lowPower.collectAsState()
     val voiceStatus by chatViewModel.voiceStatus.collectAsState()
+    val voiceSession by chatViewModel.voiceSession.collectAsState()
     val wakeStatus by ServiceStatusBus.wake.collectAsState()
     val networkAvailability = remember(context) { NetworkAvailability(context) }
     val networkFlow = remember(networkAvailability) { networkAvailability.observeValidatedInternet() }
@@ -295,6 +296,22 @@ fun HomeDashboardScreen(
         brainState == OrbVisualState.OFFLINE -> "Offline — local commands ready, cloud AI unavailable."
         else -> uiState.statusBanner
     }
+
+    // Real-state brain presentation for the dashboard hero. No simulated states:
+    // HEARING needs a partial transcript, SPEAKING the actual TTS state, etc.
+    val brainPresentationState = BrainStateMapper.map(
+        BrainStateInput(
+            orbVisualState = brainState,
+            voicePhase = voiceSession.phase,
+            wakeServiceState = wakeStatus.state,
+            partialTranscript = partialTranscript,
+            isGenerating = uiState.isGenerating,
+            isSpeaking = isSpeaking,
+            hasError = uiState.errorBanner != null,
+            // No public sequence-execution signal exists yet; EXECUTING is never faked.
+            isExecuting = false
+        )
+    )
 
     val modules = remember {
         val iconsById = mapOf(
@@ -479,6 +496,18 @@ fun HomeDashboardScreen(
                     Spacer(Modifier.weight(1f))
                     ModuleLauncherButton(onClick = onOpenModuleLauncher)
                 }
+
+                Spacer(Modifier.height(10.dp))
+
+                // ---------- Brain hero: animated, real state only ----------
+                BrainHeroCard(
+                    state = brainPresentationState,
+                    detail = coreDetail,
+                    waveform = rmsLevel,
+                    lowPerformance = lowPower,
+                    onOpenVoice = { onNavigate(JarvisRoutes.VOICE_ASSISTANT) },
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
 
                 Spacer(Modifier.height(10.dp))
 

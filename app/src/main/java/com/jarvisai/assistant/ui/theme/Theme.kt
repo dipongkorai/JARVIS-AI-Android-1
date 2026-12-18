@@ -47,6 +47,17 @@ object JarvisColors {
     // Status
     val StatusOnline = Color(0xFF22C55E)
     val StatusOffline = Color(0xFFEF4444)
+
+    // Brain / cognitive presentation states (mapped from real app state only)
+    val BrainIdle = Color(0xFF57D7FF)
+    val BrainListening = Color(0xFF22D3EE)
+    val BrainHearing = Color(0xFF7EE7FF)
+    val BrainThinking = Color(0xFF8B5CF6)
+    val BrainExecuting = Color(0xFFF59E0B)
+    val BrainSpeaking = Color(0xFF38BDF8)
+    val BrainPaused = Color(0xFF94A3B8)
+    val BrainStopped = Color(0xFF475569)
+    val BrainError = Color(0xFFEF4444)
 }
 
 /** Spacing scale (dp) shared by every JARVIS screen. */
