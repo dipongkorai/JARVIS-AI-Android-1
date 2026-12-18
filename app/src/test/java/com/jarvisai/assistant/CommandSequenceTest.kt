@@ -76,24 +76,50 @@ class CommandSequenceTest {
     }
 
     @Test
-    fun duplicatesAreCollapsedBeforeExecution() {
-        val deduped = DeviceActionPolicy.dedupe(
-            listOf(
-                AssistantIntent.OpenYouTube,
-                AssistantIntent.OpenYouTube,
-                AssistantIntent.IncreaseBrightness,
-                AssistantIntent.OpenYouTube
-            )
+    fun intentionalRepeatedActionsArePreserved() {
+        // "volume up" twice means two increments, not one.
+        assertEquals(
+            listOf(AssistantIntent.IncreaseVolume, AssistantIntent.IncreaseVolume),
+            IntentParser.parseSequence("volume up then volume up")
         )
-        assertEquals(listOf(AssistantIntent.OpenYouTube, AssistantIntent.IncreaseBrightness), deduped)
-        // Parameterized intents with different content are distinct and kept.
-        val notes = DeviceActionPolicy.dedupe(
-            listOf(
-                AssistantIntent.SaveNote("first"),
-                AssistantIntent.SaveNote("second")
-            )
+        assertEquals(
+            listOf(AssistantIntent.IncreaseBrightness, AssistantIntent.IncreaseBrightness),
+            IntentParser.parseSequence("increase brightness and increase brightness")
         )
-        assertEquals(2, notes.size)
+    }
+
+    @Test
+    fun appNameWithConnectorStaysOneCommand() {
+        assertEquals(
+            listOf(AssistantIntent.LaunchAppByName("Notes and Tasks")),
+            IntentParser.parseSequence("open app Notes and Tasks")
+        )
+    }
+
+    @Test
+    fun appLaunchFollowedByRealCommandStaysASequence() {
+        assertEquals(
+            listOf(AssistantIntent.LaunchAppByName("YouTube"), AssistantIntent.IncreaseVolume),
+            IntentParser.parseSequence("open app YouTube and increase volume")
+        )
+    }
+
+    @Test
+    fun appNameFollowedByAnotherCommand() {
+        assertEquals(
+            listOf(AssistantIntent.LaunchAppByName("Notes and Tasks"), AssistantIntent.OpenYouTube),
+            IntentParser.parseSequence("open app Notes and Tasks then open youtube")
+        )
+    }
+
+    @Test
+    fun scannerFollowedByCommandParsesBothSteps() {
+        // The early-exit *reporting* is ViewModel behavior; the parse must still
+        // produce both steps so the sequence knows what was not run.
+        assertEquals(
+            listOf(AssistantIntent.OpenQrScanner, AssistantIntent.OpenYouTube),
+            IntentParser.parseSequence("scan qr then open youtube")
+        )
     }
 
     @Test

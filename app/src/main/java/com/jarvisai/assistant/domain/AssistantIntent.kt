@@ -196,7 +196,41 @@ object IntentParser {
         if (parts.size <= 1) return listOf(single)
         if (parts.size > MAX_SEQUENCE_STEPS) return listOf(AssistantIntent.None)
         val intents = parts.map { parse(it, nowMillis) }
-        return if (intents.any { it == AssistantIntent.None }) listOf(AssistantIntent.None) else intents
+        val merged = mergeAppNameFragments(parts, intents, nowMillis)
+        return if (merged.any { it == AssistantIntent.None }) listOf(AssistantIntent.None) else merged
+    }
+
+    /**
+     * A connector can be part of a multi-word app name ("open app Notes and Tasks").
+     * Fragments after an app launch are merged back only while they are not
+     * commands themselves, so real sequences ("open app YouTube and increase
+     * volume") stay split.
+     */
+    private fun mergeAppNameFragments(
+        parts: List<String>,
+        intents: List<AssistantIntent>,
+        nowMillis: Long
+    ): List<AssistantIntent> {
+        if (parts.size != intents.size) return intents
+        val result = mutableListOf<AssistantIntent>()
+        var index = 0
+        while (index < parts.size) {
+            val intent = intents[index]
+            if (intent !is AssistantIntent.LaunchAppByName) {
+                result += intent
+                index++
+                continue
+            }
+            var mergedText = parts[index]
+            var next = index + 1
+            while (next < parts.size && intents[next] == AssistantIntent.None) {
+                mergedText = "$mergedText ${parts[next]}"
+                next++
+            }
+            result += if (next > index + 1) parse(mergedText, nowMillis) else intent
+            index = next
+        }
+        return result
     }
 
     private fun parseWhatsAppMessage(raw: String): AssistantIntent.WhatsAppMessageConfirm? {

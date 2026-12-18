@@ -228,6 +228,15 @@ class ChatViewModel(
 
     fun sendUserMessage(rawText: String, speakReply: Boolean = false) {
         val text = rawText.trim()
+        // One busy path: no new command, clarification turn or sequence may start
+        // while a multi-command sequence is executing.
+        if (sequenceRunning) {
+            _uiState.value = _uiState.value.copy(
+                statusBanner = "A command sequence is running. Stop it before sending another command."
+            )
+            voiceRecognizer.markProcessingComplete()
+            return
+        }
         if (text.isEmpty() || _uiState.value.isGenerating) {
             voiceRecognizer.markProcessingComplete()
             return
@@ -290,8 +299,9 @@ class ChatViewModel(
             }
 
             // Explicit command chains are validated as a whole, then executed step by step.
-            // Duplicates are collapsed first so one instruction can never run a step twice.
-            val commandSequence = DeviceActionPolicy.dedupe((plan as? CognitivePlan.LocalActions)?.actions.orEmpty())
+            // Repeated actions are intentional ("volume up" twice = two steps);
+            // replay protection is the single-run guard below, not semantic dedupe.
+            val commandSequence = (plan as? CognitivePlan.LocalActions)?.actions.orEmpty()
             if (commandSequence.size > 1) {
                 if (!DeviceActionPolicy.allowsChain(commandSequence)) {
                     val reply = "This sequence places a sensitive action before its last step. I stopped without running it. Send that action separately."
@@ -338,8 +348,21 @@ class ChatViewModel(
                         if (action is AssistantIntent.OpenOcrScanner || action is AssistantIntent.OpenQrScanner) {
                             val scanner = if (action is AssistantIntent.OpenQrScanner) "qr" else "ocr"
                             _uiState.value = _uiState.value.copy(navigationTrigger = scanner)
-                            completed += "opened $scanner scanner"
-                            break
+                            // The sequence ends here because the scanner takes over the UI.
+                            // Never report the whole sequence as completed.
+                            val notRun = commandSequence.size - index - 1
+                            val reply = buildString {
+                                append("Opened the $scanner scanner.")
+                                if (completed.isNotEmpty()) append(" Done: ${completed.joinToString("; ")}.")
+                                append(
+                                    if (notRun > 0) " $notRun step(s) after it were not run."
+                                    else " No steps remain."
+                                )
+                            }
+                            chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
+                            _uiState.value = _uiState.value.copy(statusBanner = "Scanner opened")
+                            if (speakReply) voiceOutput.speak(reply)
+                            return@launch
                         }
 
                         val outcome = automationManager.execute(action)
@@ -565,6 +588,9 @@ class ChatViewModel(
                     }
                 }
             }
+            } catch (err: kotlinx.coroutines.CancellationException) {
+                // Coroutine cancellation must propagate, never be swallowed as an error.
+                throw err
             } catch (err: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isGenerating = false,
@@ -609,6 +635,8 @@ class ChatViewModel(
 
     /** Stops the running multi-command sequence after the current step. */
     fun stopSequence() {
+        // Idle call must not interrupt unrelated speech output.
+        if (!sequenceRunning) return
         sequenceCancelled = true
         voiceOutput.interruptByUser()
     }
