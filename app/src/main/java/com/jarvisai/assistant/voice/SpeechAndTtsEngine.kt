@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.Result.Failure
+import kotlin.Result.Success
 import java.io.File
 import java.util.Locale
 
@@ -403,7 +405,7 @@ class VoiceOutputEngine(
                     if (neuralServerAvailable(settings)) {
                         val neuralOk = runCatching {
                             val voice = settings.localNeuralVoice
-                            val token = key.isNotBlank() ?: ""
+                            val token = if (key.isNotBlank()) key else ""
                             val prepared = BengaliSpeechPreprocessor.prepare(clean, settings.language.code)
                             val synthesized = neuralTtsClient!!
                                 .synthesize(settings.localNeuralServerUrl, prepared, voice, token)
