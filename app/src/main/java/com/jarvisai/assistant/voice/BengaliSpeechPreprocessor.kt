@@ -53,8 +53,10 @@ object BengaliSpeechPreprocessor {
         var working = Normalizer.normalize(text, Normalizer.Form.NFC)
         // Bengali digits are expanded by the same number pipeline as ASCII digits.
         working = toAsciiDigits(working)
-        working = normalizePunctuation(working)
+        // Abbreviations are expanded before punctuation normalization, otherwise
+        // "e.g." would be split into "e. g." first.
         working = expandAbbreviations(working)
+        working = normalizePunctuation(working)
         working = expandTimes(working, languageCode)
         working = expandDates(working, languageCode)
         working = expandCurrency(working, languageCode)
@@ -73,7 +75,6 @@ object BengaliSpeechPreprocessor {
     fun normalizePunctuation(text: String): String = text
         .replace(Regex("([!?।])\\1{1,}")) { match -> match.groupValues[1] }
         .replace("..", "…")
-        .replace(Regex("([।.!?])(?=[^\\s\\d])")) { match -> match.groupValues[1] + " " }
         .replace(Regex("\\s+"), " ")
         .trim()
 
