@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,15 +80,44 @@ fun HolographicBrain(
         else -> 10_000
     }
     var rotation by remember { mutableFloatStateOf(0f) }
-    val animationInterval = if (lowPower) 200L else 66L
+    // Real active display mode, bucketed to 60/90/120/144. Never a claim that
+    // the device *renders* that rate - only that its display reports it.
+    val refreshBucket = remember(context) {
+        val rate = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                context.display?.refreshRate
+            } else {
+                @Suppress("DEPRECATION")
+                (context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager)
+                    .defaultDisplay.refreshRate
+            }
+        }.getOrNull() ?: 60f
+        DisplayRefreshRate.bucket(rate)
+    }
     LaunchedEffect(state, lowPower, rotationDuration) {
         if (state == OrbVisualState.OFFLINE || state == OrbVisualState.STOPPED) {
             rotation = 0f
             return@LaunchedEffect
         }
-        while (true) {
-            delay(animationInterval)
-            rotation = (rotation + 360f * animationInterval / rotationDuration).mod(360f)
+        if (lowPower) {
+            while (true) {
+                delay(200L)
+                rotation = (rotation + 360f * 200f / rotationDuration).mod(360f)
+            }
+        } else {
+            // Frame-clock driven: pacing follows the display's actual vsync
+            // instead of a hardcoded interval, so high-refresh panels are not
+            // artificially capped. Elapsed time keeps speed constant on jank.
+            var lastFrameNanos = 0L
+            while (true) {
+                withFrameNanos { frameTime ->
+                    if (lastFrameNanos != 0L) {
+                        val deltaMs = ((frameTime - lastFrameNanos) / 1_000_000L).coerceIn(1L, 64L)
+                        rotation = (rotation + 360f * deltaMs / rotationDuration).mod(360f)
+                    }
+                    lastFrameNanos = frameTime
+                }
+            }
         }
     }
     val breath = ((kotlin.math.sin(Math.toRadians(rotation.toDouble() - 90.0)) + 1.0) / 2.0).toFloat()
@@ -169,7 +199,7 @@ fun HolographicBrain(
             }
 
             // Rotating energy rings at different speeds and radii for depth.
-            repeat(if (lowPower) 1 else 2) { ring ->
+            repeat(DisplayRefreshRate.ringBudget(refreshBucket, lowPower)) { ring ->
                 val ringRotation = rotation * (if (ring == 0) 1f else -0.6f)
                 drawArc(
                     color = accent.copy(alpha = (if (dynamic) 0.18f + intensity * 0.5f else 0.14f) * (1f - ring * 0.4f)),
@@ -207,7 +237,7 @@ fun HolographicBrain(
             }
 
             // Sparse orbit particles sit around the supplied holographic projection.
-            repeat(if (lowPower) 4 else 10) { index ->
+            repeat(DisplayRefreshRate.particleBudget(refreshBucket, lowPower)) { index ->
                 val angle = Math.toRadians(rotation.toDouble() + index * 36.0).toFloat()
                 val particle = androidx.compose.ui.geometry.Offset(
                     size.width * (0.5f + 0.46f * kotlin.math.cos(angle)),

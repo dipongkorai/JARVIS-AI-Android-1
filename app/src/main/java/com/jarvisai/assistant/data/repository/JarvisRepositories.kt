@@ -313,14 +313,35 @@ class ProductivityRepository(
         confidence: Double = 1.0,
         expiresAt: Long? = null
     ) {
+        val cleanKey = key.trim()
+        val cleanValue = value.trim()
+        if (cleanKey.isEmpty() || cleanValue.isEmpty()) return
+        // Conflict handling: one row per fact key, newer value wins instead of
+        // accumulating duplicates (the previous value is simply replaced).
+        val existing = memoryDao.findByKey(cleanKey)
+        val resolution = com.jarvisai.assistant.domain.brain.MemoryEngine.resolve(
+            existingValue = existing?.factValue,
+            incomingKey = cleanKey,
+            incomingValue = cleanValue
+        )
+        if (!resolution.shouldPersist) return
+        val now = System.currentTimeMillis()
         memoryDao.upsert(
-            MemoryFactEntity(
-                factKey = key.trim(),
-                factValue = value.trim(),
+            existing?.copy(
+                factValue = cleanValue,
                 source = source.trim().ifBlank { "manual" },
                 confidence = confidence.coerceIn(0.0, 1.0),
                 expiresAt = expiresAt,
-                project = project.trim()
+                project = project.trim(),
+                updatedAt = now
+            ) ?: MemoryFactEntity(
+                factKey = cleanKey,
+                factValue = cleanValue,
+                source = source.trim().ifBlank { "manual" },
+                confidence = confidence.coerceIn(0.0, 1.0),
+                expiresAt = expiresAt,
+                project = project.trim(),
+                updatedAt = now
             )
         )
     }

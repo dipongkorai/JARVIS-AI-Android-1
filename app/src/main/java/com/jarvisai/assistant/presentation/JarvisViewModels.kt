@@ -123,6 +123,23 @@ class ChatViewModel(
     private val cognitiveOrchestrator = CognitiveOrchestrator()
 
     init {
+        // Restore JARVIS's own cognitive context from the last process. This is
+        // provider-independent: it never consults Termux or any cloud model.
+        viewModelScope.launch {
+            runCatching {
+                val saved = settingsStore.settingsFlow.first().brainStateJson
+                val snapshot = com.jarvisai.assistant.domain.brain.BrainStateSnapshot.decode(saved)
+                if (snapshot != null) {
+                    cognitiveOrchestrator.conversationEngine.restore(
+                        goal = snapshot.goal?.let { name ->
+                            com.jarvisai.assistant.domain.cognitive.ConversationGoal.values()
+                                .firstOrNull { it.name == name }
+                        },
+                        facts = snapshot.facts
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             combine(isListening, isSpeaking, uiState, ServiceStatusBus.wake) { listening, speaking, state, wake ->
                 VoiceUiSignal(listening, speaking, state, wake)
@@ -231,10 +248,27 @@ class ChatViewModel(
 
             chatRepository.saveMessage(convId, "user", text)
             cognitiveOrchestrator.observeUserTurn(text)
+            // Persist JARVIS's own context; an LLM provider never owns this.
+            runCatching {
+                val engine = cognitiveOrchestrator.conversationEngine
+                settingsStore.setBrainState(
+                    com.jarvisai.assistant.domain.brain.BrainStateSnapshot(
+                        goal = engine.currentGoal()?.name,
+                        facts = engine.snapshotFacts(),
+                        turnCount = engine.snapshotFacts().size,
+                        updatedAt = System.currentTimeMillis()
+                    ).encode()
+                )
+            }
 
             // Conservative memory suggestions are only proposed; nothing is saved without user confirmation.
+            // Automatic inference is screened so secrets (OTP, passwords, keys, card numbers)
+            // are never proposed for durable storage.
             if (settings.memoryEnabled) {
-                val candidates = cognitiveBrain.memoryInferenceEngine.inferCandidates(text, System.currentTimeMillis())
+                val candidates = com.jarvisai.assistant.domain.brain.MemoryEngine.screenCandidates(
+                    sourceMessage = text,
+                    candidates = cognitiveBrain.memoryInferenceEngine.inferCandidates(text, System.currentTimeMillis())
+                )
                 if (candidates.isNotEmpty()) {
                     val existing = _pendingMemoryCandidates.value
                     _pendingMemoryCandidates.value = existing + candidates.filter { candidate ->

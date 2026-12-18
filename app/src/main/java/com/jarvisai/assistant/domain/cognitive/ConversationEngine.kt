@@ -45,6 +45,18 @@ class ConversationEngine {
 
     fun snapshotFacts(): Map<String, String> = facts.toMap()
 
+    /**
+     * Restores context saved in a previous process. Only slots and the goal are
+     * restored; no transcripts are replayed and no replies are fabricated.
+     */
+    fun restore(goal: ConversationGoal?, facts: Map<String, String>) {
+        this.goal = goal
+        this.facts.clear()
+        facts.forEach { (key, value) ->
+            if (key.isNotBlank() && value.isNotBlank()) this.facts[key] = value
+        }
+    }
+
     /** Resolves references like "that project" / "the previous one" to the tracked goal title. */
     fun resolveReference(text: String): String? {
         val lower = text.lowercase()

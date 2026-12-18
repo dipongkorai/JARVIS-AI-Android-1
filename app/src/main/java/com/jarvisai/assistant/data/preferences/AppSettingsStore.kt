@@ -63,6 +63,8 @@ data class JarvisSettings(
     val lowPowerMode: Boolean = false,
     val avatarMode: AssistantAvatarMode = AssistantAvatarMode.ORB,
     val initiativeLevel: String = "BALANCED",
+    /** Encoded BrainStateSnapshot: JARVIS's own context, independent of any LLM provider. */
+    val brainStateJson: String = "",
     val orbDoubleTapEnabled: Boolean = false,
     val orbLongPressEnabled: Boolean = false,
     val floatingOrbEnabled: Boolean = false,
@@ -94,6 +96,7 @@ class AppSettingsStore(private val context: Context) {
         val LOW_POWER_MODE = booleanPreferencesKey("low_power_mode")
         val AVATAR_MODE = stringPreferencesKey("avatar_mode")
         val INITIATIVE_LEVEL = stringPreferencesKey("initiative_level")
+        val BRAIN_STATE = stringPreferencesKey("brain_state")
         val ORB_DOUBLE_TAP = booleanPreferencesKey("orb_double_tap_enabled")
         val ORB_LONG_PRESS = booleanPreferencesKey("orb_long_press_enabled")
         val FLOATING_ORB_ENABLED = booleanPreferencesKey("floating_orb_enabled")
@@ -128,6 +131,7 @@ class AppSettingsStore(private val context: Context) {
             lowPowerMode = prefs[Keys.LOW_POWER_MODE] ?: false,
             avatarMode = AssistantAvatarMode.fromStored(prefs[Keys.AVATAR_MODE]),
             initiativeLevel = prefs[Keys.INITIATIVE_LEVEL] ?: "BALANCED",
+            brainStateJson = prefs[Keys.BRAIN_STATE] ?: "",
             orbDoubleTapEnabled = prefs[Keys.ORB_DOUBLE_TAP] ?: false,
             orbLongPressEnabled = prefs[Keys.ORB_LONG_PRESS] ?: false,
             floatingOrbEnabled = prefs[Keys.FLOATING_ORB_ENABLED] ?: false,
@@ -228,6 +232,11 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setAvatarMode(mode: AssistantAvatarMode) {
         context.dataStore.edit { it[Keys.AVATAR_MODE] = mode.name }
+    }
+
+    /** Persists the brain snapshot so context survives restarts and provider switches. */
+    suspend fun setBrainState(encoded: String) {
+        context.dataStore.edit { it[Keys.BRAIN_STATE] = encoded.take(16_000) }
     }
 
     suspend fun setLowPowerMode(enabled: Boolean) {
