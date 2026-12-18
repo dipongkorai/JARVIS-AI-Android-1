@@ -519,12 +519,8 @@ fun HomeDashboardScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         uiState.errorBanner?.let { errorText ->
-                            Text(
-                                text = errorText,
-                                color = JarvisColors.DangerRed,
-                                fontSize = 11.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                            ErrorBanner(
+                                message = errorText,
                                 modifier = Modifier.padding(bottom = 6.dp)
                             )
                         }
@@ -665,6 +661,41 @@ fun HomeDashboardScreen(
 
                 Spacer(Modifier.height(10.dp))
 
+                // ---------- QUICK ACTIONS ----------
+                QuickActionsGrid(onAction = { route -> onNavigate(route) })
+
+                Spacer(Modifier.height(8.dp))
+
+                // ---------- SYSTEM STATUS ----------
+                SystemStatusCards(
+                    providerLabel = settings.activeProvider.displayName,
+                    termuxLabel = termuxConnection.statusLabel,
+                    memoryEnabled = settings.memoryEnabled,
+                    wakeLabel = when (wakeStatus.state) {
+                        AssistantServiceState.RUNNING -> "Running"
+                        AssistantServiceState.PAUSED -> "Paused"
+                        AssistantServiceState.PERMISSION_REQUIRED -> "Needs mic"
+                        AssistantServiceState.STOPPED -> "Stopped"
+                    },
+                    networkLabel = if (hasInternet) "Online" else "Offline",
+                    batteryLabel = batteryLabel,
+                    onNavigate = { onNavigate(it) }
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // ---------- LIVE AI ACTIVITY ----------
+                LiveAiActivityPanel(
+                    listening = isListening,
+                    partialTranscript = partialTranscript,
+                    thinking = uiState.isGenerating,
+                    awaitingConfirmation = uiState.pendingSensitiveAction != null,
+                    speaking = isSpeaking,
+                    recentActions = activities.map { it.title }
+                )
+
+                Spacer(Modifier.height(10.dp))
+
                 // ---------- Today's Tasks | Recent Activity ----------
                 Row(
                     modifier = Modifier
@@ -705,14 +736,13 @@ fun HomeDashboardScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             if (openReminders.isEmpty()) {
-                                Text(
-                                    text = if (reminders.isEmpty()) {
-                                        "No tasks yet. Tap to add one in Notes & Tasks."
+                                EmptyState(
+                                    title = if (reminders.isEmpty()) "No tasks yet" else "All tasks done",
+                                    hint = if (reminders.isEmpty()) {
+                                        "Tap to add one in Notes & Tasks."
                                     } else {
-                                        "All tasks done. $completedCount completed."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = JarvisColors.TextSecondary
+                                        "$completedCount completed."
+                                    }
                                 )
                             } else {
                                 openReminders.forEach { reminder ->
@@ -783,10 +813,9 @@ fun HomeDashboardScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             if (activities.isEmpty()) {
-                                Text(
-                                    text = "No recent activity yet. Notes and conversations will appear here.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = JarvisColors.TextSecondary
+                                EmptyState(
+                                    title = "No recent activity yet",
+                                    hint = "Notes and conversations will appear here."
                                 )
                             } else {
                                 activities.forEach { activity ->
@@ -828,41 +857,6 @@ fun HomeDashboardScreen(
                         }
                     }
                 }
-
-                Spacer(Modifier.height(8.dp))
-
-                // ---------- QUICK ACTIONS ----------
-                QuickActionsGrid(onAction = { route -> onNavigate(route) })
-
-                Spacer(Modifier.height(8.dp))
-
-                // ---------- SYSTEM STATUS ----------
-                SystemStatusCards(
-                    providerLabel = settings.activeProvider.displayName,
-                    termuxLabel = termuxConnection.statusLabel,
-                    memoryEnabled = settings.memoryEnabled,
-                    wakeLabel = when (wakeStatus.state) {
-                        AssistantServiceState.RUNNING -> "Running"
-                        AssistantServiceState.PAUSED -> "Paused"
-                        AssistantServiceState.PERMISSION_REQUIRED -> "Needs mic"
-                        AssistantServiceState.STOPPED -> "Stopped"
-                    },
-                    networkLabel = if (hasInternet) "Online" else "Offline",
-                    batteryLabel = batteryLabel,
-                    onNavigate = { onNavigate(it) }
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                // ---------- LIVE AI ACTIVITY ----------
-                LiveAiActivityPanel(
-                    listening = isListening,
-                    partialTranscript = partialTranscript,
-                    thinking = uiState.isGenerating,
-                    awaitingConfirmation = uiState.pendingSensitiveAction != null,
-                    speaking = isSpeaking,
-                    recentActions = activities.map { it.title }
-                )
 
                 Spacer(Modifier.height(16.dp))
             }
