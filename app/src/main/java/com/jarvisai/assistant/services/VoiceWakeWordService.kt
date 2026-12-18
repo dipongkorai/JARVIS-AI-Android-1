@@ -430,10 +430,39 @@ class VoiceWakeWordService : LifecycleService() {
             ServiceStatusBus.updateWakeRuntime(foregroundActive = true)
             return
         }
-        startForegroundWithType(notification, microphonePermitted)
+        try {
+            startForegroundWithType(notification, microphonePermitted)
+        } catch (err: SecurityException) {
+            // Android 14+/16 rejects a microphone FGS when the app is not eligible
+            // (background while-in-use restriction) or the type permission is missing.
+            onForegroundStartRejected(err)
+            return
+        } catch (err: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException (API 31+) is an IllegalStateException.
+            onForegroundStartRejected(err)
+            return
+        }
         foregroundStarted = true
         startContractSatisfied = true
         ServiceStatusBus.updateWakeRuntime(foregroundActive = true)
+    }
+
+    /**
+     * The platform refused the foreground start. Report it honestly instead of
+     * crashing, and stop the loop so a retry cannot spin in the background.
+     */
+    private fun onForegroundStartRejected(err: Exception) {
+        ServiceStatusBus.recordWakeError(
+            "Foreground voice blocked by Android: ${err.message?.take(80) ?: err.javaClass.simpleName}"
+        )
+        ServiceStatusBus.updateWake(
+            ServiceCommand.ERROR,
+            "Background voice not permitted right now",
+            "Open JARVIS and start voice from the app, or check battery restrictions"
+        )
+        loopJob?.cancel()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     /**

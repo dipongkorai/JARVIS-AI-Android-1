@@ -802,6 +802,8 @@ class SettingsViewModel(
                             .checking(cfg.effectiveBaseUrl, System.currentTimeMillis())
                     )
                 }
+                // Real measured round-trip of the /models check (monotonic clock).
+                val startedAt = android.os.SystemClock.elapsedRealtime()
                 llmChatClient.fetchAvailableModels(cfg, key).fold(
                     onSuccess = { models ->
                         if (provider == AiProviderType.TERMUX_LOCAL) {
@@ -815,7 +817,8 @@ class SettingsViewModel(
                                         .select(com.jarvisai.assistant.domain.termux.TermuxTask.GENERAL, models)
                                         .orEmpty()
                                         .ifBlank { model },
-                                    now = System.currentTimeMillis()
+                                    now = System.currentTimeMillis(),
+                                    latencyMs = android.os.SystemClock.elapsedRealtime() - startedAt
                                 )
                             )
                         }

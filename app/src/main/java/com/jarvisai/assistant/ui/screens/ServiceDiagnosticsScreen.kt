@@ -154,7 +154,8 @@ fun ServiceDiagnosticsScreen(
                     "Termux last success",
                     termuxConnection.lastSuccessAt?.let { timeFormat.format(java.util.Date(it)) } ?: "Never",
                     termuxConnection.lastSuccessAt != null,
-                    "Timestamp of the last successful /models response from the gateway."
+                    "Timestamp of the last successful /models response from the gateway. " +
+                        "Measured latency: ${termuxConnection.lastLatencyMs?.let { "$it ms" } ?: "not measured yet"}."
                 )
                 DiagnosticsRow(
                     "Termux last error",

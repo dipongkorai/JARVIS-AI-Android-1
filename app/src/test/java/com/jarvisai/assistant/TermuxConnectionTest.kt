@@ -99,6 +99,23 @@ class TermuxConnectionTest {
     }
 
     @Test
+    fun measuredLatencyIsStoredOnlyFromRealTiming() {
+        val connected = TermuxConnectionState().connected(
+            discovered = listOf("m1"),
+            authenticated = false,
+            activeModel = "m1",
+            now = 5L,
+            latencyMs = 42L
+        )
+        assertEquals(42L, connected.lastLatencyMs)
+        // Without a measurement the field stays null instead of being estimated.
+        val unmeasured = TermuxConnectionState().connected(
+            discovered = listOf("m1"), authenticated = false, activeModel = "m1", now = 6L
+        )
+        assertNull(unmeasured.lastLatencyMs)
+    }
+
+    @Test
     fun statusLabelsCoverEveryState() {
         TermuxConnectionStatus.values().forEach { status ->
             val label = TermuxConnectionState(status = status).statusLabel

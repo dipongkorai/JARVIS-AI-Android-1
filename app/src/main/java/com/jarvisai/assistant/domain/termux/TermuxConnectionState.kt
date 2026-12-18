@@ -25,7 +25,9 @@ data class TermuxConnectionState(
     val authenticated: Boolean = false,
     val lastSuccessAt: Long? = null,
     val lastError: String? = null,
-    val checkedAt: Long? = null
+    val checkedAt: Long? = null,
+    /** Measured round-trip of the last /models check in milliseconds (real timing, never estimated). */
+    val lastLatencyMs: Long? = null
 ) {
     val statusLabel: String
         get() = when (status) {
@@ -55,7 +57,8 @@ data class TermuxConnectionState(
         discovered: List<String>,
         authenticated: Boolean,
         activeModel: String,
-        now: Long
+        now: Long,
+        latencyMs: Long? = null
     ): TermuxConnectionState = copy(
         status = TermuxConnectionStatus.CONNECTED,
         models = discovered.take(MAX_MODELS),
@@ -64,7 +67,8 @@ data class TermuxConnectionState(
         authenticated = authenticated,
         lastSuccessAt = now,
         checkedAt = now,
-        lastError = null
+        lastError = null,
+        lastLatencyMs = latencyMs
     )
 
     fun failed(message: String?, now: Long): TermuxConnectionState = copy(

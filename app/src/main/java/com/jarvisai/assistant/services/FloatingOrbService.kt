@@ -47,7 +47,22 @@ import org.koin.android.ext.android.inject
  * Visuals are the same Compose orb used inside the app, so Idle / Listening / Processing /
  * Speaking / Error / Stopped are identical in both places.
  */
-class FloatingOrbService : Service() {
+class FloatingOrbService : Service(),
+    androidx.lifecycle.LifecycleOwner,
+    androidx.lifecycle.ViewModelStoreOwner,
+    androidx.savedstate.SavedStateRegistryOwner {
+
+    // A ComposeView hosted in a service window has no Activity to inherit these owners
+    // from. Without them, composition attach throws
+    // "IllegalStateException: ViewTreeLifecycleOwner not found" and the app crashes.
+    private val overlayLifecycle = androidx.lifecycle.LifecycleRegistry(this)
+    private val overlayViewModelStore = androidx.lifecycle.ViewModelStore()
+    private val overlaySavedState = androidx.savedstate.SavedStateRegistryController.create(this)
+
+    override val lifecycle: androidx.lifecycle.Lifecycle get() = overlayLifecycle
+    override val viewModelStore: androidx.lifecycle.ViewModelStore get() = overlayViewModelStore
+    override val savedStateRegistry: androidx.savedstate.SavedStateRegistry
+        get() = overlaySavedState.savedStateRegistry
 
     private val settingsStore: AppSettingsStore by inject()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -78,6 +93,9 @@ class FloatingOrbService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        overlaySavedState.performAttach()
+        overlaySavedState.performRestore(null)
+        overlayLifecycle.currentState = androidx.lifecycle.Lifecycle.State.CREATED
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         // Gesture settings are observed live so Settings changes apply without restarting the orb.
         serviceScope.launch {
@@ -215,6 +233,11 @@ class FloatingOrbService : Service() {
             }
         }
 
+        // Provide the owners the ComposeView needs before it is attached to the window.
+        androidx.lifecycle.ViewTreeLifecycleOwner.set(view, this)
+        androidx.lifecycle.ViewTreeViewModelStoreOwner.set(view, this)
+        androidx.savedstate.ViewTreeSavedStateRegistryOwner.set(view, this)
+        overlayLifecycle.currentState = androidx.lifecycle.Lifecycle.State.RESUMED
         view.setOnTouchListener { _, event -> handleTouch(event, params) }
         runCatching { windowManager.addView(view, params) }
             .onFailure { err ->
@@ -415,6 +438,8 @@ class FloatingOrbService : Service() {
         _isRunning.value = false
         cancelNotification()
         serviceScope.cancel()
+        overlayLifecycle.currentState = androidx.lifecycle.Lifecycle.State.DESTROYED
+        overlayViewModelStore.clear()
         super.onDestroy()
     }
 
