@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -1618,9 +1619,7 @@ fun HudSectionHeader(
         Spacer(Modifier.width(6.dp))
         Text(
             text = title,
-            color = JarvisColors.TextSecondary,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelMedium.copy(color = JarvisColors.TextSecondary),
             maxLines = 1,
             modifier = Modifier.weight(1f)
         )
@@ -1631,7 +1630,11 @@ fun HudSectionHeader(
 @Composable
 private fun MetricTileContent(label: String, value: String, accent: Color) {
     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
-        Text(label, color = JarvisColors.TextSecondary, fontSize = 8.sp, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(color = JarvisColors.TextSecondary),
+            maxLines = 1
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,
@@ -1764,14 +1767,22 @@ fun ErrorBanner(
                 modifier = Modifier.weight(1f)
             )
             if (onRetry != null) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "RETRY",
-                    color = JarvisColors.NeonCyan,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { onRetry() }
-                )
+                Spacer(Modifier.width(4.dp))
+                // 48dp minimum touch target with explicit button semantics.
+                Row(
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onRetry() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "RETRY",
+                        color = JarvisColors.NeonCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
