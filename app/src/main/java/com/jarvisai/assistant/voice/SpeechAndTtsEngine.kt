@@ -28,8 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.Result.Failure
-import kotlin.Result.Success
 import java.io.File
 import java.util.Locale
 
@@ -409,16 +407,23 @@ class VoiceOutputEngine(
                             val prepared = BengaliSpeechPreprocessor.prepare(clean, settings.language.code)
                             val synthesized = neuralTtsClient!!
                                 .synthesize(settings.localNeuralServerUrl, prepared, voice, token)
-                            if (synthesized is Result.Success &&
-                                sessionCoordinator.isSpeakingUtterance(utteranceId)) {
-                                playMp3File(
-                                    synthesized.data.playbackCopy(synthesized.data.file),
-                                    utteranceId
-                                )
-                                true
-                            } else {
-                                false
-                            }
+                            synthesized.fold(
+                                onSuccess = { data ->
+                                    if (sessionCoordinator.isSpeakingUtterance(utteranceId)) {
+                                        playMp3File(
+                                            data.playbackCopy(data.file),
+                                            utteranceId
+                                        )
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
+                                onFailure = { err ->
+                                    _lastEngineNote.value = "Neural TTS failed (${err.message?.take(40)})"
+                                    false
+                                }
+                            )
                         }.getOrDefault(false)
                         if (!neuralOk) {
                             neuralAvailableCache = false
