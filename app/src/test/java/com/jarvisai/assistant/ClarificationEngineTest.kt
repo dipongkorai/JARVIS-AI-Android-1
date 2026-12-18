@@ -140,6 +140,30 @@ class ClarificationEngineTest {
     }
 
     @Test
+    fun detectsOnlyIncompleteSensitiveCommands() {
+        assertEquals(PendingCommandKind.SMS, ClarificationEngine.detectIncompleteCommand("send a message"))
+        assertEquals(
+            PendingCommandKind.WHATSAPP_MESSAGE,
+            ClarificationEngine.detectIncompleteCommand("send a whatsapp message")
+        )
+        assertEquals(PendingCommandKind.SMS, ClarificationEngine.detectIncompleteCommand("মেসেজ পাঠাও"))
+        assertEquals(PendingCommandKind.CALL, ClarificationEngine.detectIncompleteCommand("call"))
+        assertNull(ClarificationEngine.detectIncompleteCommand("what is the weather"))
+        assertNull(ClarificationEngine.detectIncompleteCommand("tell me a story"))
+        assertNull(ClarificationEngine.detectIncompleteCommand("send me a joke"))
+        assertNull(ClarificationEngine.detectIncompleteCommand(""))
+    }
+
+    @Test
+    fun resetClearsPendingAfterHandoff() {
+        val engine = ClarificationEngine()
+        engine.start(PendingCommandKind.CALL, "en-US", seedRecipient = "Rahim", nowMillis = 1_000)
+        val handedOff = engine.reset()
+        assertEquals("Rahim", handedOff?.recipient)
+        assertNull(engine.current(nowMillis = 1_000))
+    }
+
+    @Test
     fun confirmationSummaryNeverClaimsTheActionRan() {
         val engine = ClarificationEngine()
         engine.start(PendingCommandKind.CALL, "en-US", seedRecipient = "Rahim", nowMillis = 1_000)

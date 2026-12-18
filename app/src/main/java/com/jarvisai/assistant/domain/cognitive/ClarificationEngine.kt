@@ -96,6 +96,16 @@ class ClarificationEngine(private val timeoutMillis: Long = 2 * 60 * 1000L) {
         return ClarificationResult.Cancelled("Pending command cancelled.")
     }
 
+    /**
+     * Clears the pending command once it has been handed to the confirmation
+     * dialog, so the next turn cannot be mistaken for an answer to it.
+     */
+    fun reset(): PendingCommand? {
+        val previous = pending
+        pending = null
+        return previous
+    }
+
     /** Starts a new clarification, replacing any previous pending command. */
     fun start(
         kind: PendingCommandKind,
@@ -239,5 +249,30 @@ class ClarificationEngine(private val timeoutMillis: Long = 2 * 60 * 1000L) {
             else -> "Nothing has been sent yet. It runs only after you confirm."
         }
         return "$draft\n$confirm"
+    }
+
+    companion object {
+        /**
+         * Recognizes an *incomplete* sensitive command that needs more slots.
+         * Anything else - ordinary chat, complete commands - returns null.
+         * Callers must still check the real parser first.
+         */
+        fun detectIncompleteCommand(text: String): PendingCommandKind? {
+            val lower = text.lowercase().trim()
+            if (lower.isEmpty()) return null
+            val whatsapp = listOf("whatsapp", "হোয়াটসঅ্যাপ", "ওয়াটসঅ্যাপ", "व्हाट्सएप", "वाट्सएप")
+                .any { lower.contains(it) }
+            val messageWords = listOf("message", "sms", "text", "মেসেজ", "বার্তা", "संदेश", "मैसेज")
+            val sendWords = listOf("send", "পাঠাও", "পাঠাতে", "दे पठाओ", "भेजो", "भेज")
+            if (messageWords.any { lower.contains(it) } && sendWords.any { lower.contains(it) }) {
+                return if (whatsapp) PendingCommandKind.WHATSAPP_MESSAGE else PendingCommandKind.SMS
+            }
+            val callOnly = listOf(
+                "call", "make a call", "give a call",
+                "কল করো", "ফোন করো", "कॉल करो", "फोन करो"
+            )
+            if (callOnly.any { lower == it }) return PendingCommandKind.CALL
+            return null
+        }
     }
 }

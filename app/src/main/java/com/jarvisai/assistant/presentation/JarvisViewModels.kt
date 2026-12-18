@@ -124,6 +124,9 @@ class ChatViewModel(
     /** Multi-turn conversation + offline knowledge enrichment (pure, provider-independent). */
     private val cognitiveOrchestrator = CognitiveOrchestrator()
 
+    /** Multi-turn clarification for incomplete voice commands (T5.3). */
+    private val clarificationEngine = com.jarvisai.assistant.domain.cognitive.ClarificationEngine()
+
     init {
         // Restore JARVIS's own cognitive context from the last process. This is
         // provider-independent: it never consults Termux or any cloud model.
@@ -249,6 +252,9 @@ class ChatViewModel(
             )
 
             chatRepository.saveMessage(convId, "user", text)
+            // Incomplete sensitive commands (send a message / call) are clarified
+            // first; complete commands and ordinary chat fall through unchanged.
+            if (handleClarificationTurn(text, convId, speakReply, settings)) return@launch
             cognitiveOrchestrator.observeUserTurn(text)
             // Persist JARVIS's own context; an LLM provider never owns this.
             runCatching {
@@ -638,6 +644,87 @@ class ChatViewModel(
         voiceRecognizer.stopListening(MicOwner.CHAT)
         voiceRecognizer.stopListening(MicOwner.VISION)
         voiceOutput.interruptByUser()
+    }
+
+    /**
+     * Feeds one turn to the clarification engine. Returns true when the turn was
+     * consumed by clarification (question or draft), false to continue normally.
+     */
+    private suspend fun handleClarificationTurn(
+        text: String,
+        convId: Long,
+        speakReply: Boolean,
+        settings: JarvisSettings
+    ): Boolean {
+        val hasPending = clarificationEngine.current() != null
+        if (!hasPending) {
+            // Never start a second clarification while a confirmation is waiting.
+            if (_uiState.value.pendingSensitiveAction != null) return false
+            val kind = com.jarvisai.assistant.domain.cognitive.ClarificationEngine
+                .detectIncompleteCommand(text) ?: return false
+            // Complete commands are handled by the real parser, not clarification.
+            if (com.jarvisai.assistant.domain.IntentParser.parse(text) != com.jarvisai.assistant.domain.AssistantIntent.None) {
+                return false
+            }
+            respondToClarification(
+                clarificationEngine.start(kind, settings.language.code),
+                convId,
+                speakReply
+            )
+            return true
+        }
+        // A brand-new real command abandons the pending question instead of
+        // being mistaken for a recipient or message body.
+        if (com.jarvisai.assistant.domain.IntentParser.parse(text) != com.jarvisai.assistant.domain.AssistantIntent.None) {
+            clarificationEngine.cancel()
+            return false
+        }
+        respondToClarification(clarificationEngine.onAnswer(text), convId, speakReply)
+        return true
+    }
+
+    private suspend fun respondToClarification(
+        result: com.jarvisai.assistant.domain.cognitive.ClarificationResult,
+        convId: Long,
+        speakReply: Boolean
+    ) {
+        val message: String
+        var pendingAction: PendingSensitiveAction? = null
+        when (result) {
+            is com.jarvisai.assistant.domain.cognitive.ClarificationResult.NeedsSlot ->
+                message = result.question
+            is com.jarvisai.assistant.domain.cognitive.ClarificationResult.ReadyForConfirmation -> {
+                message = result.summary
+                pendingAction = when (result.pending.kind) {
+                    com.jarvisai.assistant.domain.cognitive.PendingCommandKind.CALL ->
+                        result.pending.recipient?.let { PendingSensitiveAction.Call(it) }
+                    com.jarvisai.assistant.domain.cognitive.PendingCommandKind.SMS ->
+                        result.pending.recipient?.let { recipient ->
+                            PendingSensitiveAction.Sms(recipient, result.pending.body.orEmpty())
+                        }
+                    com.jarvisai.assistant.domain.cognitive.PendingCommandKind.WHATSAPP_MESSAGE ->
+                        result.pending.recipient?.let { recipient ->
+                            PendingSensitiveAction.WhatsAppMessage(recipient, result.pending.body.orEmpty())
+                        }
+                    com.jarvisai.assistant.domain.cognitive.PendingCommandKind.OPEN_APP -> null
+                }
+                // Hand off to the confirmation dialog; the engine must not keep
+                // the completed command as if it were still waiting for an answer.
+                clarificationEngine.reset()
+            }
+            is com.jarvisai.assistant.domain.cognitive.ClarificationResult.Cancelled -> message = result.message
+            is com.jarvisai.assistant.domain.cognitive.ClarificationResult.Expired -> message = result.message
+            is com.jarvisai.assistant.domain.cognitive.ClarificationResult.Rejected -> message = result.reason
+        }
+        chatRepository.saveMessage(convId, "assistant", message, "Clarification")
+        if (pendingAction != null) {
+            _uiState.value = _uiState.value.copy(pendingSensitiveAction = pendingAction)
+        }
+        if (speakReply) {
+            voiceOutput.speak(message)
+        } else {
+            voiceRecognizer.markProcessingComplete()
+        }
     }
 
     override fun onCleared() {
