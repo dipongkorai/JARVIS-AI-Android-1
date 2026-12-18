@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.jarvisai.assistant.JarvisApplication
 import com.jarvisai.assistant.R
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
@@ -234,9 +237,9 @@ class FloatingOrbService : Service(),
         }
 
         // Provide the owners the ComposeView needs before it is attached to the window.
-        androidx.lifecycle.ViewTreeLifecycleOwner.set(view, this)
-        androidx.lifecycle.ViewTreeViewModelStoreOwner.set(view, this)
-        androidx.savedstate.ViewTreeSavedStateRegistryOwner.set(view, this)
+        view.setViewTreeLifecycleOwner(this)
+        view.setViewTreeViewModelStoreOwner(this)
+        view.setViewTreeSavedStateRegistryOwner(this)
         overlayLifecycle.currentState = androidx.lifecycle.Lifecycle.State.RESUMED
         view.setOnTouchListener { _, event -> handleTouch(event, params) }
         runCatching { windowManager.addView(view, params) }
