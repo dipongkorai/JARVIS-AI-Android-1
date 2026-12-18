@@ -31,6 +31,9 @@ object DeviceActionPolicy {
         is AssistantIntent.SaveNote,
         AssistantIntent.OpenOcrScanner,
         AssistantIntent.OpenQrScanner -> DeviceActionDisposition.RUNS_IN_UI
+        // Only reads the buffer of the already-authorized notification listener:
+        // it cannot grant itself access, so no confirmation or bypass is needed.
+        AssistantIntent.ReadNotifications -> DeviceActionDisposition.EXECUTE_DIRECTLY
         AssistantIntent.None -> DeviceActionDisposition.UNSUPPORTED
         else -> DeviceActionDisposition.EXECUTE_DIRECTLY
     }

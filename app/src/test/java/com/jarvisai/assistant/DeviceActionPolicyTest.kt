@@ -91,6 +91,15 @@ class DeviceActionPolicyTest {
         assertFalse(DeviceActionPolicy.allowsChain(steps))
     }
 
+    @Test fun notificationReadingIsDirectAndNeedsNoBypass() {
+        assertEquals(
+            DeviceActionDisposition.EXECUTE_DIRECTLY,
+            DeviceActionPolicy.disposition(AssistantIntent.ReadNotifications)
+        )
+        assertFalse(DeviceActionPolicy.requiresConfirmation(AssistantIntent.ReadNotifications))
+        assertNull(DeviceActionPolicy.nonExecutableReason(AssistantIntent.ReadNotifications))
+    }
+
     @Test fun callUsesDialerWhenPermissionMissingAndDirectCallWhenGranted() {
         assertEquals(CallLaunchMode.DIALER, DeviceActionPolicy.callLaunchMode(permissionGranted = false, target = "+15551234567"))
         assertEquals(CallLaunchMode.DIRECT_CALL, DeviceActionPolicy.callLaunchMode(permissionGranted = true, target = "+15551234567"))

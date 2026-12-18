@@ -13,6 +13,9 @@ sealed interface AssistantIntent {
     data object DecreaseBrightness : AssistantIntent
     data class Flashlight(val enabled: Boolean) : AssistantIntent
     data object BatteryStatus : AssistantIntent
+
+    /** Reads the notifications already captured by the authorized listener. */
+    data object ReadNotifications : AssistantIntent
     data object OpenWifiSettings : AssistantIntent
     data object OpenBluetoothSettings : AssistantIntent
     data object OpenYouTube : AssistantIntent
@@ -76,6 +79,15 @@ object IntentParser {
             // Battery
             containsAny(lower, "battery status", "battery level", "check battery", "ব্যাটারি কত", "बैटरी कितनी") ->
                 AssistantIntent.BatteryStatus
+
+            // Notification reading (existing authorized listener only; never requests new access)
+            containsAny(
+                lower,
+                "read my notifications", "read notifications", "check notifications",
+                "any notifications", "what notifications",
+                "নোটিফিকেশন পড়ো", "নোটিফিকেশন দেখাও",
+                "नोटिफिकेशन पढ़ो", "नोटिफिकेशन दिखाओ"
+            ) -> AssistantIntent.ReadNotifications
 
             // Settings Panels (Android 10+ compliant)
             containsAny(lower, "wifi settings", "open wifi", "wi-fi settings", "ওয়াইফাই সেটিংস") ->

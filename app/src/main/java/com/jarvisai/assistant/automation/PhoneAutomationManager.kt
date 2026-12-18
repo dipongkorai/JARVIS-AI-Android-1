@@ -101,6 +101,7 @@ class PhoneAutomationManager(
             AssistantIntent.DecreaseBrightness -> adjustBrightness(delta = -45)
             is AssistantIntent.Flashlight -> setFlashlight(intent.enabled)
             AssistantIntent.BatteryStatus -> readBatteryStatus()
+            AssistantIntent.ReadNotifications -> readRecentNotifications()
             AssistantIntent.OpenWifiSettings -> openWifiPanel()
             AssistantIntent.OpenBluetoothSettings -> openBluetoothSettings()
             AssistantIntent.OpenYouTube -> {
@@ -252,6 +253,29 @@ class PhoneAutomationManager(
         val tempC = tempTenths / 10f
         val stateLabel = if (charging) "Charging" else "Discharging"
         return AutomationOutcome(true, "Battery is at $pct% ($stateLabel, ${tempC}°C).")
+    }
+
+    /**
+     * Reads only what the authorized notification listener already captured.
+     * It never asks Android for more access and reports the real blocker.
+     */
+    fun readRecentNotifications(): AutomationOutcome {
+        if (!com.jarvisai.assistant.services.JarvisNotificationListenerService.connected.value) {
+            return AutomationOutcome(
+                false,
+                "Notification access is not enabled. Grant Notification Access in Android settings to let JARVIS read notifications."
+            )
+        }
+        val items = com.jarvisai.assistant.services.JarvisNotificationListenerService.recentNotifications.value
+        if (items.isEmpty()) {
+            return AutomationOutcome(false, "No notifications available right now.")
+        }
+        val spoken = items.take(5).joinToString(". ") { item ->
+            val app = item.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+            val body = item.title.ifBlank { item.text }.take(60)
+            "$app: $body"
+        }
+        return AutomationOutcome(true, "You have ${items.size} recent notifications. $spoken")
     }
 
     private fun openWifiPanel(): AutomationOutcome {

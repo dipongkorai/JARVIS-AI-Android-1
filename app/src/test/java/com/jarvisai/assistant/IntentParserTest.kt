@@ -100,4 +100,20 @@ class IntentParserTest {
         assertEquals("open YouTube", IntentParser.stripWakePhrase("Hey Jarvis, open YouTube", "Hey Jarvis"))
         assertEquals("রেলসে যাও", IntentParser.stripWakePhrase("Hey Jarvis রেলসে যাও", "Hey Jarvis"))
     }
+
+    @Test
+    fun parsesNotificationReadingInThreeLanguages() {
+        assertEquals(AssistantIntent.ReadNotifications, IntentParser.parse("read my notifications"))
+        assertEquals(AssistantIntent.ReadNotifications, IntentParser.parse("check notifications"))
+        assertEquals(AssistantIntent.ReadNotifications, IntentParser.parse("নোটিফিকেশন পড়ো"))
+        assertEquals(AssistantIntent.ReadNotifications, IntentParser.parse("नोटिफिकेशन पढ़ो"))
+    }
+
+    @Test
+    fun existingSensitiveFlowsStillParseWithConfirmation() {
+        // T4 must not regress call/SMS/WhatsApp/ alarm parsing.
+        assertTrue(IntentParser.parse("call Rahim") is AssistantIntent.CallContactConfirm)
+        assertTrue(IntentParser.parse("send sms to Rahim: hello") is AssistantIntent.SendSmsConfirm)
+        assertTrue(IntentParser.parse("open YouTube") == AssistantIntent.OpenYouTube)
+    }
 }
