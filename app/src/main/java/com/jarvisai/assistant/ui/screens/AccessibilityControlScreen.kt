@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.jarvisai.assistant.automation.JarvisAccessibilityService
 import com.jarvisai.assistant.permissions.PermissionDashboardHelper
 import com.jarvisai.assistant.ui.components.GlassCard
-import com.jarvisai.assistant.ui.components.JarvisColors
+import com.jarvisai.assistant.ui.theme.JarvisColors
 import com.jarvisai.assistant.ui.components.JarvisHudBackground
 import com.jarvisai.assistant.ui.components.JarvisTopBar
 import com.jarvisai.assistant.ui.components.PremiumPanel
