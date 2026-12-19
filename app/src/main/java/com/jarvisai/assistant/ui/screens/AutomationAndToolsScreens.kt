@@ -281,7 +281,7 @@ fun PermissionDashboardScreen(onBack: () -> Unit) {
         ) {
             JarvisTopBar(
                 title = "Permission Dashboard",
-                subtitle = "Runtime & Special Android Consent Status",
+                subtitle = "Actual runtime & special-access status",
                 onBack = onBack,
                 trailing = {
                     IconButton(onClick = { snap = PermissionDashboardHelper.snapshot(context) }) {
@@ -290,30 +290,36 @@ fun PermissionDashboardScreen(onBack: () -> Unit) {
                 }
             )
 
-            PermissionRowCard("Microphone (RECORD_AUDIO)", "Speech recognition & wake-word service", snap.microphoneGranted) {
+            PremiumPanel {
+                PremiumSectionHeader("Permission status", "Granted/not granted reflects current Android state. This does not silently request permissions.")
+                Spacer(Modifier.height(8.dp))
+                Text("Declared manifest permissions and currently granted permissions are different things. Use this dashboard to review real status and open Android settings when needed.", color = JarvisColors.TextSecondary, fontSize = 11.sp)
+            }
+
+            PermissionRowCard("Microphone (RECORD_AUDIO)", "Speech recognition & wake-word service", snap.microphoneGranted, "Runtime permission") {
                 runtimePermLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
             }
-            PermissionRowCard("Camera (CAMERA)", "Flashlight torch, OCR, and QR scanner", snap.cameraGranted) {
+            PermissionRowCard("Camera (CAMERA)", "Flashlight torch, OCR, and QR scanner", snap.cameraGranted, "Runtime permission") {
                 runtimePermLauncher.launch(arrayOf(Manifest.permission.CAMERA))
             }
-            PermissionRowCard("Notifications (POST_NOTIFICATIONS)", "Foreground voice & orb notifications", snap.notificationsGranted) {
+            PermissionRowCard("Notifications (POST_NOTIFICATIONS)", "Foreground voice & orb notifications", snap.notificationsGranted, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Runtime permission" else "Not required on this Android version") {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     runtimePermLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                 }
             }
-            PermissionRowCard("Phone Calls (CALL_PHONE)", "Direct dialing after confirmation dialog", snap.callPhoneGranted) {
+            PermissionRowCard("Phone Calls (CALL_PHONE)", "Direct dialing after confirmation dialog", snap.callPhoneGranted, "Runtime permission") {
                 runtimePermLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE))
             }
-            PermissionRowCard("Floating Overlay (SYSTEM_ALERT_WINDOW)", "Floating holographic orb above apps", snap.overlayGranted) {
+            PermissionRowCard("Floating Overlay (SYSTEM_ALERT_WINDOW)", "Floating holographic orb above apps", snap.overlayGranted, "Special access (Android settings)") {
                 PermissionDashboardHelper.openOverlaySettings(context)
             }
-            PermissionRowCard("Modify System Settings (WRITE_SETTINGS)", "Screen brightness control", snap.writeSettingsGranted) {
+            PermissionRowCard("Modify System Settings (WRITE_SETTINGS)", "Screen brightness control", snap.writeSettingsGranted, "Special access (Android settings)") {
                 PermissionDashboardHelper.openWriteSettings(context)
             }
-            PermissionRowCard("Accessibility Service (User Consent)", "Screenshot & power dialog global actions", snap.accessibilityEnabled) {
+            PermissionRowCard("Accessibility Service (User Consent)", "Screenshot & power dialog global actions", snap.accessibilityEnabled, "Special access (user-enabled service)") {
                 PermissionDashboardHelper.openAccessibilitySettings(context)
             }
-            PermissionRowCard("Notification Listener (Optional)", "Read recent notifications on demand", snap.notificationListenerEnabled) {
+            PermissionRowCard("Notification Listener (Optional)", "Read recent notifications on demand", snap.notificationListenerEnabled, "Special access (optional)") {
                 PermissionDashboardHelper.openNotificationListenerSettings(context)
             }
             Spacer(Modifier.height(16.dp))
@@ -326,6 +332,7 @@ private fun PermissionRowCard(
     title: String,
     desc: String,
     granted: Boolean,
+    accessType: String,
     onAction: () -> Unit
 ) {
     GlassCard {
@@ -333,9 +340,11 @@ private fun PermissionRowCard(
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Text(desc, fontSize = 12.sp, color = JarvisColors.TextSecondary)
+                Spacer(Modifier.height(2.dp))
+                Text(accessType, fontSize = 10.sp, color = JarvisColors.TextSecondary)
             }
             Spacer(Modifier.width(8.dp))
-            StatusPill(if (granted) "Granted" else "Needed", granted)
+            StatusPill(if (granted) "Granted" else "Not granted", granted)
         }
         if (!granted) {
             Spacer(Modifier.height(8.dp))

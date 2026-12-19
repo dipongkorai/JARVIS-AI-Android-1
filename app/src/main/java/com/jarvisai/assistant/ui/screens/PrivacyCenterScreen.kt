@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,9 @@ import com.jarvisai.assistant.presentation.PrivacyCenterViewModel
 import com.jarvisai.assistant.ui.components.GlassCard
 import com.jarvisai.assistant.ui.components.JarvisHudBackground
 import com.jarvisai.assistant.ui.components.JarvisTopBar
+import com.jarvisai.assistant.ui.components.PremiumPanel
+import com.jarvisai.assistant.ui.components.PremiumSectionHeader
+import com.jarvisai.assistant.ui.components.PremiumStatusChip
 import com.jarvisai.assistant.ui.theme.JarvisColors
 
 @Composable
@@ -62,20 +66,26 @@ fun PrivacyCenterScreen(
 
     JarvisHudBackground {
         Column(modifier = Modifier.fillMaxSize()) {
-            JarvisTopBar(title = "Data & Privacy Center", onBack = onBack)
+            JarvisTopBar(title = "Data & Privacy Center", subtitle = "Real consent, permissions, ledger and local-data controls", onBack = onBack)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                state.statusMessage?.let {
-                    GlassCard { Text(it, color = JarvisColors.TextPrimary) }
-                    Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PremiumStatusChip("FAILOVER ${state.failoverPolicy.name}", accent = if (state.failoverPolicy.name.contains("DISABLED", true)) JarvisColors.WarningAmber else JarvisColors.NeonCyan)
+                    PremiumStatusChip(if (state.microphoneGranted) "MIC GRANTED" else "MIC NOT GRANTED", accent = if (state.microphoneGranted) JarvisColors.SuccessGreen else JarvisColors.WarningAmber)
+                    PremiumStatusChip(if (state.wakeServiceRunning) "WAKE RUNNING" else "WAKE OFF", accent = if (state.wakeServiceRunning) JarvisColors.NeonCyan else JarvisColors.TextSecondary)
                 }
 
-                GlassCard {
-                    Text("CURRENT PRIVACY STATE", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextSecondary)
+                state.statusMessage?.let {
+                    GlassCard { Text(it, color = JarvisColors.TextPrimary) }
+                }
+
+                PremiumPanel {
+                    PremiumSectionHeader("Current privacy state", "Real provider/consent/service status")
                     Spacer(Modifier.height(8.dp))
                     Text("Active provider: ${state.activeProvider}", color = JarvisColors.TextPrimary)
                     Text("Configured model: ${state.activeModel}", color = JarvisColors.TextSecondary)
@@ -91,9 +101,8 @@ fun PrivacyCenterScreen(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                GlassCard {
-                    Text("VOICE / STT / TTS (MEASURED)", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextSecondary)
+                PremiumPanel {
+                    PremiumSectionHeader("Voice / STT / TTS", "Measured status from existing voice engine")
                     Spacer(Modifier.height(8.dp))
                     val v = state.voiceStatus
                     Text("TTS engine: ${v.engineLabel}", color = JarvisColors.TextPrimary)
@@ -105,9 +114,8 @@ fun PrivacyCenterScreen(
                     if (v.note.isNotBlank()) Text("Note: ${v.note}", color = JarvisColors.WarningAmber)
                 }
 
-                Spacer(Modifier.height(12.dp))
-                GlassCard {
-                    Text("PERMISSIONS (REAL STATUS)", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextSecondary)
+                PremiumPanel {
+                    PremiumSectionHeader("Permissions (real status)", "Declared purpose and current Android grant state")
                     Spacer(Modifier.height(8.dp))
                     state.permissions.forEach { p ->
                         Text("${p.name}: ${if (p.granted) "granted" else "not granted"}", color = if (p.granted) JarvisColors.TextPrimary else JarvisColors.WarningAmber)
@@ -118,9 +126,8 @@ fun PrivacyCenterScreen(
                     OutlinedButton(onClick = onOpenPermissionSettings) { Text("Open permission settings") }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                GlassCard {
-                    Text("ACTIVITY / RETENTION", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextSecondary)
+                PremiumPanel {
+                    PremiumSectionHeader("Activity / retention", "Privacy-safe ledger and local data summary")
                     Spacer(Modifier.height(8.dp))
                     val s = state.ledgerSummary
                     Text("Privacy-safe activity events: ${s.total}", color = JarvisColors.TextPrimary)
@@ -133,9 +140,8 @@ fun PrivacyCenterScreen(
                     OutlinedButton(onClick = onOpenActivityTimeline) { Text("Review activity history") }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                GlassCard {
-                    Text("EXPORT / DELETE (USER CONTROL)", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextSecondary)
+                PremiumPanel {
+                    PremiumSectionHeader("Export / delete (user control)", "Local-only controls; remote provider data cannot be deleted by JARVIS")
                     Spacer(Modifier.height(8.dp))
                     Text("Exports are privacy-safe/local. Third-party providers may retain data they processed; JARVIS cannot delete remote provider-side data.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))

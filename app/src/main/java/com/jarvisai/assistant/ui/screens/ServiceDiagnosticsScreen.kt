@@ -41,6 +41,9 @@ import com.jarvisai.assistant.services.WakeWordPolicy
 import com.jarvisai.assistant.ui.components.GlassCard
 import com.jarvisai.assistant.ui.components.JarvisHudBackground
 import com.jarvisai.assistant.ui.components.JarvisTopBar
+import com.jarvisai.assistant.ui.components.PremiumPanel
+import com.jarvisai.assistant.ui.components.PremiumSectionHeader
+import com.jarvisai.assistant.ui.components.PremiumStatusChip
 import com.jarvisai.assistant.ui.components.StatusPill
 import com.jarvisai.assistant.domain.cognitive.IntelligenceMode
 import com.jarvisai.assistant.domain.cognitive.ProviderSelectionPolicy
@@ -86,7 +89,7 @@ fun ServiceDiagnosticsScreen(
         ) {
             JarvisTopBar(
                 title = "Service Diagnostics",
-                subtitle = "Live background, voice and permission state",
+                subtitle = "Live background, voice, provider and permission state",
                 onBack = onBack,
                 trailing = {
                     IconButton(onClick = { refresh() }) {
@@ -95,7 +98,15 @@ fun ServiceDiagnosticsScreen(
                 }
             )
 
-            GlassCard(borderColor = JarvisColors.NeonCyan.copy(alpha = 0.5f)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PremiumStatusChip("WAKE ${wake.state.name}", accent = if (wake.state == AssistantServiceState.RUNNING) JarvisColors.SuccessGreen else if (wake.state == AssistantServiceState.PERMISSION_REQUIRED) JarvisColors.DangerRed else JarvisColors.WarningAmber)
+                PremiumStatusChip("ORB ${orb.state.name}", accent = if (orb.state == AssistantServiceState.RUNNING) JarvisColors.SuccessGreen else JarvisColors.TextSecondary)
+                PremiumStatusChip(if (voice.networkAvailable) "NETWORK ONLINE" else "NETWORK OFFLINE", accent = if (voice.networkAvailable) JarvisColors.NeonCyan else JarvisColors.WarningAmber)
+            }
+
+            PremiumPanel {
+                PremiumSectionHeader("Live diagnostics", "Real service/provider/voice/permission state. No fake uptime or health scores.")
+                Spacer(Modifier.height(8.dp))
                 DiagnosticsRow(
                     "Voice foreground service",
                     wake.state.name,
