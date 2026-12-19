@@ -286,6 +286,21 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        composable(JarvisRoutes.PHONE_CONTROL_CENTER) {
+                            PhoneAutomationDashboardScreen(
+                                automationViewModel = automationVm,
+                                onBack = { navController.popBackStack() },
+                                onOpenPermissions = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) { launchSingleTop = true } }
+                            )
+                        }
+
+                        composable(JarvisRoutes.AUTOMATION_HISTORY) {
+                            AutomationHistoryScreen(
+                                viewModel = koinViewModel(),
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
                         composable(JarvisRoutes.PERMISSION_DASHBOARD) {
                             PermissionDashboardScreen(
                                 onBack = { navController.popBackStack() }

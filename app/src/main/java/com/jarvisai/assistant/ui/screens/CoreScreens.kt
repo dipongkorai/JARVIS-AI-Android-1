@@ -971,6 +971,8 @@ fun ModuleLauncherScreen(
             JarvisRoutes.VOICE_ASSISTANT to Icons.Default.Mic,
             JarvisRoutes.HOLOGRAPHIC_ORB to Icons.Default.BlurCircular,
             JarvisRoutes.PHONE_AUTOMATION to Icons.Default.Tune,
+            JarvisRoutes.PHONE_CONTROL_CENTER to Icons.Default.Tune,
+            JarvisRoutes.AUTOMATION_HISTORY to Icons.Default.History,
             JarvisRoutes.PROVIDER_SETTINGS to Icons.Default.Hub,
             JarvisRoutes.API_KEY_MANAGEMENT to Icons.Default.VpnKey,
             JarvisRoutes.ELEVENLABS_SETTINGS to Icons.Default.GraphicEq,

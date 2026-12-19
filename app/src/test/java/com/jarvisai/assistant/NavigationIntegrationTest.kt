@@ -36,6 +36,8 @@ class NavigationIntegrationTest {
         JarvisRoutes.OCR_QR_TOOLS,
         JarvisRoutes.VISION_CAMERA,
         JarvisRoutes.WEB_RESEARCH,
+        JarvisRoutes.AUTOMATION_HISTORY,
+        JarvisRoutes.PHONE_CONTROL_CENTER,
         JarvisRoutes.ABOUT
     )
 
@@ -51,6 +53,8 @@ class NavigationIntegrationTest {
         assertTrue(routes.contains(JarvisRoutes.SERVICE_DIAGNOSTICS))
         assertTrue(routes.contains(JarvisRoutes.VISION_CAMERA))
         assertTrue(routes.contains(JarvisRoutes.PHONE_AUTOMATION))
+        assertTrue(routes.contains(JarvisRoutes.PHONE_CONTROL_CENTER))
+        assertTrue(routes.contains(JarvisRoutes.AUTOMATION_HISTORY))
     }
 
     @Test

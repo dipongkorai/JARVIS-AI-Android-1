@@ -60,7 +60,9 @@ import java.util.Locale
 @Composable
 fun ActivityTimelineScreen(
     viewModel: ActivityTimelineViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    title: String = "Activity Timeline",
+    subtitle: String = "Local privacy-safe audit · on-device only"
 ) {
     val context = LocalContext.current
     val events by viewModel.events.collectAsState()
@@ -109,8 +111,8 @@ fun ActivityTimelineScreen(
     JarvisHudBackground {
         Column(modifier = Modifier.fillMaxSize()) {
             JarvisTopBar(
-                title = "Activity Timeline",
-                subtitle = "Local privacy-safe audit · on-device only",
+                title = title,
+                subtitle = subtitle,
                 onBack = onBack
             )
             Column(

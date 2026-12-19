@@ -27,5 +27,7 @@ object JarvisRoutes {
     const val OCR_QR_TOOLS = "ocr_qr_tools"
     const val VISION_CAMERA = "vision_camera"
     const val WEB_RESEARCH = "web_research"
+    const val AUTOMATION_HISTORY = "automation_history"
+    const val PHONE_CONTROL_CENTER = "phone_control_center"
     const val ABOUT = "about"
 }
