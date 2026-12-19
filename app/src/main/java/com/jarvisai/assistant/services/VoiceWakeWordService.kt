@@ -74,11 +74,6 @@ class VoiceWakeWordService : LifecycleService() {
     private var followUpUntilMillis = 0L
     private var consecutiveRecoverableErrors = 0
 
-    private companion object {
-        const val MAX_CONSECUTIVE_RECOVERABLE_ERRORS = 5
-        const val MAX_BACKOFF_DELAY_MS = 8_000L
-    }
-
     override fun onCreate() {
         super.onCreate()
         ServiceStatusBus.updateWake(ServiceCommand.STOP, "Initializing")
@@ -631,6 +626,8 @@ class VoiceWakeWordService : LifecycleService() {
     }
 
     companion object {
+        private const val MAX_CONSECUTIVE_RECOVERABLE_ERRORS = 5
+        private const val MAX_BACKOFF_DELAY_MS = 8_000L
         const val ACTION_START = "com.jarvisai.assistant.action.START_WAKE"
         const val ACTION_PAUSE = "com.jarvisai.assistant.action.PAUSE_WAKE"
         const val ACTION_RESUME = "com.jarvisai.assistant.action.RESUME_WAKE"
