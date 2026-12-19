@@ -147,9 +147,15 @@ class S12EndToEndIntegrationTest {
         }
 
         val chunks = repo.sendPromptStreaming(convId, "Editor").toList()
+        // S12.6: SourceSelected carries the actual responding provider (never fabricated).
+        val source = chunks.filterIsInstance<StreamChunk.SourceSelected>().single()
+        assertEquals("openai", source.providerId)
+        assertEquals("OpenAI", source.providerName)
+        assertEquals("gpt-4o-mini", source.model)
+        assertEquals(false, source.failoverUsed)
         assertEquals(
             listOf(StreamChunk.Token("Hi"), StreamChunk.Token(" there"), StreamChunk.Completed),
-            chunks
+            chunks.filterNot { it is StreamChunk.SourceSelected }
         )
         assertEquals(listOf("gpt-4o-mini"), capturedModels)
 
@@ -168,6 +174,8 @@ class S12EndToEndIntegrationTest {
         configureCloud(AiProviderType.OPENAI, AiProviderType.GROQ)
         settingsStore.setProviderModel(AiProviderType.OPENAI, "m1")
         settingsStore.setProviderModel(AiProviderType.GROQ, "m2")
+        // S12.6: cross-provider failover requires explicit user consent.
+        settingsStore.setProviderFailoverPolicy(com.jarvisai.assistant.data.preferences.ProviderFailoverPolicy.CONSENTED_CLOUD_FAILOVER)
         val repo = newRepo(mockClient)
         val convId = repo.createConversation("Test", AiProviderType.OPENAI, "m1")
 
@@ -189,7 +197,12 @@ class S12EndToEndIntegrationTest {
         }
 
         val chunks = repo.sendPromptStreaming(convId, "hello").toList()
-        assertEquals(listOf(StreamChunk.Token("Hi"), StreamChunk.Completed), chunks)
+        val source = chunks.filterIsInstance<StreamChunk.SourceSelected>().single()
+        assertEquals("groq", source.providerId)
+        assertEquals("Groq", source.providerName)
+        assertEquals("m2", source.model)
+        assertEquals(true, source.failoverUsed)
+        assertEquals(listOf(StreamChunk.Token("Hi"), StreamChunk.Completed), chunks.filterNot { it is StreamChunk.SourceSelected })
         assertEquals(listOf("m1", "m2"), capturedModels)
     }
 
@@ -208,9 +221,13 @@ class S12EndToEndIntegrationTest {
         )
 
         val chunks = repo.sendPromptStreaming(convId, "hello").toList()
+        val source = chunks.filterIsInstance<StreamChunk.SourceSelected>().single()
+        assertEquals("termux_local", source.providerId)
+        assertEquals("llama-3.3", source.model)
+        assertEquals(false, source.failoverUsed)
         assertEquals(
             listOf(StreamChunk.Token("Hi"), StreamChunk.Token(" there"), StreamChunk.Completed),
-            chunks
+            chunks.filterNot { it is StreamChunk.SourceSelected }
         )
 
         val firstRequest = server.takeRequest()

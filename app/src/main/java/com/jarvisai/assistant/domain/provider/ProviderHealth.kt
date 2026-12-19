@@ -31,6 +31,7 @@ object ProviderFailureClassifier {
         if (httpCode != null) {
             when {
                 httpCode == 401 || httpCode == 403 -> return ProviderFailureKind.AUTHENTICATION
+                httpCode == 408 -> return ProviderFailureKind.TIMEOUT
                 httpCode == 429 -> return ProviderFailureKind.RATE_LIMIT
                 httpCode == 400 || httpCode == 422 -> return ProviderFailureKind.INVALID_REQUEST
                 httpCode in 500..599 -> return ProviderFailureKind.SERVER_ERROR
@@ -43,27 +44,39 @@ object ProviderFailureClassifier {
                 ProviderFailureKind.CANCELLED
             m.contains("authentication failed") || m.contains("http 401") || m.contains("http 403") ||
                 m.contains("unauthorized") || m.contains("invalid api key") ||
+                m.contains("missing api key") || m.contains("api key not configured") ||
+                m.contains("no api key") ||
                 m.contains("check your api key") -> ProviderFailureKind.AUTHENTICATION
+            m.contains("http 408") || m.contains("request timeout") ->
+                ProviderFailureKind.TIMEOUT
             m.contains("rate limit") || m.contains("too many requests") ||
                 m.contains("http 429") -> ProviderFailureKind.RATE_LIMIT
             m.contains("timed out") || m.contains("timeout") || m.contains("time out") ->
                 ProviderFailureKind.TIMEOUT
             m.contains("http 400") || m.contains("http 422") || m.contains("invalid request") ||
-                m.contains("bad request") -> ProviderFailureKind.INVALID_REQUEST
+                m.contains("bad request") || m.contains("malformed") ->
+                ProviderFailureKind.INVALID_REQUEST
             m.contains("http 5") || m.contains("server error") || m.contains("internal server") ||
                 m.contains("service unavailable") || m.contains("bad gateway") ||
                 m.contains("gateway timeout") -> ProviderFailureKind.SERVER_ERROR
             m.contains("cleartext") || m.contains("endpoint is required") ||
                 m.contains("endpoint must") || m.contains("endpoint scheme") ||
-                m.contains("endpoint is not a valid") || m.contains("missing a host") ->
+                m.contains("endpoint is not a valid") || m.contains("missing a host") ||
+                m.contains("endpoint rejected") || m.contains("unsupported provider") ||
+                m.contains("unsupported model") ->
+                ProviderFailureKind.CONFIGURATION
+            // Unsupported/missing model is a configuration/request problem, not a transient transport failure.
+            m.contains("model not found") || m.contains("no such model") ||
+                m.contains("unsupported model") || m.contains("unknown model") ||
+                m.contains("no models") || m.contains("no model configured") ->
                 ProviderFailureKind.CONFIGURATION
             m.contains("connection refused") || m.contains("connection reset") ||
                 m.contains("failed to connect") || m.contains("unable to resolve") ||
                 m.contains("no address") || m.contains("network is unreachable") ||
-                m.contains("streaming connection interrupted") || m.contains("connection interrupted") ||
-                m.contains("unavailable") || m.contains("http 404") ||
-                m.contains("model not found") || m.contains("no such model") ||
-                m.contains("no models") -> ProviderFailureKind.CONNECTION
+                m.contains("streaming connection interrupted") || m.contains("connection interrupted") ->
+                ProviderFailureKind.CONNECTION
+            m.contains("http 404") ->
+                ProviderFailureKind.CONFIGURATION
             else -> ProviderFailureKind.UNKNOWN
         }
     }
@@ -76,11 +89,12 @@ object ProviderFailureClassifier {
             kind == ProviderFailureKind.CONNECTION
 
     /**
-     * Moving to the next already-configured provider is allowed for any real
-     * provider failure before the first token. User cancellation is terminal.
+     * Cross-provider failover is allowed only for clearly retryable transient
+     * failures before the first token. It is never allowed for cancellation,
+     * auth/config/request errors, unsupported/missing model, endpoint rejection,
+     * or unknown failures (conservative: do not send content to another provider).
      */
-    fun allowsFailover(kind: ProviderFailureKind): Boolean =
-        kind != ProviderFailureKind.CANCELLED
+    fun allowsFailover(kind: ProviderFailureKind): Boolean = isRetryable(kind)
 }
 
 enum class ProviderHealthStatus {

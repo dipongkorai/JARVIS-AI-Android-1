@@ -679,12 +679,14 @@ class ChatViewModel(
             streamJob = viewModelScope.launch {
                 var assistantPersisted = false
                 var streamOutcomeRecorded = false
+                var actualProviderName: String? = null
+                var actualModel: String? = null
                 fun recordStreamOutcome(kind: TurnOutcomeKind) {
                     if (streamOutcomeRecorded) return
                     streamOutcomeRecorded = true
                     recordOutcome(kind, effectiveLanguageCode)
                 }
-                suspend fun saveAssistantOnce(content: String, providerName: String) {
+                suspend fun saveAssistantOnce(content: String, providerName: String?) {
                     withContext(NonCancellable) {
                         if (assistantPersisted) return@withContext
                         assistantPersisted = true
@@ -704,6 +706,10 @@ class ChatViewModel(
                     } else null
                     chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext, skillContext = skillContext).collect { chunk ->
                         when (chunk) {
+                            is StreamChunk.SourceSelected -> {
+                                actualProviderName = chunk.providerName
+                                actualModel = chunk.model
+                            }
                             is StreamChunk.Token -> {
                                 accumulated.append(chunk.text)
                                 _uiState.value = _uiState.value.copy(
@@ -718,7 +724,8 @@ class ChatViewModel(
                                         personalization,
                                         effectiveLanguageCode
                                     )
-                                    saveAssistantOnce(finalReply, settings.activeProvider.displayName)
+                                    // Attribute to the actual responding provider (never the configured active provider).
+                                    saveAssistantOnce(finalReply, actualProviderName)
                                     recordStreamOutcome(streamOutcomeKind)
                                     _uiState.value = _uiState.value.copy(
                                         isGenerating = false,
@@ -738,7 +745,7 @@ class ChatViewModel(
                                 val partialText = accumulated.toString()
                                 if (chunk.kind == ProviderFailureKind.CANCELLED) {
                                     if (partialText.isNotBlank()) {
-                                        saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                                        saveAssistantOnce(interruptedPartial(), actualProviderName)
                                     }
                                     recordStreamOutcome(TurnOutcomeKind.CANCELLED)
                                     _uiState.value = _uiState.value.copy(
@@ -754,7 +761,7 @@ class ChatViewModel(
                                     voiceRecognizer.markProcessingComplete()
                                 } else if (partialText.isNotBlank()) {
                                     // Never discard tokens already streamed to the user.
-                                    saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                                    saveAssistantOnce(interruptedPartial(), actualProviderName)
                                     recordStreamOutcome(TurnOutcomeKind.INTERRUPTED)
                                     _uiState.value = _uiState.value.copy(
                                         isGenerating = false,
@@ -804,7 +811,7 @@ class ChatViewModel(
                     val partialText = accumulated.toString()
                     if (generationCancelRequested) {
                         if (partialText.isNotBlank() && !assistantPersisted) {
-                            saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                            saveAssistantOnce(interruptedPartial(), actualProviderName)
                         }
                         withContext(NonCancellable) {
                             recordStreamOutcome(TurnOutcomeKind.CANCELLED)
@@ -823,7 +830,7 @@ class ChatViewModel(
                     } else {
                         if (partialText.isNotBlank() && !assistantPersisted) {
                             // Non-user teardown still preserves generated output instead of losing it.
-                            saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                            saveAssistantOnce(interruptedPartial(), actualProviderName)
                         }
                         recordStreamOutcome(
                             if (partialText.isNotBlank()) TurnOutcomeKind.INTERRUPTED else TurnOutcomeKind.CANCELLED
@@ -833,7 +840,7 @@ class ChatViewModel(
                 } catch (err: Exception) {
                     val partialText = accumulated.toString()
                     if (partialText.isNotBlank() && !assistantPersisted) {
-                        saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                        saveAssistantOnce(interruptedPartial(), actualProviderName)
                     }
                     withContext(NonCancellable) {
                         recordStreamOutcome(
@@ -1508,6 +1515,10 @@ class SettingsViewModel(
 
     fun setStreamingEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setStreamingEnabled(enabled) }
+    }
+
+    fun setProviderFailoverPolicy(policy: com.jarvisai.assistant.data.preferences.ProviderFailoverPolicy) {
+        viewModelScope.launch { settingsStore.setProviderFailoverPolicy(policy) }
     }
 
     fun setMemoryEnabled(enabled: Boolean) {

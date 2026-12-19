@@ -1,5 +1,6 @@
 package com.jarvisai.assistant.domain.provider
 
+import com.jarvisai.assistant.data.preferences.ProviderFailoverPolicy
 import com.jarvisai.assistant.providers.AiProviderType
 
 /**
@@ -38,6 +39,10 @@ data class ProviderRoutingDecision(
  *  - a loopback Termux endpoint is local and remains eligible without validated
  *    internet; remote/cloud providers require validated internet;
  *  - a cooling-down provider is skipped until its bounded cooldown expires;
+ *  - failover policy is explicit user consent (default DISABLED = no cross-provider
+ *    failover; LOCAL_ONLY = local loopback only; CONSENTED_CLOUD_FAILOVER = user
+ *    explicitly opted in to configured-provider failover, including cloud);
+ *  - configured API key / availability / connectivity never count as consent;
  *  - every provider appears at most once. Callers enforce a single attempt per
  *    provider per turn and never fail over after the first token.
  */
@@ -48,7 +53,8 @@ object ProviderRoutingPolicy {
         activeProvider: AiProviderType,
         internetAvailable: Boolean,
         health: Map<AiProviderType, ProviderHealthState> = emptyMap(),
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        failoverPolicy: ProviderFailoverPolicy = ProviderFailoverPolicy.DISABLED
     ): ProviderRoutingDecision {
         val orderedInputs = availability.sortedWith(
             compareBy<ProviderAvailability> { it.provider != activeProvider }
@@ -66,6 +72,24 @@ object ProviderRoutingPolicy {
                 continue
             }
             val localLoopback = item.provider == AiProviderType.TERMUX_LOCAL && item.loopbackEndpoint
+            val isActive = item.provider == activeProvider
+
+            // Explicit consent policy (privacy-safe default: no cross-provider failover).
+            when (failoverPolicy) {
+                ProviderFailoverPolicy.DISABLED -> if (!isActive) {
+                    skipped[item.provider] = "Cross-provider failover disabled by privacy setting"
+                    continue
+                }
+                ProviderFailoverPolicy.LOCAL_ONLY -> if (!localLoopback) {
+                    skipped[item.provider] = "Cloud provider blocked by Local-only privacy setting"
+                    continue
+                }
+                ProviderFailoverPolicy.CONSENTED_CLOUD_FAILOVER -> {
+                    // User explicitly opted in; configured candidates may be considered.
+                    // Cloud candidates remain subject to endpoint/credential/internet checks below.
+                }
+            }
+
             if (!internetAvailable && !localLoopback) {
                 skipped[item.provider] = "No validated internet"
                 continue
@@ -89,8 +113,9 @@ object ProviderRoutingPolicy {
         activeProvider: AiProviderType,
         internetAvailable: Boolean,
         health: Map<AiProviderType, ProviderHealthState> = emptyMap(),
-        nowMillis: Long = System.currentTimeMillis()
-    ): Boolean = decide(availability, activeProvider, internetAvailable, health, nowMillis).hasEligibleRoute
+        nowMillis: Long = System.currentTimeMillis(),
+        failoverPolicy: ProviderFailoverPolicy = ProviderFailoverPolicy.DISABLED
+    ): Boolean = decide(availability, activeProvider, internetAvailable, health, nowMillis, failoverPolicy).hasEligibleRoute
 
     /** Short safe summary for diagnostics; contains no credentials. */
     fun describe(decision: ProviderRoutingDecision): String =

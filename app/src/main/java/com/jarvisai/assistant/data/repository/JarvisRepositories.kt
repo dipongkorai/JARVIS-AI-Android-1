@@ -2,6 +2,7 @@ package com.jarvisai.assistant.data.repository
 
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.preferences.AssistantLanguage
+import com.jarvisai.assistant.data.preferences.ProviderFailoverPolicy
 import com.jarvisai.assistant.database.ConversationDao
 import com.jarvisai.assistant.database.ConversationEntity
 import com.jarvisai.assistant.database.MemoryDao
@@ -142,14 +143,21 @@ class ChatRepository(
 
     private fun noEligibleProviderMessage(
         activeProvider: AiProviderType,
-        skippedReasons: Map<AiProviderType, String>
+        skippedReasons: Map<AiProviderType, String>,
+        failoverPolicy: ProviderFailoverPolicy
     ): String {
         val activeReason = skippedReasons[activeProvider]
         return when {
+            activeReason != null && activeReason.contains("Cloud provider blocked", ignoreCase = true) ->
+                "Local-only mode is enabled. ${activeProvider.displayName} is a cloud provider and cannot be used unless you enable consented failover."
+            activeReason != null && activeReason.contains("Cross-provider failover disabled", ignoreCase = true) ->
+                "Automatic provider failover is disabled. Only the active provider (${activeProvider.displayName}) may be used."
             activeReason != null && activeReason.contains("No credential", ignoreCase = true) ->
                 "No API key configured for ${activeProvider.displayName}. Open API Key Management to add one."
             activeReason != null && activeReason.contains("Endpoint rejected", ignoreCase = true) ->
                 activeReason
+            activeReason != null && activeReason.contains("No validated internet", ignoreCase = true) ->
+                "No validated internet connection. Connect to the internet or use a local Termux loopback provider."
             skippedReasons.isEmpty() -> "No AI provider is configured."
             else -> "No eligible AI provider: " + skippedReasons.entries.joinToString("; ") {
                 "${it.key.displayName}: ${it.value}"
@@ -168,18 +176,20 @@ class ChatRepository(
     ): Flow<StreamChunk> = flow {
         val settings = settingsStore.settingsFlow.first()
         val activeProvider = settings.activeProvider
+        val failoverPolicy = settings.providerFailoverPolicy
         val internetAvailable = networkAvailability?.hasValidatedInternet() == true
         val decision = ProviderRoutingPolicy.decide(
             availability = snapshotProviderAvailability(),
             activeProvider = activeProvider,
             internetAvailable = internetAvailable,
             health = providerHealthMonitor.snapshot(),
-            nowMillis = System.currentTimeMillis()
+            nowMillis = System.currentTimeMillis(),
+            failoverPolicy = failoverPolicy
         )
         if (!decision.hasEligibleRoute) {
             emit(
                 StreamChunk.Failure(
-                    noEligibleProviderMessage(activeProvider, decision.skippedReasons),
+                    noEligibleProviderMessage(activeProvider, decision.skippedReasons, failoverPolicy),
                     ProviderFailureKind.CONFIGURATION
                 )
             )
@@ -305,6 +315,7 @@ class ChatRepository(
             var providerFailure: String? = null
             var providerFailureKind: ProviderFailureKind = ProviderFailureKind.UNKNOWN
             var emittedAnyToken = false
+            var sourceEmitted = false
             val startedNanos = System.nanoTime()
 
             models@ for ((modelIndex, candidateModel) in candidateModels.withIndex()) {
@@ -313,10 +324,26 @@ class ChatRepository(
                 var failed: String? = null
                 var failedKind: ProviderFailureKind? = null
                 var completed = false
+                suspend fun emitSourceOnce() {
+                    if (!sourceEmitted) {
+                        sourceEmitted = true
+                        emit(
+                            StreamChunk.SourceSelected(
+                                providerId = provider.id,
+                                providerName = provider.displayName,
+                                model = candidateModel,
+                                failoverUsed = routeIndex > 0
+                            )
+                        )
+                    }
+                }
                 if (settings.streamingEnabled && provider.supportsStreaming) {
                     llmChatClient.streamChat(candidateConfig, apiKey, dtoMessages).collect { chunk ->
                         when (chunk) {
                             is StreamChunk.Token -> {
+                                if (!emittedTokenThisModel) {
+                                    emitSourceOnce()
+                                }
                                 emittedTokenThisModel = true
                                 emittedAnyToken = true
                                 emit(chunk)
@@ -332,6 +359,7 @@ class ChatRepository(
                                     chunk.kind
                                 }
                             }
+                            is StreamChunk.SourceSelected -> Unit
                         }
                     }
                 } else {
@@ -340,6 +368,7 @@ class ChatRepository(
                     if (error is CancellationException) throw error
                     result.fold(
                         onSuccess = { fullText ->
+                            emitSourceOnce()
                             emittedTokenThisModel = true
                             emittedAnyToken = true
                             completed = true
@@ -353,6 +382,18 @@ class ChatRepository(
                 }
 
                 if (completed) {
+                    // Attribute the completion to the actual provider/model (even if no tokens were emitted).
+                    if (!sourceEmitted) {
+                        sourceEmitted = true
+                        emit(
+                            StreamChunk.SourceSelected(
+                                providerId = provider.id,
+                                providerName = provider.displayName,
+                                model = candidateModel,
+                                failoverUsed = routeIndex > 0
+                            )
+                        )
+                    }
                     val latencyMs = (System.nanoTime() - startedNanos) / 1_000_000L
                     providerHealthMonitor.recordSuccess(provider, latencyMs)
                     emit(StreamChunk.Completed)

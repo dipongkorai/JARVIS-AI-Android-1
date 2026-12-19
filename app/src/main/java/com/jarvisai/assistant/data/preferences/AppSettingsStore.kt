@@ -49,6 +49,30 @@ enum class AssistantAvatarMode {
     }
 }
 
+/**
+ * Explicit user-controlled provider failover policy.
+ *
+ * Default is DISABLED (privacy-safe): the active provider is used only; no
+ * prompt or conversation context is sent to another provider automatically.
+ * CONSENTED_CLOUD_FAILOVER is opt-in and means the user explicitly allows
+ * failover to other configured providers, including cloud providers, before the
+ * first token. LOCAL_ONLY restricts routing to the configured local loopback
+ * (Termux) provider; cloud providers are never used.
+ */
+enum class ProviderFailoverPolicy {
+    /** Privacy-safe default: no automatic cross-provider failover. */
+    DISABLED,
+    /** Only the configured local loopback provider may be used. No cloud. */
+    LOCAL_ONLY,
+    /** User explicitly consents to failover to other configured providers. */
+    CONSENTED_CLOUD_FAILOVER;
+
+    companion object {
+        fun fromStored(value: String?): ProviderFailoverPolicy =
+            entries.firstOrNull { it.name == value } ?: DISABLED
+    }
+}
+
 data class JarvisSettings(
     val onboardingCompleted: Boolean = false,
     val activeProvider: AiProviderType = AiProviderType.OPENAI,
@@ -81,7 +105,9 @@ data class JarvisSettings(
     val localNeuralServerUrl: String = "http://127.0.0.1:3002",
     val memoryEnabled: Boolean = true,
     val memoryRetentionDays: Int = 0,
-    val customSystemPrompt: String = ""
+    val customSystemPrompt: String = "",
+    /** Explicit consent/policy for cross-provider failover. Privacy-safe default: DISABLED. */
+    val providerFailoverPolicy: ProviderFailoverPolicy = ProviderFailoverPolicy.DISABLED
 )
 
 class AppSettingsStore(private val context: Context) {
@@ -117,6 +143,7 @@ class AppSettingsStore(private val context: Context) {
         val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
         val MEMORY_RETENTION_DAYS = intPreferencesKey("memory_retention_days")
         val CUSTOM_SYSTEM_PROMPT = stringPreferencesKey("custom_system_prompt")
+        val PROVIDER_FAILOVER_POLICY = stringPreferencesKey("provider_failover_policy")
 
         fun modelFor(providerId: String) = stringPreferencesKey("model_$providerId")
         val TERMUX_MODELS = stringPreferencesKey("termux_models")
@@ -154,7 +181,8 @@ class AppSettingsStore(private val context: Context) {
             localNeuralServerUrl = prefs[Keys.LOCAL_NEURAL_SERVER_URL] ?: "http://127.0.0.1:3002",
             memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
             memoryRetentionDays = prefs[Keys.MEMORY_RETENTION_DAYS] ?: 0,
-            customSystemPrompt = prefs[Keys.CUSTOM_SYSTEM_PROMPT] ?: ""
+            customSystemPrompt = prefs[Keys.CUSTOM_SYSTEM_PROMPT] ?: "",
+            providerFailoverPolicy = ProviderFailoverPolicy.fromStored(prefs[Keys.PROVIDER_FAILOVER_POLICY])
         )
     }
 
@@ -215,6 +243,10 @@ class AppSettingsStore(private val context: Context) {
         }
     }
 
+
+    suspend fun setProviderFailoverPolicy(policy: ProviderFailoverPolicy) {
+        context.dataStore.edit { it[Keys.PROVIDER_FAILOVER_POLICY] = policy.name }
+    }
     suspend fun setSystemVoiceName(name: String) {
         context.dataStore.edit { it[Keys.SYSTEM_VOICE_NAME] = name.trim() }
     }

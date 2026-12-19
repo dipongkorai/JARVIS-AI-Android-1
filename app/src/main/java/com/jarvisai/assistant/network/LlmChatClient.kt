@@ -35,6 +35,19 @@ sealed interface StreamChunk {
         val message: String,
         val kind: ProviderFailureKind = ProviderFailureKind.UNKNOWN
     ) : StreamChunk
+
+    /**
+     * Emitted by the repository when a provider has been selected for this turn
+     * (before tokens). Carries the actual responding provider/model so UI and
+     * persistence can attribute the assistant message correctly even after
+     * failover. Never fabricated: only emitted for a real selected route.
+     */
+    data class SourceSelected(
+        val providerId: String,
+        val providerName: String,
+        val model: String,
+        val failoverUsed: Boolean
+    ) : StreamChunk
 }
 
 class LlmChatClient(
@@ -169,7 +182,7 @@ class LlmChatClient(
                     val bodyString = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         val msg = extractErrorMessage(response.code, bodyString)
-                        if (response.code == 429 || response.code >= 500) {
+                        if (response.code == 408 || response.code == 429 || response.code >= 500) {
                             lastError = IOException(msg)
                         } else {
                             return@withContext Result.failure(IllegalStateException(msg))

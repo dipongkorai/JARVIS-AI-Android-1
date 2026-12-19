@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.jarvisai.assistant.R
 import com.jarvisai.assistant.data.preferences.AssistantLanguage
 import com.jarvisai.assistant.data.preferences.JarvisSettings
+import com.jarvisai.assistant.data.preferences.ProviderFailoverPolicy
 import com.jarvisai.assistant.database.MemoryFactEntity
 import com.jarvisai.assistant.domain.brain.PersonalityEngine
 import com.jarvisai.assistant.navigation.JarvisRoutes
@@ -177,6 +178,52 @@ fun AiProviderSettingsScreen(
                         onCheckedChange = { settingsViewModel.setStreamingEnabled(it) }
                     )
                 }
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = JarvisColors.BorderGlow.copy(alpha = 0.2f))
+                Spacer(Modifier.height(10.dp))
+                Text("PROVIDER FAILOVER (PRIVACY)", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Controls whether JARVIS may automatically try another configured provider when the active provider fails before the first token. " +
+                        "If cloud failover is enabled, the current prompt and eligible conversation context may be sent to another configured provider. " +
+                        "A configured API key is not consent. Default is Disabled.",
+                    fontSize = 12.sp,
+                    color = JarvisColors.TextSecondary
+                )
+                Spacer(Modifier.height(8.dp))
+
+                val policyOptions = listOf(
+                    ProviderFailoverPolicy.DISABLED to ("Disabled (recommended)" to "No automatic cross-provider failover. Only the active provider is used."),
+                    ProviderFailoverPolicy.LOCAL_ONLY to ("Local only" to "Only the configured local Termux loopback provider may be used. No cloud providers."),
+                    ProviderFailoverPolicy.CONSENTED_CLOUD_FAILOVER to ("Consented cloud failover" to "I explicitly allow failover to other configured providers, including cloud providers, before the first token.")
+                )
+                policyOptions.forEach { (policy, labels) ->
+                    val (title, desc) = labels
+                    val selected = settings.providerFailoverPolicy == policy
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { settingsViewModel.setProviderFailoverPolicy(policy) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { settingsViewModel.setProviderFailoverPolicy(policy) }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(title, color = if (selected) JarvisColors.NeonCyan else JarvisColors.TextPrimary, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(desc, fontSize = 11.sp, color = JarvisColors.TextSecondary)
+                        }
+                    }
+                }
+                Text(
+                    "Local-only does not guarantee offline speech recognition or TTS; speech capability depends on your device.",
+                    fontSize = 11.sp,
+                    color = JarvisColors.TextSecondary
+                )
             }
 
             Button(
