@@ -221,7 +221,7 @@ class PhoneAutomationManager(
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val current = audio.getStreamVolume(stream.streamType)
         val max = audio.getStreamMaxVolume(stream.streamType).coerceAtLeast(1)
-        return (current * 100) / max
+        return PhoneControlPolicy.streamLevelToPercent(current, max)
     }
 
     fun readVolumeStates(): List<VolumeState> {
@@ -229,7 +229,7 @@ class PhoneAutomationManager(
         return VolumeStream.values().map { stream ->
             val current = audio.getStreamVolume(stream.streamType)
             val max = audio.getStreamMaxVolume(stream.streamType).coerceAtLeast(1)
-            VolumeState(stream, (current * 100) / max, max, current)
+            VolumeState(stream, PhoneControlPolicy.streamLevelToPercent(current, max), max, current)
         }
     }
 
@@ -240,7 +240,7 @@ class PhoneAutomationManager(
     fun setVolumePercent(stream: VolumeStream, percent: Int): AutomationOutcome {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val max = audio.getStreamMaxVolume(stream.streamType)
-        val target = ((percent.coerceIn(0, 100) / 100f) * max).toInt()
+        val target = PhoneControlPolicy.percentToStreamLevel(percent, max)
         audio.setStreamVolume(stream.streamType, target, AudioManager.FLAG_SHOW_UI)
         val actual = getVolumePercent(stream)
         val outcome = AutomationOutcome(true, "${stream.label} volume set to $actual%.")
@@ -254,12 +254,23 @@ class PhoneAutomationManager(
         return AutomationOutcome(true, "$msg ($actual%).")
     }
 
-    fun getCurrentBrightnessPercent(): Int {
+    data class BrightnessState(val percent: Int, val autoMode: Boolean, val canWriteSettings: Boolean)
+
+    fun readBrightnessState(): BrightnessState {
         val raw = runCatching {
             Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
         }.getOrDefault(128)
-        return (raw * 100) / 255
+        val mode = runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
+        }.getOrDefault(Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        return BrightnessState(
+            percent = PhoneControlPolicy.brightnessRawToPercent(raw),
+            autoMode = mode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+            canWriteSettings = Settings.System.canWrite(context)
+        )
     }
+
+    fun getCurrentBrightnessPercent(): Int = readBrightnessState().percent
 
     fun setBrightnessPercent(percent: Int): AutomationOutcome {
         if (!Settings.System.canWrite(context)) {
@@ -269,7 +280,7 @@ class PhoneAutomationManager(
                 AutomationOutcome(false, "Allow 'Modify system settings' permission to adjust brightness.")
             )
         }
-        val clamped = ((percent.coerceIn(5, 100) / 100f) * 255).toInt()
+        val clamped = PhoneControlPolicy.brightnessPercentToRaw(percent)
         Settings.System.putInt(
             context.contentResolver,
             Settings.System.SCREEN_BRIGHTNESS_MODE,
