@@ -244,9 +244,7 @@ class ChatRepository(
             val endpointError = EndpointSecurity.validateEndpoint(baseConfig.effectiveBaseUrl)
             if (endpointError != null) {
                 providerHealthMonitor.recordFailure(provider, ProviderFailureKind.CONFIGURATION, endpointError)
-                lastFailure = endpointError
-                lastFailureKind = ProviderFailureKind.CONFIGURATION
-                if (routeIndex < decision.orderedRoutes.lastIndex) continue@routes
+                // Configuration/security failures must never trigger cross-provider failover.
                 emit(StreamChunk.Failure(endpointError, ProviderFailureKind.CONFIGURATION))
                 return@flow
             }
@@ -281,12 +279,10 @@ class ChatRepository(
                     settingsStore.setTermuxModels(discovered)
                 }
                 if (discovered.isEmpty()) {
-                    val message = "No Termux gateway models discovered. Fetch live models in provider settings first."
-                    providerHealthMonitor.recordFailure(provider, ProviderFailureKind.CONNECTION, message)
-                    lastFailure = message
-                    lastFailureKind = ProviderFailureKind.CONNECTION
-                    if (routeIndex < decision.orderedRoutes.lastIndex) continue@routes
-                    emit(StreamChunk.Failure(message, ProviderFailureKind.CONNECTION))
+                    val message = "No Termux gateway models discovered. Configure or fetch a valid Termux model in provider settings."
+                    // Empty discovery is a configuration issue, not a transient network failure.
+                    providerHealthMonitor.recordFailure(provider, ProviderFailureKind.CONFIGURATION, message)
+                    emit(StreamChunk.Failure(message, ProviderFailureKind.CONFIGURATION))
                     return@flow
                 }
                 val selected = modelOverride
@@ -303,9 +299,7 @@ class ChatRepository(
                 if (model.isBlank()) {
                     val message = "No model configured for ${provider.displayName}."
                     providerHealthMonitor.recordFailure(provider, ProviderFailureKind.CONFIGURATION, message)
-                    lastFailure = message
-                    lastFailureKind = ProviderFailureKind.CONFIGURATION
-                    if (routeIndex < decision.orderedRoutes.lastIndex) continue@routes
+                    // Missing model configuration must never trigger cross-provider failover.
                     emit(StreamChunk.Failure(message, ProviderFailureKind.CONFIGURATION))
                     return@flow
                 }
