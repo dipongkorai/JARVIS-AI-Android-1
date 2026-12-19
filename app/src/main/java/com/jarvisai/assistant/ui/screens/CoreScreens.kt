@@ -1083,6 +1083,8 @@ fun ChatScreen(
     val isSpeaking by chatViewModel.isSpeaking.collectAsState()
     val pendingMemory by chatViewModel.pendingMemoryCandidates.collectAsState()
     var input by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val timeFormat = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()) }
 
     DisposableEffect(chatViewModel) {
         onDispose { chatViewModel.stopVoiceCapture() }
@@ -1098,6 +1100,13 @@ fun ChatScreen(
                 chatViewModel.clearNavigationTrigger()
                 onNavigate(JarvisRoutes.OCR_QR_TOOLS)
             }
+        }
+    }
+
+    val totalItems = messages.size + if (uiState.isGenerating) 1 else 0
+    LaunchedEffect(totalItems, uiState.streamingBuffer) {
+        if (totalItems > 0) {
+            listState.animateScrollToItem((totalItems - 1).coerceAtLeast(0))
         }
     }
 
@@ -1143,7 +1152,7 @@ fun ChatScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             JarvisTopBar(
                 title = "AI Chat Console",
-                subtitle = "${settings.activeProvider.displayName} • ${if (settings.streamingEnabled) "SSE Streaming" else "Standard"}",
+                subtitle = "${settings.activeProvider.displayName} • ${if (settings.streamingEnabled) "Streaming" else "Standard"} • ${uiState.activeAgent.title}",
                 onBack = onBack,
                 trailing = {
                     Row {
@@ -1158,6 +1167,16 @@ fun ChatScreen(
                     }
                 }
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PremiumStatusChip(label = if (uiState.isGenerating) "THINKING" else "READY", accent = if (uiState.isGenerating) JarvisColors.WarningAmber else JarvisColors.SuccessGreen)
+                PremiumStatusChip(label = settings.activeProvider.displayName.uppercase(), accent = JarvisColors.NeonCyan)
+            }
 
             uiState.errorBanner?.let { err ->
                 GlassCard(
@@ -1186,6 +1205,7 @@ fun ChatScreen(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 12.dp),
@@ -1194,12 +1214,13 @@ fun ChatScreen(
             ) {
                 if (messages.isEmpty() && !uiState.isGenerating) {
                     item {
-                        GlassCard {
-                            Text("JARVIS ONLINE", style = MaterialTheme.typography.labelMedium)
-                            Spacer(Modifier.height(6.dp))
+                        PremiumPanel {
+                            PremiumSectionHeader("JARVIS Online", "Premium chat connected to your existing conversation engine")
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 "Ask anything, or try commands like:\n• \"Increase volume\" / \"Turn on flashlight\"\n• \"Search YouTube for space documentary\"\n• \"Research quantum computing\"\n• \"Take a note: Buy batteries\"",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JarvisColors.TextPrimary
                             )
                         }
                     }
@@ -1207,27 +1228,41 @@ fun ChatScreen(
 
                 items(messages, key = { it.id }) { msg ->
                     val isUser = msg.role == "user"
-                    GlassCard(
-                        borderColor = if (isUser) JarvisColors.ElectricPurple.copy(alpha = 0.6f) else JarvisColors.NeonCyan.copy(alpha = 0.45f)
-                    ) {
-                        Text(
-                            text = if (isUser) "YOU" else "JARVIS (${msg.providerName ?: "AI"})",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isUser) JarvisColors.ElectricPurple else JarvisColors.NeonCyan
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(msg.content, style = MaterialTheme.typography.bodyLarge)
+                    val bubbleColor = if (isUser) JarvisColors.ElectricPurple.copy(alpha = 0.6f) else JarvisColors.NeonCyan.copy(alpha = 0.45f)
+                    GlassCard(borderColor = bubbleColor) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (isUser) "YOU" else "JARVIS",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isUser) JarvisColors.ElectricPurple else JarvisColors.NeonCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = timeFormat.format(java.util.Date(msg.createdAt)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = JarvisColors.TextSecondary
+                            )
+                        }
+                        if (!isUser && !msg.providerName.isNullOrBlank()) {
+                            Text(msg.providerName ?: "", style = MaterialTheme.typography.labelSmall, color = JarvisColors.TextSecondary)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = JarvisColors.TextPrimary)
                     }
                 }
 
                 if (uiState.isGenerating) {
                     item {
                         GlassCard(borderColor = JarvisColors.NeonCyan) {
-                            Text("JARVIS (STREAMING...)", style = MaterialTheme.typography.labelMedium)
-                            Spacer(Modifier.height(4.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("JARVIS", style = MaterialTheme.typography.labelMedium, color = JarvisColors.NeonCyan, modifier = Modifier.weight(1f))
+                                PremiumStatusChip(label = "STREAMING", accent = JarvisColors.WarningAmber)
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 uiState.streamingBuffer.ifBlank { "Connecting to ${settings.activeProvider.displayName}..." },
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = JarvisColors.TextPrimary
                             )
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(
@@ -1282,7 +1317,17 @@ fun ChatScreen(
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("Message JARVIS...") },
-                    maxLines = 4
+                    maxLines = 4,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onSend = {
+                            if (input.isNotBlank() && !uiState.isGenerating) {
+                                val toSend = input
+                                input = ""
+                                chatViewModel.sendUserMessage(toSend, speakReply = false)
+                            }
+                        }
+                    )
                 )
 
                 Spacer(Modifier.width(6.dp))
@@ -1295,7 +1340,7 @@ fun ChatScreen(
                         chatViewModel.sendUserMessage(toSend, speakReply = false)
                     }
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = JarvisColors.NeonCyan)
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = if (input.isNotBlank() && !uiState.isGenerating) JarvisColors.NeonCyan else JarvisColors.TextSecondary)
                 }
             }
         }
