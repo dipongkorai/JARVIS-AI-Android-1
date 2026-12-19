@@ -19,6 +19,7 @@ import com.jarvisai.assistant.network.WebResearchClient
 import com.jarvisai.assistant.presentation.ActivityTimelineViewModel
 import com.jarvisai.assistant.presentation.AutomationViewModel
 import com.jarvisai.assistant.presentation.ChatViewModel
+import com.jarvisai.assistant.presentation.PrivacyCenterViewModel
 import com.jarvisai.assistant.presentation.ProductivityViewModel
 import com.jarvisai.assistant.presentation.SettingsViewModel
 import com.jarvisai.assistant.security.PersonalizationStore

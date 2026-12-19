@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -69,9 +70,9 @@ class PrivacyCenterViewModel(
     ) { settings, events, integrityWarning, voiceStatus, status ->
         PrivacyCenterUiState(
             activeProvider = settings.activeProvider.displayName,
-            activeModel = settings.providerModel.takeIf { it.isNotBlank() } ?: settings.activeProvider.defaultModel,
+            activeModel = settings.activeProvider.defaultModel,
             failoverPolicy = settings.providerFailoverPolicy,
-            webResearchAvailable = networkAvailability.isCurrentlyAvailable(),
+            webResearchAvailable = networkAvailability.hasValidatedInternet(),
             wakeServiceRunning = VoiceWakeWordService.isRunning.value,
             orbServiceRunning = FloatingOrbService.isRunning.value,
             microphoneGranted = isGranted(Manifest.permission.RECORD_AUDIO),
@@ -123,8 +124,10 @@ class PrivacyCenterViewModel(
 
     fun deleteConversationHistory() {
         viewModelScope.launch {
-            val conversations = kotlinx.coroutines.flow.first(chatRepository.observeConversations())
-            conversations.forEach { chatRepository.deleteConversation(it.id) }
+            val conversations = chatRepository.observeConversations().first()
+            for (conversation in conversations) {
+                chatRepository.deleteConversation(conversation.id)
+            }
             fileActionLedger.record(
                 ActionLedgerPolicy.eventForPrivacy("data_deleted", LedgerOutcome.SUCCEEDED, "conversation_history") ?: return@launch
             )
@@ -134,10 +137,14 @@ class PrivacyCenterViewModel(
 
     fun deleteNotesAndReminders() {
         viewModelScope.launch {
-            val notes = kotlinx.coroutines.flow.first(productivityRepository.observeNotes())
-            notes.forEach { productivityRepository.deleteNote(it) }
-            val reminders = kotlinx.coroutines.flow.first(productivityRepository.observeReminders())
-            reminders.forEach { productivityRepository.deleteReminder(it) }
+            val notes = productivityRepository.observeNotes().first()
+            for (note in notes) {
+                productivityRepository.deleteNote(note)
+            }
+            val reminders = productivityRepository.observeReminders().first()
+            for (reminder in reminders) {
+                productivityRepository.deleteReminder(reminder)
+            }
             fileActionLedger.record(
                 ActionLedgerPolicy.eventForPrivacy("data_deleted", LedgerOutcome.SUCCEEDED, "notes") ?: return@launch
             )
@@ -147,8 +154,10 @@ class PrivacyCenterViewModel(
 
     fun deleteMemoryFacts() {
         viewModelScope.launch {
-            val facts = kotlinx.coroutines.flow.first(productivityRepository.observeMemoryFacts())
-            facts.forEach { productivityRepository.deleteMemoryFact(it) }
+            val facts = productivityRepository.observeMemoryFacts().first()
+            for (fact in facts) {
+                productivityRepository.deleteMemoryFact(fact)
+            }
             fileActionLedger.record(
                 ActionLedgerPolicy.eventForPrivacy("data_deleted", LedgerOutcome.SUCCEEDED, "memory") ?: return@launch
             )

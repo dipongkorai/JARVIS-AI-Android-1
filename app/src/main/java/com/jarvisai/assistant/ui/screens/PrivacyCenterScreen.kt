@@ -96,12 +96,13 @@ fun PrivacyCenterScreen(
                     Text("VOICE / STT / TTS (MEASURED)", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextSecondary)
                     Spacer(Modifier.height(8.dp))
                     val v = state.voiceStatus
-                    Text("TTS engine: ${v.engineSummary}", color = JarvisColors.TextPrimary)
+                    Text("TTS engine: ${v.engineLabel}", color = JarvisColors.TextPrimary)
+                    Text("Voice: ${v.voiceName.ifBlank { "default" }}", color = JarvisColors.TextSecondary)
                     Text("Language: ${v.languageCode}", color = JarvisColors.TextSecondary)
-                    Text("Offline speech recognition: ${if (v.offlineSpeechAvailable) "available" else "not available"}", color = JarvisColors.TextSecondary)
-                    Text("Offline TTS: ${if (v.offlineTtsAvailable) "available" else "not available"}", color = JarvisColors.TextSecondary)
+                    Text("STT: ${v.sttSummary.ifBlank { "status unavailable" }}", color = JarvisColors.TextSecondary)
+                    Text("TTS offline fallback: ${v.ttsOfflineFallbackHint.ifBlank { "not reported" }}", color = JarvisColors.TextSecondary)
                     Text("Network: ${if (v.networkAvailable) "available" else "not available"}", color = JarvisColors.TextSecondary)
-                    v.lastIssue?.let { Text("Last issue: $it", color = JarvisColors.WarningAmber) }
+                    if (v.note.isNotBlank()) Text("Note: ${v.note}", color = JarvisColors.WarningAmber)
                 }
 
                 Spacer(Modifier.height(12.dp))

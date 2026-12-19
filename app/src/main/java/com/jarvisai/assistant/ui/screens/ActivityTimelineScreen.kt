@@ -339,6 +339,10 @@ private fun categoryLabel(category: LedgerCategory): String = when (category) {
     LedgerCategory.ACTION -> "Device action"
     LedgerCategory.CONFIRMATION -> "Confirmation"
     LedgerCategory.SKILL -> "Skill audit"
+    LedgerCategory.PROVIDER -> "Provider"
+    LedgerCategory.WEB_RESEARCH -> "Web research"
+    LedgerCategory.VOICE -> "Voice"
+    LedgerCategory.PRIVACY -> "Privacy"
 }
 
 private fun outcomeLabel(outcome: LedgerOutcome): String = when (outcome) {
