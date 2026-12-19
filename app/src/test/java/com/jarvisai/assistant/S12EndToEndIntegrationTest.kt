@@ -18,10 +18,9 @@ import com.jarvisai.assistant.providers.AiProviderType
 import com.jarvisai.assistant.providers.ProviderRuntimeConfig
 import com.jarvisai.assistant.security.PersonalizationStore
 import com.jarvisai.assistant.security.SecretStore
-import io.mockk.arg
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.answers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -136,9 +135,9 @@ class S12EndToEndIntegrationTest {
         val capturedMessages = mutableListOf<List<ChatMessageDto>>()
         val capturedModels = mutableListOf<String>()
         every { mockClient.streamChat(any(), any(), any()) } answers {
-            val cfg = arg<ProviderRuntimeConfig>()
+            val cfg = firstArg<ProviderRuntimeConfig>()
             capturedModels.add(cfg.model)
-            capturedMessages.add(arg<List<ChatMessageDto>>())
+            capturedMessages.add(thirdArg<List<ChatMessageDto>>())
             flowOf(
                 StreamChunk.Token("Hi"),
                 StreamChunk.Token(" there"),
@@ -173,11 +172,18 @@ class S12EndToEndIntegrationTest {
 
         val capturedModels = mutableListOf<String>()
         every { mockClient.streamChat(any(), any(), any()) } answers {
-            val cfg = arg<ProviderRuntimeConfig>()
+            val cfg = firstArg<ProviderRuntimeConfig>()
             capturedModels.add(cfg.model)
+            val failureFlow: Flow<StreamChunk> = flowOf(
+                StreamChunk.Failure("HTTP 500: primary failed", ProviderFailureKind.SERVER_ERROR)
+            )
+            val successFlow: Flow<StreamChunk> = flowOf(
+                StreamChunk.Token("Hi"),
+                StreamChunk.Completed
+            )
             when (cfg.model) {
-                "m1" -> flowOf(StreamChunk.Failure("HTTP 500: primary failed", ProviderFailureKind.SERVER_ERROR))
-                else -> flowOf(StreamChunk.Token("Hi"), StreamChunk.Completed)
+                "m1" -> failureFlow
+                else -> successFlow
             }
         }
 
