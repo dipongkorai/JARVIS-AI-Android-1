@@ -61,7 +61,7 @@ fun PremiumPanel(
                     listOf(
                         accent.copy(alpha = 0.08f),
                         JarvisPremiumTokens.Surface,
-                        JarvisColors.DarkBackground.copy(alpha = 0.92f)
+                        JarvisColors.Obsidian.copy(alpha = 0.92f)
                     )
                 )
             )
