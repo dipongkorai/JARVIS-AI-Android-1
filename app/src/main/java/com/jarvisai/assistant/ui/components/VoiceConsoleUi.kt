@@ -38,7 +38,6 @@ object VoiceConsoleUi {
         sessionPhase == VoiceSessionPhase.PROCESSING -> VoiceConsolePhase("PROCESSING", VoiceConsoleTone.THINKING)
         wakeState == AssistantServiceState.RUNNING -> VoiceConsolePhase("WAKE READY", VoiceConsoleTone.READY)
         wakeState == AssistantServiceState.PAUSED -> VoiceConsolePhase("PAUSED", VoiceConsoleTone.PAUSED)
-        wakeState == AssistantServiceState.ERROR -> VoiceConsolePhase("ERROR", VoiceConsoleTone.ALERT)
         wakeState == AssistantServiceState.PERMISSION_REQUIRED -> VoiceConsolePhase("PERMISSION", VoiceConsoleTone.ALERT)
         else -> VoiceConsolePhase("IDLE", VoiceConsoleTone.NEUTRAL)
     }
