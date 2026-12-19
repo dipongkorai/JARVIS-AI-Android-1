@@ -83,7 +83,7 @@ Legend: **IMPLEMENTED** (source-verified), **PARTIAL** (bounded form exists), **
 | 15 | Conversation Personality Profiles | PARTIAL | `Personalization`, `ProfessionalVoice`, custom system prompt. |
 | 16 | Offline Assistant Mode | PARTIAL | Offline routing with localized offline replies. |
 | 17 | AI Self-Diagnostics | PARTIAL | `ServiceDiagnosticsScreen`, `ServiceStatusBus`, `PermissionDashboardHelper`. |
-| 18 | Action Timeline and Audit History | MISSING | Conversation history exists; no action timeline. |
+| 18 | Action Timeline and Audit History | IMPLEMENTED | Local action/confirmation/Skill-audit timeline in `domain/activity/ActionLedger.kt`, `data/activity/FileActionLedger.kt`, `presentation/ActivityTimelineViewModel.kt`, `ui/screens/ActivityTimelineScreen.kt`; filters, real counts, safe JSON export, confirmed ledger-only clear, merged read-only Room Skill audit. Live provider/web/microphone events are outside this S11 local scope. |
 
 ## Section 6 — Complete visual redesign
 
@@ -117,7 +117,7 @@ Legend: **IMPLEMENTED** (source-verified), **PARTIAL** (bounded form exists), **
 | Offline/online indicator | IMPLEMENTED | Brain top-right badge from `NetworkAvailability`. |
 | Active agent | PARTIAL | Agent selectable in Chat; not surfaced as a dashboard element. |
 | Current task | PARTIAL | Live Activity card + progress while generating/working. |
-| Recent activity | PARTIAL | Tiles only; no chronological feed. |
+| Recent activity | IMPLEMENTED | `HomeDashboardScreen` chronological feed from real notes, conversations and `ActivityTimelineViewModel` audit events, with VIEW ALL to Activity Timeline. |
 | Memory shortcut | IMPLEMENTED | User Memory tile. |
 | Vision mode shortcut | IMPLEMENTED | Vision Camera tile. |
 
@@ -137,7 +137,7 @@ Legend: **IMPLEMENTED** (source-verified), **PARTIAL** (bounded form exists), **
 | Low-power animation mode | IMPLEMENTED | `lowPowerMode` setting; throttling in `HolographicBrain`/`JarvisReactorOrb`; frame pacing settings. |
 | Avoid memory leaks / unnecessary background processing | NEEDS_VERIFICATION | Lifecycle handling reviewed; no leak profiling run. |
 | Respect Android permission requirements | IMPLEMENTED | Manifest permissions, runtime gates, FGS type rules, `ManifestIntegrityTest`. |
-| Confirmation for sensitive actions | IMPLEMENTED | `CallContactConfirm`, `SendSmsConfirm`, `WhatsAppVideoCallConfirm`, `WhatsAppMessageConfirm`; `PendingSensitiveAction` + `SensitiveActionDialog`. |
+| Confirmation for sensitive actions | IMPLEMENTED | `CallContactConfirm`, `SendSmsConfirm`, `WhatsAppVideoCallConfirm`, `WhatsAppMessageConfirm`; `PendingSensitiveAction` + `SensitiveActionDialog`; pending/confirmed/cancelled transitions recorded in the privacy-safe local ledger without payloads. |
 | API keys out of APK source and Git history | IMPLEMENTED | `SecretStore` Keystore AES-256-GCM; README states no key values committed; `.gitignore` excludes keystores/jars/secrets.properties. |
-| Protect private memory and camera data | PARTIAL | Frames transient and never stored/uploaded; memory user-managed. |
-| User-controlled data deletion and export | PARTIAL | Deletion exists (notes, reminders, memory facts, voice profiles, conversations); export missing. |
+| Protect private memory and camera data | PARTIAL | Frames transient and never stored/uploaded; memory user-managed; Activity Timeline ledger stores only allowlisted labels/outcomes/timestamps and excludes prompts, messages, numbers, contacts, notes, queries and keys. |
+| User-controlled data deletion and export | PARTIAL | Deletion exists (notes, reminders, memory facts, voice profiles, conversations); memory JSON export exists; Activity Timeline provides safe JSON export and confirmed clear of only the local action ledger while preserving Skill audit rows. No full-database backup export. |

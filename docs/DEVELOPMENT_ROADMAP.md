@@ -16,7 +16,7 @@ This roadmap is based on the source tree reviewed on 2026-12-17. It distinguishe
 | Voice | Android speech recognition, wake-word/follow-up foreground service and measured multilingual TTS routing exist. | Offline speech recognition depends on the device recognition service and downloaded language pack; no bundled offline speech model. |
 | Proactive tasks | Notes, reminders, alarms, background notifications and command progress exist. | No general task monitor, recurring routines, calendar integration or proactive suggestion policy. |
 | Action verification | Automation returns outcomes and the app reports these; sensitive actions require confirmation. | No general post-action state verification or self-correction workflow across all tools. |
-| Privacy and security | Encrypted API keys, user-managed memory, permission dashboard and confirmation gates exist. | No privacy event ledger, per-agent data policy, memory export/retention controls or formal threat model. |
+| Privacy and security | Encrypted API keys, user-managed memory, permission dashboard, confirmation gates and the S11 local Action Timeline privacy ledger exist (fixed allowlisted labels/outcomes only; no prompts, messages, numbers, contacts, notes, queries or keys). | Live provider/web/microphone ledger events, per-agent data policy, full backup/retention controls and formal threat model remain open. |
 
 ## Delivery phases
 
@@ -69,8 +69,8 @@ Remaining in this phase:
 
 ### Phase 6 — Privacy, observability and release readiness
 
-- add a local privacy/activity ledger for provider, web, microphone, memory and action events, excluding raw credentials and defaulting to minimal content retention;
-- document a threat model, permissions, data flows, retention and recovery; add data export and deletion;
+- extend the implemented local action/confirmation/Skill-audit ledger to provider, web and microphone events, excluding raw credentials and defaulting to minimal content retention (S11 covers real device actions, sensitive confirmations and merged read-only Skill audit rows only);
+- document a threat model, permissions, data flows, retention and recovery; extend existing data export (memory JSON, S11 timeline JSON) and confirmed deletion beyond the current S11 local-ledger clear;
 - add integration tests for Android permissions, service recovery and action confirmation, then device tests across supported Android versions and Bengali/English speech configurations;
 - publish setup/build instructions and release only after CI and real-device acceptance pass.
 
