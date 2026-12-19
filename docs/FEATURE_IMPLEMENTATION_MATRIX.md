@@ -30,8 +30,8 @@ Legend: **IMPLEMENTED** (source-verified), **PARTIAL** (bounded form exists), **
 | Groq | PARTIAL | Enum entry in `providers/AiProviderConfig.kt`; OpenAI-compatible client. |
 | OpenRouter | IMPLEMENTED | Enum entry + OpenRouter headers in `network/LlmChatClient.kt`. |
 | Hugging Face models | MISSING | No HF models/clients. |
-| Automatic provider fallback | MISSING | Only same-provider retry (429/5xx) in `completeWithRetry`. |
-| Model health monitoring | MISSING | No health tracking; `/models` discovery is user-triggered only. |
+| Automatic provider fallback | IMPLEMENTED | Pre-token failover to other explicitly configured providers only (`ProviderRoutingPolicy`, `ChatRepository`); never after the first token; bounded cooldowns via `ProviderHealthMonitor`. |
+| Model health monitoring | IMPLEMENTED | `ProviderHealthMonitor` bounded cooldown/recovery (`domain/provider/ProviderHealth.kt`); tests `ProviderRoutingPolicyTest`, `ProviderHealthMonitor` usage in runtime tests. |
 | Network-aware routing | IMPLEMENTED | `NetworkAvailability` gates research/provider/voice routing (`CognitiveBrain.plan`, `VoiceRouting.choose`). |
 | Provider selection settings | IMPLEMENTED | `AppSettingsStore.activeProvider`, per-provider model/endpoint, settings screens/ViewModels; `ProviderConfigTest`. |
 
@@ -141,3 +141,18 @@ Legend: **IMPLEMENTED** (source-verified), **PARTIAL** (bounded form exists), **
 | API keys out of APK source and Git history | IMPLEMENTED | `SecretStore` Keystore AES-256-GCM; README states no key values committed; `.gitignore` excludes keystores/jars/secrets.properties. |
 | Protect private memory and camera data | PARTIAL | Frames transient and never stored/uploaded; memory user-managed; Activity Timeline ledger stores only allowlisted labels/outcomes/timestamps and excludes prompts, messages, numbers, contacts, notes, queries and keys. |
 | User-controlled data deletion and export | PARTIAL | Deletion exists (notes, reminders, memory facts, voice profiles, conversations); memory JSON export exists; Activity Timeline provides safe JSON export and confirmed clear of only the local action ledger while preserving Skill audit rows. No full-database backup export. |
+
+## Section 11 — Real Provider Intelligence, Streaming Control, Unified Brain & Conversation Memory (S12.1–S12.5)
+
+| Capability | Status | Evidence (file:test) |
+|---|---|---|
+| Pure `ProviderRoutingPolicy` with configured-provider ordering, cooldown skipping and loopback eligibility independent of internet | IMPLEMENTED | `app/src/main/java/com/jarvisai/assistant/domain/provider/ProviderRoutingPolicy.kt`; tests `ProviderRoutingPolicyTest` |
+| `ProviderHealthMonitor` with bounded cooldown (5s→5min cap) and cancellation-never-failure | IMPLEMENTED | `app/src/main/java/com/jarvisai/assistant/domain/provider/ProviderHealth.kt`; tests `ProviderRoutingPolicyTest` |
+| Separate failure classification (401/403/429/5xx/timeout/connection/cancellation) | IMPLEMENTED | `ProviderFailureClassifier`; tests `ProviderRoutingPolicyTest` |
+| Bounded first-token (25s) and idle (30s) streaming timeouts, monotonic deadlines | IMPLEMENTED | `StreamTimeoutPolicy`; used by `LlmChatClient.streamChat` |
+| `cancelGeneration()`; Stop Generation separate from Stop Speaking; partial output preserved, saved once, no duplicate assistant messages; cancellation never a provider failure | IMPLEMENTED | `ChatViewModel.cancelGeneration()`; tests `S12EndToEndIntegrationTest`, `KoinRuntimeTest`, S12 stage tests |
+| Shared Koin `CognitiveOrchestrator`/`CognitiveBrain`; real turn counting; outcome recording; read-only Room history restore; shared `MemoryEligibility` (approved + enabled + non-expired) | IMPLEMENTED | `domain/cognitive/CognitiveOrchestrator.kt`, `domain/brain/MemoryEligibility.kt`, `JarvisRepositories.kt`; tests `CognitiveIntelligenceS12Test`, `CognitiveMemoryRuntimeTest`, `KoinRuntimeTest` |
+| Bengali script under English settings: Bengali clarification/follow-up, speech language follows reply script | IMPLEMENTED | `BengaliIntelligence.effectiveLanguageCode`, `VoiceRouting.speechLanguageCode`, `ClarificationEngine`; tests `CognitiveIntelligenceS12Test`, `VoiceSecurityS12Test` |
+| Online TTS endpoint template expansion + `EndpointSecurity` validation (HTTPS always, loopback cleartext only) | IMPLEMENTED | `OnlineTtsClient.buildValidatedEndpointUrl`; tests `VoiceSecurityS12Test` |
+| ProactiveEngine / SpeechDeliveryPlanner remain unwired; diagnostics report inactive honestly | IMPLEMENTED (honest non-claim) | `ServiceDiagnosticsScreen`; tests `VoiceSecurityS12Test` |
+| S11 privacy ledger, Skills Center and secure execution preserved | IMPLEMENTED | unchanged; tests `ActionLedgerTest`, `FileActionLedgerTest`, `KoinRuntimeTest`, skill tests |

@@ -4,6 +4,7 @@ See [APP_WORKFLOW.md](APP_WORKFLOW.md) for the end-to-end workflow across chat, 
 See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for the source audit, current capability boundaries, and phased implementation criteria.
 See [BRAIN_ANIMATION.md](BRAIN_ANIMATION.md) for the Dashboard brain states, asset handling, and rendering/performance notes.
 See [S11_IMPLEMENTATION_REPORT.md](S11_IMPLEMENTATION_REPORT.md) for the local Action Timeline, privacy ledger contract and verification evidence.
+See [S12_IMPLEMENTATION_REPORT.md](S12_IMPLEMENTATION_REPORT.md) for the Real Provider Intelligence, Streaming Control & Response Recovery, Unified Brain & Conversation Memory, Bengali Intelligence/Voice/Security and integration verification.
 
 ## Identity & Aesthetic
 - **App Name:** JARVIS AI
@@ -40,7 +41,8 @@ See [S11_IMPLEMENTATION_REPORT.md](S11_IMPLEMENTATION_REPORT.md) for the local A
 
 ## Voice Chain at a Glance
 - Speech input: Android SpeechRecognizer with `bn-BD` first, then `en-US` and `hi-IN`.
-- Speech output: measured Android TTS (offline when a real on-device voice exists) → configured online TTS → optional ElevenLabs premium (only when explicitly enabled and keyed) → English fallback → honest `NONE`.
+- Speech output: measured Android TTS (offline when a real on-device voice exists) → configured online TTS (endpoint template expanded and validated through `EndpointSecurity`) → optional ElevenLabs premium (only when explicitly enabled and keyed) → English fallback → honest `NONE`.
+- Spoken language follows the reply's detected script (Bengali/Hindi) over the saved preference; offline speech input is never guaranteed by Android, and the diagnostics rows state measured capability only.
 
 ## Background Services at a Glance
 - `VoiceWakeWordService`: one microphone capture loop, microphone FGS only with permission, timed wake lock, pause/resume/restart, and status notification.

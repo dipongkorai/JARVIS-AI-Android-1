@@ -9,9 +9,9 @@ This roadmap is based on the source tree reviewed on 2026-12-17. It distinguishe
 | Android app foundation | Kotlin, Compose, MVVM, Koin, Room, DataStore and Android Keystore modules are in use. | Backend is not a separately deployed service; the Android app calls providers directly. |
 | Local command handling | `IntentParser`, allowlisted command chains, Android automation and sensitive-action confirmation exist. | The parser covers explicit phrases only; no general on-device semantic model or task planner. |
 | Cognitive routing | `CognitiveBrain` now routes recognized intents locally, research requests to web lookup, online chat to the configured provider, and unknown offline requests to a localized message. | Planning, tool selection, verification and correction are not yet a general agent loop. |
-| AI providers | Seven OpenAI-compatible providers, per-provider encrypted keys, model settings, streaming and retries exist. | No automatic provider failover, cost policy, provider health ranking or explicit cross-provider routing preference. |
+| AI providers | Seven OpenAI-compatible providers, per-provider encrypted keys, model settings, streaming and retries exist. | S12.1–S12.5 add pre-token failover to explicitly configured providers only (never after the first token), bounded provider health cooldowns, and separate failure classification (401/429/5xx/timeout/connection/cancellation). |
 | Agents | Research, Developer, Personal and Document prompt modes are selectable in chat. | Modes share one model/provider and are prompts, not isolated workers. Security and Device specialist modes are not present. |
-| Memory | Room stores conversations, notes, reminders and user-authored toggleable facts; selected facts can enter prompts. | No typed episodic, working, project or preference memory lifecycle, retrieval ranking, expiry, or memory review queue. No silent automatic fact capture. |
+| Memory | Room stores conversations, notes, reminders and user-authored toggleable facts; selected facts can enter prompts. | S12.3 adds the shared eligibility gate (user-approved, enabled, non-expired) for cloud, Termux and offline retrieval, real turn counting, outcome recording and read-only conversation history restore. |
 | Emotional intelligence | The system prompt requests warm, considerate replies and avoids claiming consciousness. | No explicit user-controlled emotion signals, feedback loop or tested adaptation policy. No emotion inference from camera/microphone. |
 | Voice | Android speech recognition, wake-word/follow-up foreground service and measured multilingual TTS routing exist. | Offline speech recognition depends on the device recognition service and downloaded language pack; no bundled offline speech model. |
 | Proactive tasks | Notes, reminders, alarms, background notifications and command progress exist. | No general task monitor, recurring routines, calendar integration or proactive suggestion policy. |
@@ -66,6 +66,10 @@ Remaining in this phase:
 - implement self-reflection as factual result comparison against tool output, not private chain-of-thought exposure or unsupported claims of self-awareness.
 
 **Acceptance:** tests establish quiet hours, opt-out, duplicate-notification suppression, feedback rollback and truthful action status.
+
+## S12 status (2026-12-19)
+
+S12.1–S12.5 are implemented on branch `s12-complete-intelligence`: provider routing policy, health monitor and pre-token failover; stop-generation control, bounded streaming timeouts and partial-response recovery; the shared cognitive orchestrator with conversation recovery and shared memory eligibility; Bengali-aware language handling for chat, speech and diagnostics; online TTS endpoint validation via `EndpointSecurity`; plus end-to-end integration tests for the complete provider streaming path, pre-token failover and Termux offline loopback. S11 behavior (privacy ledger, Skills Center, secure execution) is preserved. See `docs/S12_IMPLEMENTATION_REPORT.md`.
 
 ### Phase 6 — Privacy, observability and release readiness
 
