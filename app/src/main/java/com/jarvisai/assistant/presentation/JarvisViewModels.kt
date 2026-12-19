@@ -91,7 +91,9 @@ class ChatViewModel(
     private val webResearchClient: WebResearchClient,
     private val personalizationStore: PersonalizationStore,
     private val cognitiveBrain: CognitiveBrain,
-    private val networkAvailability: NetworkAvailability
+    private val networkAvailability: NetworkAvailability,
+    private val skillRegistry: com.jarvisai.assistant.domain.skills.SkillRegistry? = null,
+    private val skillExecution: com.jarvisai.assistant.domain.cognitive.SkillExecutionAdapter? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -289,6 +291,69 @@ class ChatViewModel(
             // Incomplete sensitive commands (send a message / call) are clarified
             // first; complete commands and ordinary chat fall through unchanged.
             if (handleClarificationTurn(text, convId, speakReply, settings)) return@launch
+
+            // S9.1: real Skill turn - discovery, guarded declarative execution,
+            // or untrusted prompt context. Never a parallel action executor.
+            var skillContext: String? = null
+            val registry = skillRegistry
+            if (registry != null) {
+                val installedSkills = runCatching { registry.observeAll().first() }.getOrDefault(emptyList())
+                if (installedSkills.isNotEmpty()) {
+                    val decision = com.jarvisai.assistant.domain.cognitive.SkillTurnRouter.decide(
+                        requestText = text,
+                        installed = installedSkills,
+                        parserHandlesRequest = com.jarvisai.assistant.domain.IntentParser.parse(text) != AssistantIntent.None
+                    )
+                    when (decision) {
+                        is com.jarvisai.assistant.domain.cognitive.SkillTurnDecision.UseContext ->
+                            skillContext = decision.context
+                        is com.jarvisai.assistant.domain.cognitive.SkillTurnDecision.Execute -> {
+                            val result = skillExecution?.execute(
+                                skillId = decision.skillId,
+                                skillVersion = decision.version,
+                                tool = decision.tool
+                            )
+                            when (result) {
+                                is com.jarvisai.assistant.domain.cognitive.SkillActionResult.Executed -> {
+                                    chatRepository.saveMessage(convId, "assistant", result.message, "Skill · ${decision.skillId}")
+                                    _uiState.value = _uiState.value.copy(statusBanner = result.message)
+                                    if (speakReply) voiceOutput.speak(result.message)
+                                    return@launch
+                                }
+                                is com.jarvisai.assistant.domain.cognitive.SkillActionResult.RequiresConfirmation -> {
+                                    // Reuse the existing confirmation dialog; never execute here.
+                                    val pending = when (val intent = result.intent) {
+                                        is AssistantIntent.CallContactConfirm -> PendingSensitiveAction.Call(intent.target)
+                                        is AssistantIntent.SendSmsConfirm -> PendingSensitiveAction.Sms(intent.recipient, intent.body)
+                                        is AssistantIntent.WhatsAppMessageConfirm -> PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body)
+                                        is AssistantIntent.WhatsAppVideoCallConfirm -> PendingSensitiveAction.WhatsAppVideoCall(intent.target)
+                                        else -> null
+                                    }
+                                    if (pending != null) {
+                                        val reply = "Please confirm the action in JARVIS before I continue."
+                                        chatRepository.saveMessage(convId, "assistant", reply, "Skill · ${decision.skillId}")
+                                        _uiState.value = _uiState.value.copy(pendingSensitiveAction = pending)
+                                        if (speakReply) voiceOutput.speak(reply)
+                                        return@launch
+                                    }
+                                }
+                                is com.jarvisai.assistant.domain.cognitive.SkillActionResult.Denied ->
+                                    _uiState.value = _uiState.value.copy(statusBanner = result.reason)
+                                is com.jarvisai.assistant.domain.cognitive.SkillActionResult.Unsupported ->
+                                    _uiState.value = _uiState.value.copy(
+                                        statusBanner = "${decision.skillId}: ${result.reason}"
+                                    )
+                                com.jarvisai.assistant.domain.cognitive.SkillActionResult.Cancelled -> {
+                                    _uiState.value = _uiState.value.copy(statusBanner = "Skill action cancelled")
+                                    return@launch
+                                }
+                                null -> Unit
+                            }
+                        }
+                        com.jarvisai.assistant.domain.cognitive.SkillTurnDecision.None -> Unit
+                    }
+                }
+            }
             cognitiveOrchestrator.observeUserTurn(text)
             // Persist JARVIS's own context; an LLM provider never owns this.
             runCatching {
@@ -531,7 +596,7 @@ class ChatViewModel(
                         onFailure = { "Live web search unavailable: ${it.message}. State that no live results were retrieved." }
                     )
                 } else null
-                chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext).collect { chunk ->
+                chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext, skillContext = skillContext).collect { chunk ->
                     when (chunk) {
                         is StreamChunk.Token -> {
                             accumulated.append(chunk.text)

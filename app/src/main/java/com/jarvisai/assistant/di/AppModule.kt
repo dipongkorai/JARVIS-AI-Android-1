@@ -128,7 +128,7 @@ val appModule = module {
     }
     single { VoiceOutputEngine(androidContext(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProductivityViewModel(get(), get(), get()) }
     viewModel { AutomationViewModel(get()) }

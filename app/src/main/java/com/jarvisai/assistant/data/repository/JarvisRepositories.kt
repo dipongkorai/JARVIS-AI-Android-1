@@ -96,7 +96,9 @@ class ChatRepository(
         userText: String,
         agent: AssistantAgent = AssistantAgent.PERSONAL,
         supplementalContext: String? = null,
-        modelOverride: String? = null
+        modelOverride: String? = null,
+        /** Delimited untrusted Skill context from SkillPromptContext (already capped). */
+        skillContext: String? = null
     ): Flow<StreamChunk> = flow {
         val settings = settingsStore.settingsFlow.first()
         val provider = settings.activeProvider
@@ -142,7 +144,8 @@ class ChatRepository(
             personalization = personalization,
             personality = personality,
             professionalBengaliVoice = settings.professionalBengaliVoice,
-            userText = userText
+            userText = userText,
+            skillContext = skillContext
         )
 
         val dtoMessages = buildList {
@@ -230,7 +233,8 @@ class ChatRepository(
         personalization: PersonalizationSettings,
         personality: PersonalityProfile,
         professionalBengaliVoice: Boolean,
-        userText: String
+        userText: String,
+        skillContext: String? = null
     ): String {
         val base = StringBuilder()
         base.append("You are JARVIS, a refined, intelligent, concise personal AI assistant. ")
@@ -267,8 +271,20 @@ class ChatRepository(
                 }
             }
         }
-        return base.toString().trim()
+        // Untrusted Skill context always comes AFTER trusted policy and is capped.
+        return appendUntrustedSkillContext(base.toString(), skillContext).trim()
     }
+}
+
+/**
+ * Appends the delimited untrusted Skill block after the trusted system policy.
+ * The Skill text can never grant tools or permissions: the execution adapter
+ * validates every action independently.
+ */
+internal fun appendUntrustedSkillContext(base: String, skillContext: String?): String {
+    if (skillContext.isNullOrBlank()) return base
+    val capped = skillContext.take(com.jarvisai.assistant.domain.cognitive.SkillPromptContext.MAX_CHARS)
+    return base + "\n" + capped + "\n"
 }
 
 private fun MemoryFactEntity.toDomainMemoryFact(): MemoryFact = MemoryFact(

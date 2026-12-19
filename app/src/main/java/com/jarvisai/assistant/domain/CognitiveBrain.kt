@@ -117,6 +117,17 @@ class CognitiveBrain {
         }
     }
 
+    /**
+     * S9.1: the Brain can request Skill discovery for a user request. It never
+     * executes anything by itself; the adapter and DeviceActionPolicy remain
+     * the authorities.
+     */
+    fun discoverSkills(
+        input: String,
+        installed: List<com.jarvisai.assistant.domain.skills.InstalledSkill>
+    ): com.jarvisai.assistant.domain.cognitive.SkillDiscoveryResult =
+        com.jarvisai.assistant.domain.cognitive.SkillDiscovery.discover(input, installed)
+
     private fun offlineMessage(languageCode: String): String = when {
         languageCode.startsWith("bn", ignoreCase = true) -> "ইন্টারনেট সংযোগ নেই। ফোনের সমর্থিত লোকাল কমান্ড ও সংরক্ষিত নোট ব্যবহার করতে পারি; AI উত্তর বা ওয়েব গবেষণার জন্য সংযোগ ফিরলে আবার চেষ্টা করুন।"
         languageCode.startsWith("hi", ignoreCase = true) -> "इंटरनेट उपलब्ध नहीं है। मैं समर्थित स्थानीय फ़ोन कमांड और सहेजे गए नोट इस्तेमाल कर सकता हूँ; AI उत्तर या वेब शोध के लिए कनेक्शन लौटने पर फिर कोशिश करें।"
