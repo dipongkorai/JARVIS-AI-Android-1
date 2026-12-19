@@ -10,7 +10,7 @@ import com.jarvisai.assistant.domain.skills.SkillCreator
 import com.jarvisai.assistant.domain.skills.SkillDraft
 import com.jarvisai.assistant.domain.skills.SkillImportResult
 import com.jarvisai.assistant.domain.skills.SkillManifest
-import com.jarvisai.assistant.domain.skills.SkillManifestParser
+import com.jarvisai.assistant.data.skills.SkillManifestParser
 import com.jarvisai.assistant.domain.skills.SkillPermission
 import com.jarvisai.assistant.domain.skills.SkillTool
 import com.jarvisai.assistant.domain.skills.SkillVersion
@@ -123,7 +123,7 @@ class SkillCenterViewModelRuntimeTest {
     @Test
     fun installedSkillsLoadFromTheRealRegistry() = runTest(dispatcher) {
         install("alpha-skill")
-        backgroundScope.launch { viewModel.installed.collect() }
+        backgroundScope.launch { viewModel.installed.collect { } }
         advanceUntilIdle()
 
         assertEquals(listOf("alpha-skill"), viewModel.installed.value.map { it.id })
@@ -138,7 +138,7 @@ class SkillCenterViewModelRuntimeTest {
         registry.recordExecution("alpha-skill", "success", "ok")
         registry.recordExecution("beta-skill", "failed", "boom")
         viewModel.refreshActivity()
-        backgroundScope.launch { viewModel.metrics.collect() }
+        backgroundScope.launch { viewModel.metrics.collect { } }
         advanceUntilIdle()
 
         val metrics = viewModel.metrics.value
@@ -285,7 +285,7 @@ class SkillCenterViewModelRuntimeTest {
         registry.recordExecution("alpha-skill", "success", "ok")
         registry.recordExecution("alpha-skill", "confirmation_required", "ask")
         viewModel.refreshActivity()
-        backgroundScope.launch { viewModel.metrics.collect() }
+        backgroundScope.launch { viewModel.metrics.collect { } }
         advanceUntilIdle()
 
         assertEquals(2, viewModel.activity.value.size)

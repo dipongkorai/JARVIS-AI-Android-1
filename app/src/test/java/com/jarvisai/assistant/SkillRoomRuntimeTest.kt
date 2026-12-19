@@ -6,7 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.jarvisai.assistant.data.skills.RoomSkillRegistry
 import com.jarvisai.assistant.database.JarvisDatabase
 import com.jarvisai.assistant.domain.skills.SkillManifest
-import com.jarvisai.assistant.domain.skills.SkillManifestParser
+import com.jarvisai.assistant.data.skills.SkillManifestParser
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
