@@ -133,9 +133,8 @@ class KoinRuntimeTest : KoinComponent {
         val ledger = get<ActionLedger>() as FileActionLedger
         val automationVm = AutomationViewModel(get<PhoneAutomationManager>())
 
-        val pendingCall = automationVm.runIntent(
-            AssistantIntent.CallContactConfirm("+15551234567")
-        ).pendingConfirmation
+        automationVm.runIntent(AssistantIntent.CallContactConfirm("+15551234567"))
+        val pendingCall = automationVm.lastOutcome.value?.pendingConfirmation
         assertNotNull(pendingCall)
         ledger.awaitIdle()
         val requestEvent = ledger.events.value.last()
@@ -151,9 +150,10 @@ class KoinRuntimeTest : KoinComponent {
         assertEquals(LedgerOutcome.CANCELLED, cancelledEvent.outcome)
         assertFalse(ActionLedgerJson.encodeEvent(cancelledEvent).contains("+15551234567"))
 
-        val pendingWhatsApp = automationVm.runIntent(
+        automationVm.runIntent(
             AssistantIntent.WhatsAppMessageConfirm("Secret Contact", "secret body")
-        ).pendingConfirmation
+        )
+        val pendingWhatsApp = automationVm.lastOutcome.value?.pendingConfirmation
         assertNotNull(pendingWhatsApp)
         ledger.awaitIdle()
         assertEquals("whatsapp_message_request", ledger.events.value.last().action)
