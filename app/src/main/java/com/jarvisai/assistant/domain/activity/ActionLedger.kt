@@ -257,6 +257,8 @@ object ActionLedgerPolicy {
         AssistantIntent.AccessibilityBack -> "accessibility_back"
         AssistantIntent.AccessibilityHome -> "accessibility_home"
         AssistantIntent.AccessibilityReadScreen -> "accessibility_read_screen"
+        is AssistantIntent.AccessibilityTypeText -> "accessibility_type_text"
+        is AssistantIntent.AccessibilityTapText -> "accessibility_tap_text"
         AssistantIntent.OpenOcrScanner -> "open_ocr_scanner"
         AssistantIntent.OpenQrScanner -> "open_qr_scanner"
         is AssistantIntent.CallContactConfirm -> "call_request"

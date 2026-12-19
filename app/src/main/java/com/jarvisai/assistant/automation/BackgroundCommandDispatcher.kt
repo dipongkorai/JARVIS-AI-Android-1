@@ -223,6 +223,8 @@ class BackgroundCommandDispatcher(
         AssistantIntent.AccessibilityBack -> "go back"
         AssistantIntent.AccessibilityHome -> "go home"
         AssistantIntent.AccessibilityReadScreen -> "read screen"
+        is AssistantIntent.AccessibilityTypeText -> "type text"
+        is AssistantIntent.AccessibilityTapText -> "tap ${intent.target}"
         AssistantIntent.OpenInstagram -> "open Instagram"
         AssistantIntent.OpenInstagramReels -> "open Instagram Reels"
         AssistantIntent.OpenOcrScanner -> "open OCR scanner"

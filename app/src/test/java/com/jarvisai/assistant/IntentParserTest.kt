@@ -125,6 +125,9 @@ class IntentParserTest {
         assertEquals(AssistantIntent.AccessibilityScrollUp, IntentParser.parse("উপরে স্ক্রল করো"))
         assertEquals(AssistantIntent.AccessibilityBack, IntentParser.parse("go back"))
         assertEquals(AssistantIntent.AccessibilityReadScreen, IntentParser.parse("read what's on my screen"))
+        assertEquals(AssistantIntent.AccessibilityTypeText("Hello"), IntentParser.parse("type this text: Hello"))
+        assertEquals(AssistantIntent.AccessibilityTapText("Search"), IntentParser.parse("tap Search"))
+        assertEquals(AssistantIntent.AccessibilityTapText("সার্চ"), IntentParser.parse("সার্চ বাটনে চাপ দাও"))
     }
 
     @Test

@@ -33,6 +33,8 @@ sealed interface AssistantIntent {
     data object AccessibilityBack : AssistantIntent
     data object AccessibilityHome : AssistantIntent
     data object AccessibilityReadScreen : AssistantIntent
+    data class AccessibilityTypeText(val text: String) : AssistantIntent
+    data class AccessibilityTapText(val target: String) : AssistantIntent
     data class CallContactConfirm(val target: String) : AssistantIntent
     data class SendSmsConfirm(val recipient: String, val body: String) : AssistantIntent
     data class LaunchAppByName(val appName: String) : AssistantIntent
@@ -153,8 +155,22 @@ object IntentParser {
                 AssistantIntent.AccessibilityBack
             containsAny(lower, "go home", "home screen", "হোমে যাও", "होम जाओ") ->
                 AssistantIntent.AccessibilityHome
-            containsAny(lower, "read screen", "read what's on screen", "what's on my screen", "what is on screen", "read visible text", "স্ক্রিনে কী লেখা আছে", "পড়ে শোনাও", "স্ক्रीन पढ़ो") ->
+            containsAny(lower, "read screen", "read what's on screen", "what's on my screen", "what is on screen", "read visible text", "স্ক্রিনে কী লেখা আছে", "পড়ে শোনাও", "स्क्रीन पढ़ो") ->
                 AssistantIntent.AccessibilityReadScreen
+            lower.startsWith("type this text:") || lower.startsWith("type text:") || lower.startsWith("টাইপ করো:") || lower.startsWith("लिखो:") -> {
+                val text = raw.substringAfter(":").trim()
+                if (text.isNotBlank()) AssistantIntent.AccessibilityTypeText(text) else AssistantIntent.None
+            }
+            lower.startsWith("tap ") || lower.startsWith("press ") || lower.startsWith("চাপ দাও ") || lower.startsWith("ট্যাপ করো ") -> {
+                val target = raw.substringAfter(" ").trim()
+                    .removeSuffix(" button").removeSuffix(" বাটনে").removeSuffix(" বাটন").trim()
+                if (target.isNotBlank()) AssistantIntent.AccessibilityTapText(target) else AssistantIntent.None
+            }
+            (lower.endsWith(" চাপ দাও") || lower.endsWith(" এ চাপ দাও") || lower.endsWith(" বাটনে চাপ দাও")) -> {
+                val target = raw.removeSuffix(" চাপ দাও").removeSuffix(" এ চাপ দাও").removeSuffix(" বাটনে চাপ দাও")
+                    .removeSuffix(" বাটনে").removeSuffix(" বাটন").trim()
+                if (target.isNotBlank()) AssistantIntent.AccessibilityTapText(target) else AssistantIntent.None
+            }
 
             // Scanners & Notes
             containsAny(lower, "scan text", "open ocr", "read text from camera") ->

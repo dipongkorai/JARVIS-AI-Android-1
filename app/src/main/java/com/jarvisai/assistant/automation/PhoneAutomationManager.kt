@@ -198,6 +198,8 @@ class PhoneAutomationManager(
             AssistantIntent.AccessibilityBack -> runAccessibilityGlobal("Back action sent.") { it.navigateBack() }
             AssistantIntent.AccessibilityHome -> runAccessibilityGlobal("Home action sent.") { it.navigateHome() }
             AssistantIntent.AccessibilityReadScreen -> runAccessibilityAction { it.readVisibleText() }
+            is AssistantIntent.AccessibilityTypeText -> runAccessibilityAction { it.typeIntoFocusedField(intent.text) }
+            is AssistantIntent.AccessibilityTapText -> runAccessibilityAction { it.tapByText(intent.target) }
             is AssistantIntent.CallContactConfirm -> AutomationOutcome(
                 success = true,
                 message = "Confirmation required before placing a call to ${intent.target}.",
