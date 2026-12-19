@@ -179,12 +179,12 @@ private fun SkillsDashboardPane(
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(Modifier.weight(1f), onClick = { onOpen(SkillCenterViewModel.Pane.INSTALLED) }) { Text("Manage") }
-        OutlinedButton(Modifier.weight(1f), onClick = { onOpen(SkillCenterViewModel.Pane.IMPORT) }) { Text("Import") }
+        Button(onClick = { onOpen(SkillCenterViewModel.Pane.INSTALLED) }, modifier = Modifier.weight(1f)) { Text("Manage") }
+        OutlinedButton(onClick = { onOpen(SkillCenterViewModel.Pane.IMPORT) }, modifier = Modifier.weight(1f)) { Text("Import") }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(Modifier.weight(1f), onClick = { onOpen(SkillCenterViewModel.Pane.CREATE) }) { Text("Create") }
-        OutlinedButton(Modifier.weight(1f), onClick = { onOpen(SkillCenterViewModel.Pane.ACTIVITY) }) { Text("Activity") }
+        OutlinedButton(onClick = { onOpen(SkillCenterViewModel.Pane.CREATE) }, modifier = Modifier.weight(1f)) { Text("Create") }
+        OutlinedButton(onClick = { onOpen(SkillCenterViewModel.Pane.ACTIVITY) }, modifier = Modifier.weight(1f)) { Text("Activity") }
     }
 }
 
@@ -297,8 +297,8 @@ private fun SkillDetailsPane(
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(Modifier.weight(1f), onClick = onUpdate) { Text("Update from source") }
-        OutlinedButton(Modifier.weight(1f), onClick = onUninstall) {
+        OutlinedButton(onClick = onUpdate, modifier = Modifier.weight(1f)) { Text("Update from source") }
+        OutlinedButton(onClick = onUninstall, modifier = Modifier.weight(1f)) {
             Text("Uninstall", color = JarvisColors.DangerRed)
         }
     }
@@ -461,10 +461,10 @@ private fun CreateSkillPane(
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(Modifier.weight(1f), onClick = { showPreview = !showPreview }) {
+            OutlinedButton(onClick = { showPreview = !showPreview }, modifier = Modifier.weight(1f)) {
                 Text(if (showPreview) "Hide preview" else "Preview")
             }
-            Button(Modifier.weight(1f), enabled = errors.isEmpty(), onClick = { onSave(draft) }) {
+            Button(onClick = { onSave(draft) }, modifier = Modifier.weight(1f), enabled = errors.isEmpty()) {
                 Text("Save draft")
             }
         }
