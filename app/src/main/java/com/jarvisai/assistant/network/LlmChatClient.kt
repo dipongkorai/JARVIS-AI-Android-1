@@ -1,14 +1,19 @@
 package com.jarvisai.assistant.network
 
 import com.google.gson.Gson
+import com.jarvisai.assistant.domain.provider.ProviderFailureClassifier
 import com.jarvisai.assistant.domain.provider.ProviderFailureKind
+import com.jarvisai.assistant.domain.provider.StreamTimeoutPolicy
 import com.jarvisai.assistant.providers.AiProviderType
 import com.jarvisai.assistant.providers.ProviderRuntimeConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -19,6 +24,9 @@ import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
 import okhttp3.sse.EventSources
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 sealed interface StreamChunk {
     data class Token(val text: String) : StreamChunk
@@ -38,11 +46,13 @@ class LlmChatClient(
     fun streamChat(
         config: ProviderRuntimeConfig,
         apiKey: String,
-        messages: List<ChatMessageDto>
+        messages: List<ChatMessageDto>,
+        firstTokenTimeoutMillis: Long = StreamTimeoutPolicy.DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
+        idleTimeoutMillis: Long = StreamTimeoutPolicy.DEFAULT_IDLE_TIMEOUT_MS
     ): Flow<StreamChunk> = callbackFlow {
         val endpointError = EndpointSecurity.validateEndpoint(config.effectiveBaseUrl)
         if (endpointError != null) {
-            trySend(StreamChunk.Failure(endpointError))
+            trySend(StreamChunk.Failure(endpointError, ProviderFailureKind.CONFIGURATION))
             close()
             return@callbackFlow
         }
@@ -61,13 +71,19 @@ class LlmChatClient(
             .build()
 
         val factory = EventSources.createFactory(okHttpClient)
-        var completed = false
+        val completed = AtomicBoolean(false)
+        val gotFirstToken = AtomicBoolean(false)
+        val activityDeadlineNanos = AtomicLong(
+            StreamTimeoutPolicy.deadlineNanos(System.nanoTime(), firstTokenTimeoutMillis)
+        )
+        val idleNanos = StreamTimeoutPolicy.toNanos(idleTimeoutMillis)
+        val sourceRef = AtomicReference<EventSource?>(null)
 
         val eventSource = factory.newEventSource(request, object : EventSourceListener() {
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
+                if (completed.get()) return
                 if (data == "[DONE]") {
-                    if (!completed) {
-                        completed = true
+                    if (completed.compareAndSet(false, true)) {
                         trySend(StreamChunk.Completed)
                         close()
                     }
@@ -77,28 +93,51 @@ class LlmChatClient(
                 val delta = chunk?.choices?.firstOrNull()?.delta
                 val tokenText = delta?.content ?: delta?.reasoningContent
                 if (!tokenText.isNullOrEmpty()) {
+                    if (completed.get()) return
+                    gotFirstToken.set(true)
+                    activityDeadlineNanos.set(System.nanoTime() + idleNanos)
                     trySend(StreamChunk.Token(tokenText))
                 }
             }
 
             override fun onClosed(eventSource: EventSource) {
-                if (!completed) {
-                    completed = true
+                if (completed.compareAndSet(false, true)) {
                     trySend(StreamChunk.Completed)
                 }
                 close()
             }
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                if (completed) return
-                completed = true
+                if (!completed.compareAndSet(false, true)) return
                 val detail = parseHttpError(response, t)
-                trySend(StreamChunk.Failure(detail))
+                val kind = ProviderFailureClassifier.classify(detail, response?.code)
+                trySend(StreamChunk.Failure(detail, kind))
                 close()
             }
         })
+        sourceRef.set(eventSource)
 
-        awaitClose { eventSource.cancel() }
+        val watchdog = launch(Dispatchers.Default) {
+            while (isActive && !completed.get()) {
+                val now = System.nanoTime()
+                val deadline = activityDeadlineNanos.get()
+                if (StreamTimeoutPolicy.hasExpired(deadline, now)) {
+                    if (completed.compareAndSet(false, true)) {
+                        val message = StreamTimeoutPolicy.failureMessage(gotFirstToken.get())
+                        sourceRef.get()?.cancel()
+                        trySend(StreamChunk.Failure(message, StreamTimeoutPolicy.failureKind()))
+                        close()
+                    }
+                    break
+                }
+                delay(StreamTimeoutPolicy.nextPollMillis(deadline, now))
+            }
+        }
+
+        awaitClose {
+            watchdog.cancel()
+            eventSource.cancel()
+        }
     }
 
     suspend fun completeWithRetry(
@@ -145,6 +184,8 @@ class LlmChatClient(
                         return@withContext Result.success(msgContent)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IOException) {
                 lastError = e
             } catch (e: Exception) {
@@ -162,7 +203,7 @@ class LlmChatClient(
         config: ProviderRuntimeConfig,
         apiKey: String
     ): Result<List<String>> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val endpointError = EndpointSecurity.validateEndpoint(config.effectiveBaseUrl)
             if (endpointError != null) error(endpointError)
             val url = "${config.effectiveBaseUrl}/models"
@@ -173,8 +214,12 @@ class LlmChatClient(
                     throw IllegalStateException(extractErrorMessage(response.code, body))
                 }
                 val list = gson.fromJson(body, ModelsListResponse::class.java)
-                list.data?.map { it.id }?.sorted().orEmpty()
+                Result.success(list.data?.map { it.id }?.sorted().orEmpty())
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

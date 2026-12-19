@@ -149,4 +149,19 @@ class ProviderRoutingPolicyTest {
         assertFalse(EndpointSecurity.isLoopbackEndpoint("https://api.openai.com/v1"))
         assertFalse(EndpointSecurity.isLoopbackEndpoint("not a url"))
     }
+
+    @Test
+    fun streamTimeoutPolicyBoundsFirstTokenAndIdleDistinctly() {
+        val start = 1_000_000_000L
+        val deadline = StreamTimeoutPolicy.deadlineNanos(start, StreamTimeoutPolicy.DEFAULT_FIRST_TOKEN_TIMEOUT_MS)
+        assertFalse(StreamTimeoutPolicy.hasExpired(deadline, start))
+        assertTrue(StreamTimeoutPolicy.hasExpired(deadline, deadline))
+        assertEquals(100L, StreamTimeoutPolicy.nextPollMillis(deadline, start))
+        assertEquals(5L, StreamTimeoutPolicy.nextPollMillis(start + 5_000_000L, start))
+        assertTrue(StreamTimeoutPolicy.nextPollMillis(deadline, deadline + 1L) >= 1L)
+        assertEquals(StreamTimeoutPolicy.MESSAGE_FIRST_TOKEN_TIMEOUT, StreamTimeoutPolicy.failureMessage(gotFirstToken = false))
+        assertEquals(StreamTimeoutPolicy.MESSAGE_IDLE_TIMEOUT, StreamTimeoutPolicy.failureMessage(gotFirstToken = true))
+        assertEquals(ProviderFailureKind.TIMEOUT, StreamTimeoutPolicy.failureKind())
+        assertTrue(StreamTimeoutPolicy.failureMessage(true).contains("idle", ignoreCase = true))
+    }
 }

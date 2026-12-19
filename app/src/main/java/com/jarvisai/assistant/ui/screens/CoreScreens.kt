@@ -1216,6 +1216,19 @@ fun ChatScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = JarvisColors.NeonCyan
                             )
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = { chatViewModel.cancelGeneration() },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = JarvisColors.DangerRed,
+                                    contentColor = JarvisColors.TextPrimary
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Stop, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Stop Generation")
+                            }
                         }
                     }
                 }
@@ -1419,6 +1432,23 @@ fun VoiceAssistantScreen(
                     Icon(Icons.Default.VolumeOff, contentDescription = null, tint = JarvisColors.TextPrimary)
                     Spacer(Modifier.width(8.dp))
                     Text(if (isSpeaking) "Interrupt Speech" else "Mute Speech", color = JarvisColors.TextPrimary)
+                }
+            }
+
+            if (uiState.isGenerating) {
+                Button(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    onClick = { chatViewModel.cancelGeneration() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = JarvisColors.DangerRed,
+                        contentColor = JarvisColors.TextPrimary
+                    )
+                ) {
+                    Icon(Icons.Default.Stop, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Stop Generation")
                 }
             }
 

@@ -1,6 +1,7 @@
 package com.jarvisai.assistant
 
 import com.google.gson.GsonBuilder
+import com.jarvisai.assistant.domain.provider.ProviderFailureKind
 import com.jarvisai.assistant.network.ChatMessageDto
 import com.jarvisai.assistant.network.LlmChatClient
 import com.jarvisai.assistant.network.StreamChunk
@@ -112,5 +113,28 @@ class LlmChatClientIntegrationTest {
 
         val models = client.fetchAvailableModels(config, "ds-key")
         assertEquals(listOf("deepseek-chat", "deepseek-reasoner"), models.getOrNull())
+    }
+
+    @Test
+    fun streamAuthFailureCarriesTypedClassification() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody("""{"error":{"message":"bad key"}}""")
+        )
+        val config = ProviderRuntimeConfig(
+            provider = AiProviderType.OPENAI,
+            model = "gpt-4o-mini",
+            customEndpoint = server.url("/v1").toString(),
+            hasApiKey = true
+        )
+        val chunks = client.streamChat(
+            config = config,
+            apiKey = "test-key",
+            messages = listOf(ChatMessageDto("user", "Hi"))
+        ).toList()
+        val failure = chunks.filterIsInstance<StreamChunk.Failure>().single()
+        assertEquals(ProviderFailureKind.AUTHENTICATION, failure.kind)
+        assertTrue(failure.message.contains("401"))
     }
 }

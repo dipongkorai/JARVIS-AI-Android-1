@@ -29,6 +29,8 @@ import com.jarvisai.assistant.domain.cognitive.CognitiveOrchestrator
 import com.jarvisai.assistant.domain.cognitive.LocalKnowledgeItem
 import com.jarvisai.assistant.domain.PersonalizationReply
 import com.jarvisai.assistant.domain.PersonalizationSettings
+import com.jarvisai.assistant.domain.provider.ProviderFailureClassifier
+import com.jarvisai.assistant.domain.provider.ProviderFailureKind
 import com.jarvisai.assistant.network.EndpointSecurity
 import com.jarvisai.assistant.network.ElevenLabsClient
 import com.jarvisai.assistant.network.ElevenLabsRemoteVoice
@@ -55,8 +57,11 @@ import com.jarvisai.assistant.voice.VoiceOutputEngine
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
 import com.jarvisai.assistant.voice.VoiceSessionSnapshot
 import com.jarvisai.assistant.voice.VoiceStatusSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -122,6 +127,7 @@ class ChatViewModel(
     val voiceSession: StateFlow<VoiceSessionSnapshot> = voiceRecognizer.session
 
     private var streamJob: Job? = null
+    private var generationCancelRequested = false
 
     // T5.4: guards for the multi-command sequence executor.
     private var sequenceRunning = false
@@ -587,6 +593,7 @@ class ChatViewModel(
 
             // 3. Stream from configured AI provider
             streamJob?.cancel()
+            generationCancelRequested = false
             _uiState.value = _uiState.value.copy(
                 isGenerating = true,
                 streamingBuffer = "",
@@ -595,87 +602,171 @@ class ChatViewModel(
 
             val accumulated = StringBuilder()
             streamJob = viewModelScope.launch {
-                val researchContext = if (selectedAgent == AssistantAgent.RESEARCH) {
-                    webResearchClient.search(text.removePrefix("research ").removePrefix("search web ").trim()).fold(
-                        onSuccess = { result -> "${result.sourceTitle}\n${result.summary.take(3500)}\nSource: ${result.sourceUrl}" },
-                        onFailure = { "Live web search unavailable: ${it.message}. State that no live results were retrieved." }
-                    )
-                } else null
-                chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext, skillContext = skillContext).collect { chunk ->
-                    when (chunk) {
-                        is StreamChunk.Token -> {
-                            accumulated.append(chunk.text)
-                            _uiState.value = _uiState.value.copy(
-                                streamingBuffer = accumulated.toString(),
-                                statusBanner = "Response streaming"
-                            )
+                var assistantPersisted = false
+                suspend fun saveAssistantOnce(content: String, providerName: String) {
+                    withContext(NonCancellable) {
+                        if (assistantPersisted) return@withContext
+                        assistantPersisted = true
+                        chatRepository.saveMessage(convId, "assistant", content, providerName)
+                        cognitiveOrchestrator.observeAssistantReply(content)
+                    }
+                }
+                fun interruptedPartial(): String =
+                    accumulated.toString().trimEnd() + INTERRUPTED_MARKER
+
+                try {
+                    val researchContext = if (selectedAgent == AssistantAgent.RESEARCH) {
+                        webResearchClient.search(text.removePrefix("research ").removePrefix("search web ").trim()).fold(
+                            onSuccess = { result -> "${result.sourceTitle}\n${result.summary.take(3500)}\nSource: ${result.sourceUrl}" },
+                            onFailure = { "Live web search unavailable: ${it.message}. State that no live results were retrieved." }
+                        )
+                    } else null
+                    chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext, skillContext = skillContext).collect { chunk ->
+                        when (chunk) {
+                            is StreamChunk.Token -> {
+                                accumulated.append(chunk.text)
+                                _uiState.value = _uiState.value.copy(
+                                    streamingBuffer = accumulated.toString(),
+                                    statusBanner = "Response streaming"
+                                )
+                            }
+                            StreamChunk.Completed -> {
+                                if (!assistantPersisted) {
+                                    val finalReply = PersonalizationReply.decorate(
+                                        accumulated.toString().ifBlank { "No response received." },
+                                        personalization,
+                                        settings.language.code
+                                    )
+                                    saveAssistantOnce(finalReply, settings.activeProvider.displayName)
+                                    _uiState.value = _uiState.value.copy(
+                                        isGenerating = false,
+                                        streamingBuffer = "",
+                                        statusBanner = "Ready"
+                                    )
+                                    if (speakReply) {
+                                        // Keeps the PROCESSING voice turn until TTS claims SPEAKING and
+                                        // finishes, so wake-word monitoring cannot grab the microphone.
+                                        voiceOutput.speak(finalReply)
+                                    } else {
+                                        voiceRecognizer.markProcessingComplete()
+                                    }
+                                }
+                            }
+                            is StreamChunk.Failure -> {
+                                val partialText = accumulated.toString()
+                                if (chunk.kind == ProviderFailureKind.CANCELLED) {
+                                    if (partialText.isNotBlank()) {
+                                        saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                                    }
+                                    _uiState.value = _uiState.value.copy(
+                                        isGenerating = false,
+                                        streamingBuffer = "",
+                                        errorBanner = null,
+                                        statusBanner = if (partialText.isNotBlank()) {
+                                            "Generation stopped · partial response saved"
+                                        } else {
+                                            "Generation stopped"
+                                        }
+                                    )
+                                    voiceRecognizer.markProcessingComplete()
+                                } else if (partialText.isNotBlank()) {
+                                    // Never discard tokens already streamed to the user.
+                                    saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                                    _uiState.value = _uiState.value.copy(
+                                        isGenerating = false,
+                                        streamingBuffer = "",
+                                        errorBanner = chunk.message,
+                                        statusBanner = "Interrupted · response incomplete"
+                                    )
+                                    voiceRecognizer.markProcessingComplete()
+                                } else {
+                                    val termuxUnavailable = settings.activeProvider == AiProviderType.TERMUX_LOCAL &&
+                                        com.jarvisai.assistant.domain.termux.TermuxModelFailure.fromMessage(chunk.message)
+                                            .let { it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.UNAVAILABLE || it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.TIMEOUT || it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.SERVER_ERROR }
+                                    if (termuxUnavailable) {
+                                        val knowledgeItems = runCatching {
+                                            val savedNotes = productivityRepository.observeNotes().first()
+                                            val memoryFacts = productivityRepository.observeMemoryFacts().first()
+                                            savedNotes.map { note ->
+                                                LocalKnowledgeItem("note-${note.id}", note.title, note.content, "Saved note", note.updatedAt)
+                                            } + memoryFacts.filter { it.enabled }.map { fact ->
+                                                LocalKnowledgeItem("memory-${fact.id}", fact.factKey, fact.factValue, "User memory", fact.updatedAt)
+                                            }
+                                        }.getOrDefault(emptyList())
+                                        val fallback = cognitiveOrchestrator.enrichOfflineReply(
+                                            baseMessage = "Local Termux server is unavailable. Using local intelligence instead.",
+                                            userText = text,
+                                            languageCode = settings.language.code,
+                                            knowledgeItems = knowledgeItems,
+                                            nowMillis = System.currentTimeMillis()
+                                        )
+                                        saveAssistantOnce(fallback, "Local Brain (Termux fallback)")
+                                        _uiState.value = _uiState.value.copy(
+                                            isGenerating = false,
+                                            streamingBuffer = "",
+                                            errorBanner = null,
+                                            statusBanner = "Termux unavailable · local fallback"
+                                        )
+                                        if (speakReply) voiceOutput.speak(fallback) else voiceRecognizer.markProcessingComplete()
+                                    } else {
+                                        _uiState.value = _uiState.value.copy(
+                                            isGenerating = false,
+                                            streamingBuffer = "",
+                                            errorBanner = chunk.message,
+                                            statusBanner = "Error"
+                                        )
+                                        voiceRecognizer.markProcessingComplete()
+                                    }
+                                }
+                            }
                         }
-                        StreamChunk.Completed -> {
-                            val finalReply = PersonalizationReply.decorate(
-                                accumulated.toString().ifBlank { "No response received." },
-                                personalization,
-                                settings.language.code
-                            )
-                            chatRepository.saveMessage(
-                                convId,
-                                "assistant",
-                                finalReply,
-                                settings.activeProvider.displayName
-                            )
-                            cognitiveOrchestrator.observeAssistantReply(finalReply)
+                    }
+                } catch (cancel: CancellationException) {
+                    val partialText = accumulated.toString()
+                    if (generationCancelRequested) {
+                        if (partialText.isNotBlank() && !assistantPersisted) {
+                            saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                        }
+                        withContext(NonCancellable) {
                             _uiState.value = _uiState.value.copy(
                                 isGenerating = false,
                                 streamingBuffer = "",
-                                statusBanner = "Ready"
+                                errorBanner = null,
+                                statusBanner = if (partialText.isNotBlank()) {
+                                    "Generation stopped · partial response saved"
+                                } else {
+                                    "Generation stopped"
+                                }
                             )
-                            if (speakReply) {
-                                // Keeps the PROCESSING voice turn until TTS claims SPEAKING and
-                                // finishes, so wake-word monitoring cannot grab the microphone.
-                                voiceOutput.speak(finalReply)
-                            } else {
-                                voiceRecognizer.markProcessingComplete()
-                            }
+                            voiceRecognizer.markProcessingComplete()
                         }
-                        is StreamChunk.Failure -> {
-                            val termuxUnavailable = settings.activeProvider == AiProviderType.TERMUX_LOCAL &&
-                                com.jarvisai.assistant.domain.termux.TermuxModelFailure.fromMessage(chunk.message)
-                                    .let { it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.UNAVAILABLE || it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.TIMEOUT || it == com.jarvisai.assistant.domain.termux.TermuxModelFailure.SERVER_ERROR }
-                            if (termuxUnavailable) {
-                                val knowledgeItems = runCatching {
-                                    val savedNotes = productivityRepository.observeNotes().first()
-                                    val memoryFacts = productivityRepository.observeMemoryFacts().first()
-                                    savedNotes.map { note ->
-                                        LocalKnowledgeItem("note-${note.id}", note.title, note.content, "Saved note", note.updatedAt)
-                                    } + memoryFacts.filter { it.enabled }.map { fact ->
-                                        LocalKnowledgeItem("memory-${fact.id}", fact.factKey, fact.factValue, "User memory", fact.updatedAt)
-                                    }
-                                }.getOrDefault(emptyList())
-                                val fallback = cognitiveOrchestrator.enrichOfflineReply(
-                                    baseMessage = "Local Termux server is unavailable. Using local intelligence instead.",
-                                    userText = text,
-                                    languageCode = settings.language.code,
-                                    knowledgeItems = knowledgeItems,
-                                    nowMillis = System.currentTimeMillis()
-                                )
-                                cognitiveOrchestrator.observeAssistantReply(fallback)
-                                chatRepository.saveMessage(convId, "assistant", fallback, "Local Brain (Termux fallback)")
-                                _uiState.value = _uiState.value.copy(
-                                    isGenerating = false,
-                                    streamingBuffer = "",
-                                    errorBanner = null,
-                                    statusBanner = "Termux unavailable · local fallback"
-                                )
-                                if (speakReply) voiceOutput.speak(fallback) else voiceRecognizer.markProcessingComplete()
-                            } else {
-                                _uiState.value = _uiState.value.copy(
-                                    isGenerating = false,
-                                    streamingBuffer = "",
-                                    errorBanner = chunk.message,
-                                    statusBanner = "Error"
-                                )
-                                voiceRecognizer.markProcessingComplete()
-                            }
-                        }
+                    } else if (partialText.isNotBlank() && !assistantPersisted) {
+                        // Non-user teardown still preserves generated output instead of losing it.
+                        saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                    }
+                    throw cancel
+                } catch (err: Exception) {
+                    val partialText = accumulated.toString()
+                    if (partialText.isNotBlank() && !assistantPersisted) {
+                        saveAssistantOnce(interruptedPartial(), settings.activeProvider.displayName)
+                    }
+                    withContext(NonCancellable) {
+                        _uiState.value = _uiState.value.copy(
+                            isGenerating = false,
+                            streamingBuffer = "",
+                            errorBanner = err.message ?: "Response stream failed",
+                            statusBanner = if (partialText.isNotBlank()) "Interrupted · response incomplete" else "Error"
+                        )
+                        voiceRecognizer.markProcessingComplete()
+                    }
+                } finally {
+                    generationCancelRequested = false
+                    streamJob = null
+                    if (_uiState.value.isGenerating) {
+                        _uiState.value = _uiState.value.copy(
+                            isGenerating = false,
+                            streamingBuffer = ""
+                        )
                     }
                 }
             }
@@ -726,6 +817,23 @@ class ChatViewModel(
 
     fun stopVoiceCapture() = voiceRecognizer.stopListening(MicOwner.CHAT)
     fun stopSpeaking() = voiceOutput.interruptByUser()
+
+    /**
+     * Stops only the active model generation. This is deliberately separate from
+     * Stop Speaking (TTS interruption) and never counts as a provider failure.
+     */
+    fun cancelGeneration() {
+        if (streamJob?.isActive == true) {
+            generationCancelRequested = true
+            streamJob?.cancel(CancellationException("Generation cancelled by user"))
+        } else if (_uiState.value.isGenerating) {
+            _uiState.value = _uiState.value.copy(
+                isGenerating = false,
+                streamingBuffer = "",
+                statusBanner = "Generation stopped"
+            )
+        }
+    }
 
     /** Stops the running multi-command sequence after the current step. */
     fun stopSequence() {
@@ -902,6 +1010,11 @@ class ChatViewModel(
     override fun onCleared() {
         handleAppBackground()
         super.onCleared()
+    }
+
+    private companion object {
+        /** Persisted marker for a partial response kept after cancel or provider failure. */
+        const val INTERRUPTED_MARKER = "\n\n[Interrupted]"
     }
 }
 
