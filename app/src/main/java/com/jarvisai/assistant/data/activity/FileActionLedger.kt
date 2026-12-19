@@ -61,7 +61,9 @@ class FileActionLedger(
     }
 
     override fun record(event: LedgerEvent) {
-        // Never throws and never blocks the caller: the worker handles disk I/O.
+        // Defense in depth: reject forged/non-allowlisted labels before they can
+        // reach memory, disk or export. Never throws or blocks the caller.
+        if (!ActionLedgerPolicy.isValid(event)) return
         runCatching { commands.trySend(Command.Append(event)) }
     }
 

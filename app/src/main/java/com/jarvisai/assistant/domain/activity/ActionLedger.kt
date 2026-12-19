@@ -463,13 +463,15 @@ object ActionLedgerJson {
     }
 
     fun export(events: List<LedgerEvent>, exportedAtMillis: Long): String {
+        // Only allowlisted events may leave the app; forged labels are dropped.
+        val safeEvents = events.filter(ActionLedgerPolicy::isValid)
         val root = JsonObject()
         root.addProperty("format", FORMAT)
         root.addProperty("version", FORMAT_VERSION)
         root.addProperty("exportedAtMillis", exportedAtMillis)
-        root.addProperty("eventCount", events.size)
+        root.addProperty("eventCount", safeEvents.size)
         val array = JsonArray()
-        events.forEach { array.add(eventToJson(it)) }
+        safeEvents.forEach { array.add(eventToJson(it)) }
         root.add("events", array)
         return Gson().toJson(root)
     }

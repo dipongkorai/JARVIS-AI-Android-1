@@ -235,6 +235,45 @@ class FileActionLedgerTest {
     }
 
     @Test
+    fun forgedOrNonAllowlistedEventsAreRejectedBeforeMemoryDiskOrExport() = runBlocking {
+        val dir = tempDir()
+        val file = ledgerFile(dir)
+        val ledger = FileActionLedger(file)
+        val valid = event(1)
+        val forgedLabel = valid.copy(id = "forged-label", label = "+15551234567 Secret Contact")
+        val forgedAction = valid.copy(id = "forged-action", action = "exfiltrate_secret")
+        val forgedSkill = valid.copy(
+            id = "forged-skill",
+            category = LedgerCategory.SKILL,
+            action = "skill_execution",
+            skillId = "Secret Bank App\ninjected"
+        )
+
+        ledger.record(forgedLabel)
+        ledger.record(forgedAction)
+        ledger.record(forgedSkill)
+        ledger.record(valid)
+        ledger.awaitIdle()
+
+        assertEquals(listOf(valid), ledger.events.value)
+        val persisted = file.readText(Charsets.UTF_8)
+        assertEquals(ActionLedgerJson.encodeEvent(valid) + "\n", persisted)
+        assertFalse(persisted.contains("+15551234567"))
+        assertFalse(persisted.contains("Secret Contact"))
+        assertFalse(persisted.contains("Secret Bank App"))
+        assertFalse(persisted.contains("exfiltrate_secret"))
+
+        val exported = ActionLedgerJson.export(ledger.events.value, exportedAtMillis = 5L)
+        assertFalse(exported.contains("+15551234567"))
+        assertFalse(exported.contains("Secret Contact"))
+        val forgedExport = ActionLedgerJson.export(listOf(forgedLabel, forgedAction), exportedAtMillis = 5L)
+        assertFalse(forgedExport.contains("+15551234567"))
+        assertFalse(forgedExport.contains("Secret Contact"))
+        assertFalse(forgedExport.contains("exfiltrate_secret"))
+        assertTrue(forgedExport.contains("\"eventCount\":0"))
+    }
+
+    @Test
     fun emptyLedgerStartsCleanAndHasNoFileUntilRecorded() = runBlocking {
         val dir = tempDir()
         val file = ledgerFile(dir)
