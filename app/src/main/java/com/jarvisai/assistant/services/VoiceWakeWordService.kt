@@ -72,6 +72,12 @@ class VoiceWakeWordService : LifecycleService() {
     private var startContractSatisfied = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var followUpUntilMillis = 0L
+    private var consecutiveRecoverableErrors = 0
+
+    private companion object {
+        const val MAX_CONSECUTIVE_RECOVERABLE_ERRORS = 5
+        const val MAX_BACKOFF_DELAY_MS = 8_000L
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -253,6 +259,7 @@ class VoiceWakeWordService : LifecycleService() {
                     language = settings.language,
                     owner = MicOwner.WAKE_WORD,
                     onFinalResult = { text ->
+                        consecutiveRecoverableErrors = 0
                         val includesWakePhrase = targetPhrase in text.lowercase()
                         val isInFollowUpWindow = System.currentTimeMillis() < followUpUntilMillis
                         if (includesWakePhrase || isInFollowUpWindow) {
@@ -273,6 +280,7 @@ class VoiceWakeWordService : LifecycleService() {
                                     language = settings.language,
                                     owner = MicOwner.WAKE_WORD,
                                     onFinalResult = { spokenCommand ->
+                                        consecutiveRecoverableErrors = 0
                                         loopJob?.let { parentJob ->
                                             serviceScope.launch(parentJob) {
                                                 try {
@@ -322,8 +330,37 @@ class VoiceWakeWordService : LifecycleService() {
                 }
                 recognizer.stopListening(MicOwner.WAKE_WORD)
                 releaseWakeLock()
-                if (cycleError) publishWakeOrbState()
-                delay(WakeWordPolicy.nextCycleDelayMillis(powerSaveMode, previousError = cycleError))
+                if (cycleError) {
+                    if (!hasMicrophonePermission()) {
+                        markPermissionRequired()
+                        break
+                    }
+                    consecutiveRecoverableErrors += 1
+                    val backoffMs = (WakeWordPolicy.nextCycleDelayMillis(powerSaveMode, previousError = true) *
+                        (1L shl (consecutiveRecoverableErrors - 1).coerceAtMost(3)))
+                        .coerceAtMost(MAX_BACKOFF_DELAY_MS)
+                    val message = "Wake-word listening interrupted (recoverable error $consecutiveRecoverableErrors/$MAX_CONSECUTIVE_RECOVERABLE_ERRORS)"
+                    ServiceStatusBus.updateWake(ServiceCommand.ERROR, message)
+                    promoteToForeground("Wake-word paused after recognition error", microphonePermitted = false)
+                    OrbStateBus.applyWakePhase(OrbVisualState.ERROR)
+                    if (consecutiveRecoverableErrors >= MAX_CONSECUTIVE_RECOVERABLE_ERRORS) {
+                        ServiceStatusBus.updateWake(
+                            ServiceCommand.PAUSE,
+                            "Wake-word paused after repeated recognition errors",
+                            "Stopped after $MAX_CONSECUTIVE_RECOVERABLE_ERRORS consecutive recoverable errors"
+                        )
+                        demoteToNotification("Wake-word paused after repeated errors")
+                        recognizer.setWakeWordServiceActive(false)
+                        loopJob = null
+                        _isRunning.value = false
+                        stopSelf()
+                        break
+                    }
+                    delay(backoffMs)
+                } else {
+                    consecutiveRecoverableErrors = 0
+                    delay(WakeWordPolicy.nextCycleDelayMillis(powerSaveMode, previousError = false))
+                }
             }
         }
     }

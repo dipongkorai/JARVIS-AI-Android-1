@@ -681,6 +681,10 @@ class ChatViewModel(
                 var streamOutcomeRecorded = false
                 var actualProviderName: String? = null
                 var actualModel: String? = null
+                fun actualAttribution(): String? = actualProviderName?.let { name ->
+                    val model = actualModel?.takeIf { it.isNotBlank() }
+                    if (model != null) "$name · $model" else name
+                }
                 fun recordStreamOutcome(kind: TurnOutcomeKind) {
                     if (streamOutcomeRecorded) return
                     streamOutcomeRecorded = true
@@ -724,8 +728,12 @@ class ChatViewModel(
                                         personalization,
                                         effectiveLanguageCode
                                     )
-                                    // Attribute to the actual responding provider (never the configured active provider).
-                                    saveAssistantOnce(finalReply, actualProviderName)
+                                    // Attribute to the actual responding provider/model (never the configured active provider).
+                                    val attribution = actualProviderName?.let { name ->
+                                        val model = actualModel?.takeIf { it.isNotBlank() }
+                                        if (model != null) "$name · $model" else name
+                                    }
+                                    saveAssistantOnce(finalReply, attribution)
                                     recordStreamOutcome(streamOutcomeKind)
                                     _uiState.value = _uiState.value.copy(
                                         isGenerating = false,
@@ -745,7 +753,7 @@ class ChatViewModel(
                                 val partialText = accumulated.toString()
                                 if (chunk.kind == ProviderFailureKind.CANCELLED) {
                                     if (partialText.isNotBlank()) {
-                                        saveAssistantOnce(interruptedPartial(), actualProviderName)
+                                        saveAssistantOnce(interruptedPartial(), actualAttribution())
                                     }
                                     recordStreamOutcome(TurnOutcomeKind.CANCELLED)
                                     _uiState.value = _uiState.value.copy(
@@ -761,7 +769,7 @@ class ChatViewModel(
                                     voiceRecognizer.markProcessingComplete()
                                 } else if (partialText.isNotBlank()) {
                                     // Never discard tokens already streamed to the user.
-                                    saveAssistantOnce(interruptedPartial(), actualProviderName)
+                                    saveAssistantOnce(interruptedPartial(), actualAttribution())
                                     recordStreamOutcome(TurnOutcomeKind.INTERRUPTED)
                                     _uiState.value = _uiState.value.copy(
                                         isGenerating = false,
@@ -811,7 +819,7 @@ class ChatViewModel(
                     val partialText = accumulated.toString()
                     if (generationCancelRequested) {
                         if (partialText.isNotBlank() && !assistantPersisted) {
-                            saveAssistantOnce(interruptedPartial(), actualProviderName)
+                            saveAssistantOnce(interruptedPartial(), actualAttribution())
                         }
                         withContext(NonCancellable) {
                             recordStreamOutcome(TurnOutcomeKind.CANCELLED)
@@ -830,7 +838,7 @@ class ChatViewModel(
                     } else {
                         if (partialText.isNotBlank() && !assistantPersisted) {
                             // Non-user teardown still preserves generated output instead of losing it.
-                            saveAssistantOnce(interruptedPartial(), actualProviderName)
+                            saveAssistantOnce(interruptedPartial(), actualAttribution())
                         }
                         recordStreamOutcome(
                             if (partialText.isNotBlank()) TurnOutcomeKind.INTERRUPTED else TurnOutcomeKind.CANCELLED
@@ -840,7 +848,7 @@ class ChatViewModel(
                 } catch (err: Exception) {
                     val partialText = accumulated.toString()
                     if (partialText.isNotBlank() && !assistantPersisted) {
-                        saveAssistantOnce(interruptedPartial(), actualProviderName)
+                        saveAssistantOnce(interruptedPartial(), actualAttribution())
                     }
                     withContext(NonCancellable) {
                         recordStreamOutcome(
@@ -971,21 +979,35 @@ class ChatViewModel(
     }
 
     fun requestWhatsAppMessageConfirmation(target: String, body: String) {
-        automationManager.recordSensitiveRequest(PendingSensitiveAction.WhatsAppMessage(target, body))
+        val safeTarget = target.trim().take(160)
+        val safeBody = body.trim().take(1000)
+        if (safeTarget.isBlank() || safeBody.isBlank()) return
+        val action = PendingSensitiveAction.WhatsAppMessage(safeTarget, safeBody)
+        automationManager.recordSensitiveRequest(action)
         _uiState.value = _uiState.value.copy(
             statusBanner = "Review the WhatsApp recipient and message.",
-            pendingSensitiveAction = PendingSensitiveAction.WhatsAppMessage(target, body)
+            pendingSensitiveAction = action
         )
     }
 
     fun requestSensitiveActionConfirmation(kind: String, target: String, body: String) {
-        val action = when (kind) {
-            MainActivity.PENDING_ACTION_CALL -> PendingSensitiveAction.Call(target)
-            MainActivity.PENDING_ACTION_SMS -> PendingSensitiveAction.Sms(target, body)
-            MainActivity.PENDING_ACTION_WHATSAPP_CALL -> PendingSensitiveAction.WhatsAppVideoCall(target)
-            MainActivity.PENDING_ACTION_WHATSAPP_MESSAGE -> PendingSensitiveAction.WhatsAppMessage(target, body)
+        val safeTarget = target.trim().take(160)
+        val safeBody = body.trim().take(1000)
+        if (safeTarget.isBlank()) return
+        val action = when (kind.trim().lowercase()) {
+            MainActivity.PENDING_ACTION_CALL -> PendingSensitiveAction.Call(safeTarget)
+            MainActivity.PENDING_ACTION_SMS -> {
+                if (safeBody.isBlank()) return
+                PendingSensitiveAction.Sms(safeTarget, safeBody)
+            }
+            MainActivity.PENDING_ACTION_WHATSAPP_CALL -> PendingSensitiveAction.WhatsAppVideoCall(safeTarget)
+            MainActivity.PENDING_ACTION_WHATSAPP_MESSAGE -> {
+                if (safeBody.isBlank()) return
+                PendingSensitiveAction.WhatsAppMessage(safeTarget, safeBody)
+            }
             else -> null
         } ?: return
+        automationManager.recordSensitiveRequest(action)
         _uiState.value = _uiState.value.copy(
             statusBanner = "Review and confirm the requested action.",
             pendingSensitiveAction = action

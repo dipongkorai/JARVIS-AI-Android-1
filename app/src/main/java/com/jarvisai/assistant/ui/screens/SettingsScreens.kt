@@ -391,8 +391,8 @@ fun ElevenLabsSettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("Enable ElevenLabs Synthesis", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            if (hasKey) "Encrypted ElevenLabs key detected. Automatic fallback to Android TTS on network error."
-                            else "Add an ElevenLabs key in API Vault first. Android TTS will handle speech meanwhile.",
+                            if (hasKey) "Encrypted ElevenLabs key detected. Text is sent to ElevenLabs only when ElevenLabs is selected/enabled. Automatic fallback to device Android TTS on network error."
+                            else "Add an ElevenLabs key in API Vault first. Device Android TTS will handle speech meanwhile.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -497,7 +497,7 @@ fun ElevenLabsSettingsScreen(
                 GlassCard {
                     Text("ONLINE TTS ENDPOINT", style = MaterialTheme.typography.labelMedium)
                     Text(
-                        "Blank uses the default public endpoint. Use {lang} and {text} placeholders for your own provider.",
+                        "Blank uses the default public/third-party endpoint (not a private JARVIS server). Spoken text and selected language are sent to that endpoint only when Online TTS is used. Use {lang} and {text} for your own trusted HTTPS endpoint.",
                         fontSize = 11.sp,
                         color = JarvisColors.TextSecondary
                     )
@@ -1162,7 +1162,7 @@ fun AboutJarvisScreen(onBack: () -> Unit) {
                 Text("EXTERNAL DATA TRANSMISSION NOTICE", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "• Chat prompts and enabled memory facts are transmitted via TLS directly to your chosen AI provider endpoint.\n• Voice synthesis requests are sent to ElevenLabs only when enabled and configured with your key.\n• Web research queries are sent to DuckDuckGo / Wikipedia.\n• Your API keys never leave your device except as Authorization headers to your selected endpoints.",
+                    "• Chat prompts and enabled memory facts are transmitted via TLS directly to your chosen AI provider endpoint when you use that provider.\n• Voice synthesis requests are sent to ElevenLabs only when enabled/configured and selected. Online TTS (if selected) sends spoken text/language to the configured endpoint (default is a public third-party endpoint).\n• Web research queries are sent to DuckDuckGo / Wikipedia when you request web research.\n• Offline speech recognition depends on device-installed STT language models; JARVIS cannot guarantee offline STT/TTS on every device.\n• Your API keys never leave your device except as Authorization headers to your selected endpoints.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

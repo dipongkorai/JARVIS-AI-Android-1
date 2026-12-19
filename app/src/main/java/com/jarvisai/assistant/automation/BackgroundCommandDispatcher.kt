@@ -134,6 +134,7 @@ class BackgroundCommandDispatcher(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             action?.let { putPendingActionExtras(it) }
         }
+        if (action != null) InternalActionRequestGate.attach(intent)
         runCatching { context.startActivity(intent) }
     }
 
@@ -147,6 +148,7 @@ class BackgroundCommandDispatcher(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putPendingActionExtras(action)
         }
+        InternalActionRequestGate.attach(open)
         val pendingIntent = PendingIntent.getActivity(
             context,
             WHATSAPP_REVIEW_REQUEST,

@@ -79,23 +79,36 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(externalRoute) {
                         externalRoute?.let { route ->
                             val launchIntent = intent
-                            val whatsAppTarget = launchIntent.getStringExtra(EXTRA_WHATSAPP_TARGET)
-                            val whatsAppBody = launchIntent.getStringExtra(EXTRA_WHATSAPP_BODY)
-                            if (route == JarvisRoutes.CHAT && !whatsAppTarget.isNullOrBlank() && !whatsAppBody.isNullOrBlank()) {
+                            // Sensitive-action extras are accepted only with a process-local one-time token.
+                            // This prevents arbitrary external apps from pre-filling trusted confirmation flows.
+                            val trustedSensitiveRequest = com.jarvisai.assistant.automation.InternalActionRequestGate.consume(launchIntent)
+                            val whatsAppTarget = com.jarvisai.assistant.automation.InternalActionRequestGate.sanitizeTarget(
+                                launchIntent.getStringExtra(EXTRA_WHATSAPP_TARGET)
+                            )
+                            val whatsAppBody = com.jarvisai.assistant.automation.InternalActionRequestGate.sanitizeBody(
+                                launchIntent.getStringExtra(EXTRA_WHATSAPP_BODY)
+                            )
+                            val actionKind = launchIntent.getStringExtra(EXTRA_PENDING_ACTION_KIND)?.trim().orEmpty()
+                            val actionTarget = com.jarvisai.assistant.automation.InternalActionRequestGate.sanitizeTarget(
+                                launchIntent.getStringExtra(EXTRA_PENDING_ACTION_TARGET)
+                            )
+                            val actionBody = com.jarvisai.assistant.automation.InternalActionRequestGate.sanitizeBody(
+                                launchIntent.getStringExtra(EXTRA_PENDING_ACTION_BODY)
+                            )
+                            if (route == JarvisRoutes.CHAT && trustedSensitiveRequest && !whatsAppTarget.isNullOrBlank() && whatsAppBody.isNotBlank()) {
                                 chatVm.requestWhatsAppMessageConfirmation(whatsAppTarget, whatsAppBody)
-                                launchIntent.removeExtra(EXTRA_WHATSAPP_TARGET)
-                                launchIntent.removeExtra(EXTRA_WHATSAPP_BODY)
-                            } else if (route == JarvisRoutes.CHAT) {
-                                val actionKind = launchIntent.getStringExtra(EXTRA_PENDING_ACTION_KIND)
-                                val actionTarget = launchIntent.getStringExtra(EXTRA_PENDING_ACTION_TARGET)
-                                val actionBody = launchIntent.getStringExtra(EXTRA_PENDING_ACTION_BODY).orEmpty()
-                                if (!actionKind.isNullOrBlank() && !actionTarget.isNullOrBlank()) {
-                                    chatVm.requestSensitiveActionConfirmation(actionKind, actionTarget, actionBody)
-                                    launchIntent.removeExtra(EXTRA_PENDING_ACTION_KIND)
-                                    launchIntent.removeExtra(EXTRA_PENDING_ACTION_TARGET)
-                                    launchIntent.removeExtra(EXTRA_PENDING_ACTION_BODY)
-                                }
+                            } else if (route == JarvisRoutes.CHAT && trustedSensitiveRequest &&
+                                com.jarvisai.assistant.automation.InternalActionRequestGate.isAllowedKind(actionKind) &&
+                                !actionTarget.isNullOrBlank()
+                            ) {
+                                chatVm.requestSensitiveActionConfirmation(actionKind, actionTarget, actionBody)
                             }
+                            // Always clear sensitive extras after handling (valid or not).
+                            launchIntent.removeExtra(EXTRA_WHATSAPP_TARGET)
+                            launchIntent.removeExtra(EXTRA_WHATSAPP_BODY)
+                            launchIntent.removeExtra(EXTRA_PENDING_ACTION_KIND)
+                            launchIntent.removeExtra(EXTRA_PENDING_ACTION_TARGET)
+                            launchIntent.removeExtra(EXTRA_PENDING_ACTION_BODY)
                             navController.navigate(route)
                             externalNavigation.value = null
                         }
