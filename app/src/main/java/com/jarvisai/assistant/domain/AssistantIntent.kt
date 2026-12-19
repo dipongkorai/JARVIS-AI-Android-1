@@ -9,8 +9,10 @@ sealed interface AssistantIntent {
     data object IncreaseVolume : AssistantIntent
     data object DecreaseVolume : AssistantIntent
     data object MuteMedia : AssistantIntent
+    data class SetVolumePercent(val percent: Int, val stream: String = "media") : AssistantIntent
     data object IncreaseBrightness : AssistantIntent
     data object DecreaseBrightness : AssistantIntent
+    data class SetBrightnessPercent(val percent: Int) : AssistantIntent
     data class Flashlight(val enabled: Boolean) : AssistantIntent
     data object BatteryStatus : AssistantIntent
     data object ConnectivityStatus : AssistantIntent
@@ -59,7 +61,11 @@ object IntentParser {
         val parsedAlarm = AlarmTimeParser.parse(raw, nowMillis)
         val parsedWhatsAppMessage = parseWhatsAppMessage(raw)
 
+        val setVolume = parseSetVolumePercent(lower, raw)
+        val setBrightness = parseSetBrightnessPercent(lower, raw)
         return when {
+            setVolume != null -> setVolume
+            setBrightness != null -> setBrightness
             // Volume (English / Bengali / Hindi phrases)
             containsAny(lower, "increase volume", "volume up", "louder", "raise volume", "turn up the volume", "turn the volume up", "sound up", "ভলিউম বাড়াও", "আওয়াজ বাড়াও", "সাউন্ড বাড়াও", "জোরে করো", "आवाज़ बढ़ाओ", "आवाज़ तेज करो", "वॉल्यूम बढ़ाओ") ->
                 AssistantIntent.IncreaseVolume
@@ -327,6 +333,45 @@ object IntentParser {
             }
         }
         return result
+    }
+
+    private fun normalizeDigits(input: String): String = buildString(input.length) {
+        input.forEach { c ->
+            when (c) {
+                in '০'..'৯' -> append('0' + (c - '০'))
+                in '०'..'९' -> append('0' + (c - '०'))
+                else -> append(c)
+            }
+        }
+    }
+
+    private fun parseSetVolumePercent(lower: String, raw: String): AssistantIntent? {
+        val hasVolume = listOf("volume", "ভলিউম", "আওয়াজ", "साउंड", "वॉल्यूम", "आवाज़").any { it in lower }
+        if (!hasVolume) return null
+        if (listOf("increase", "decrease", "up", "down", "louder", "quieter", "mute", "বাড়াও", "কমাও", "बढ़ाओ", "कम").any { it in lower }) return null
+        val normalized = normalizeDigits(lower)
+        val percent = Regex("""(\d{1,3})\s*(%|percent|শতাংশ)?""").find(normalized)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        if (percent !in 0..100) return null
+        val stream = when {
+            listOf("ring", "রিং", "रिंग").any { it in lower } -> "ring"
+            listOf("notification", "নোটিফিকেশন", "नोटिफिकेशन").any { it in lower } -> "notification"
+            listOf("alarm", "অ্যালার্ম", "एलार्म", "अलार्म").any { it in lower } -> "alarm"
+            else -> "media"
+        }
+        val explicit = listOf("set", "percent", "%", "শতাংশ", "करो", "করো", "to ").any { it in lower } || Regex("""volume\s*(to\s*)?\d{1,3}""").containsMatchIn(normalized) || Regex("""\d{1,3}\s*(%|percent|শতাংশ)""").containsMatchIn(normalized)
+        if (!explicit) return null
+        return AssistantIntent.SetVolumePercent(percent, stream)
+    }
+
+    private fun parseSetBrightnessPercent(lower: String, raw: String): AssistantIntent? {
+        val hasBrightness = listOf("brightness", "ব্রাইটনেস", "उजाला", "ब्राइटनेस").any { it in lower }
+        if (!hasBrightness) return null
+        val normalized = normalizeDigits(lower)
+        val percent = Regex("""(\d{1,3})\s*(%|percent|শতাংশ)?""").find(normalized)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        if (percent !in 0..100) return null
+        val explicit = listOf("set", "percent", "%", "শতাংশ", "करो", "করো").any { it in lower } || Regex("""brightness\s*(to\s*)?\d{1,3}""").containsMatchIn(normalized) || Regex("""\d{1,3}\s*(%|percent|শতাংশ)""").containsMatchIn(normalized)
+        if (!explicit) return null
+        return AssistantIntent.SetBrightnessPercent(percent)
     }
 
     private const val MAX_SEQUENCE_STEPS = 5

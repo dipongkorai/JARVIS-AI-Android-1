@@ -117,6 +117,10 @@ class IntentParserTest {
         assertEquals(AssistantIntent.BatteryStatus, IntentParser.parse("hey jarvis how much battery"))
         assertEquals(AssistantIntent.ConnectivityStatus, IntentParser.parse("check wifi status"))
         assertEquals(AssistantIntent.ConnectivityStatus, IntentParser.parse("bluetooth status"))
+        assertEquals(AssistantIntent.SetVolumePercent(50, "media"), IntentParser.parse("set media volume to 50 percent"))
+        assertEquals(AssistantIntent.SetVolumePercent(30, "ring"), IntentParser.parse("ring volume 30 percent"))
+        assertEquals(AssistantIntent.SetVolumePercent(40, "alarm"), IntentParser.parse("অ্যালার্মের ভলিউম ৪০ শতাংশ করো"))
+        assertEquals(AssistantIntent.SetBrightnessPercent(60), IntentParser.parse("set brightness to 60%"))
     }
 
     @Test

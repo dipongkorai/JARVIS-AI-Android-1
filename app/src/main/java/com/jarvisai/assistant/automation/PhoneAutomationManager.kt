@@ -134,8 +134,18 @@ class PhoneAutomationManager(
             AssistantIntent.IncreaseVolume -> adjustVolume(AudioManager.ADJUST_RAISE, "Increased media volume.")
             AssistantIntent.DecreaseVolume -> adjustVolume(AudioManager.ADJUST_LOWER, "Decreased media volume.")
             AssistantIntent.MuteMedia -> adjustVolume(AudioManager.ADJUST_MUTE, "Muted media volume.")
+            is AssistantIntent.SetVolumePercent -> {
+                val stream = when (intent.stream.lowercase()) {
+                    "ring" -> VolumeStream.RING
+                    "notification" -> VolumeStream.NOTIFICATION
+                    "alarm" -> VolumeStream.ALARM
+                    else -> VolumeStream.MEDIA
+                }
+                setVolumePercent(stream, intent.percent)
+            }
             AssistantIntent.IncreaseBrightness -> adjustBrightness(delta = 45)
             AssistantIntent.DecreaseBrightness -> adjustBrightness(delta = -45)
+            is AssistantIntent.SetBrightnessPercent -> setBrightnessPercent(intent.percent)
             is AssistantIntent.Flashlight -> setFlashlightCore(intent.enabled)
             AssistantIntent.BatteryStatus -> readBatteryStatusCore()
             AssistantIntent.ConnectivityStatus -> readConnectivityStatus()
