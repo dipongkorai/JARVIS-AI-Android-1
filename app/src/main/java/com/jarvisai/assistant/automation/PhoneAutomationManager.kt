@@ -478,7 +478,8 @@ class PhoneAutomationManager(
 
 
     private fun runAccessibilityAction(block: (JarvisAccessibilityService) -> com.jarvisai.assistant.automation.AccessibilityActionResult): AutomationOutcome {
-        val service = JarvisAccessibilityService.instance ?: return accessibilityUnavailableOutcome()
+        val service = JarvisAccessibilityService.instance
+            ?: return AutomationOutcome(false, "Enable JARVIS Accessibility Service in Android settings to use this action.")
         val result = runCatching { block(service) }.getOrElse {
             return AutomationOutcome(false, "Accessibility action failed: ${it.message ?: "unknown error"}")
         }
@@ -486,7 +487,8 @@ class PhoneAutomationManager(
     }
 
     private fun runAccessibilityGlobal(successMessage: String, block: (JarvisAccessibilityService) -> Boolean): AutomationOutcome {
-        val service = JarvisAccessibilityService.instance ?: return accessibilityUnavailableOutcome()
+        val service = JarvisAccessibilityService.instance
+            ?: return AutomationOutcome(false, "Enable JARVIS Accessibility Service in Android settings to use this action.")
         val ok = runCatching { block(service) }.getOrDefault(false)
         return AutomationOutcome(ok, if (ok) successMessage else "Accessibility action failed.")
     }
