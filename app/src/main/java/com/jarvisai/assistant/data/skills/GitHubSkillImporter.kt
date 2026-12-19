@@ -50,7 +50,12 @@ class GitHubSkillImporter(
         .callTimeout(90, TimeUnit.SECONDS)
         .build()
 
-    suspend fun import(repoUrl: String, skillPath: String = ""): SkillImportResult =
+    suspend fun import(
+        repoUrl: String,
+        skillPath: String = "",
+        /** Only an explicitly authorized update may replace an installed Skill. */
+        replaceExisting: Boolean = false
+    ): SkillImportResult =
         withContext(Dispatchers.IO) {
             val repository = parseRepository(repoUrl)
                 ?: return@withContext SkillImportResult.Failure("Invalid GitHub repository URL", repoUrl)
@@ -129,6 +134,20 @@ class GitHubSkillImporter(
                     return@withContext SkillImportResult.Invalid(packageErrors)
                 }
                 val manifestHash = fileStore.sha256Of(File(staging, "SKILL.md"))
+
+                // Duplicate protection: never silently overwrite an installed Skill.
+                val existingManifest = File(fileStore.skillDir(manifest.id), "SKILL.md")
+                if (existingManifest.isFile && !replaceExisting) {
+                    val existingHash = fileStore.sha256Of(existingManifest)
+                    return@withContext SkillImportResult.Duplicate(
+                        skillId = manifest.id,
+                        installedManifestSha256 = existingHash,
+                        incomingManifestSha256 = manifestHash,
+                        identicalContent = existingHash == manifestHash,
+                        canUpdate = existingHash != manifestHash
+                    )
+                }
+
                 val installed = fileStore.installAtomically(staging, manifest.id).getOrElse { error ->
                     return@withContext SkillImportResult.Failure("Install failed", error.message.orEmpty())
                 }
@@ -138,7 +157,11 @@ class GitHubSkillImporter(
                     sourceCommit = commit,
                     installedPath = installed.absolutePath,
                     manifestSha256 = manifestHash,
-                    totalBytes = totalBytes
+                    totalBytes = totalBytes,
+                    sourceUrl = repoUrl.trim(),
+                    declaredLicense = manifest.license,
+                    // Declared in the manifest and allowlist-checked only.
+                    licenseVerified = false
                 )
             } catch (err: Exception) {
                 SkillImportResult.Failure(

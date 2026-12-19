@@ -22,7 +22,8 @@ class GitHubSkillUpdater(
     suspend fun update(skillId: String, repoUrl: String, skillPath: String = ""): SkillImportResult {
         val current = registry.get(skillId)
             ?: return SkillImportResult.Failure("Skill is not installed", skillId)
-        val result = importer.import(repoUrl, skillPath)
+        // An update is the explicit authorization to replace the installed copy.
+        val result = importer.import(repoUrl, skillPath, replaceExisting = true)
         return when (result) {
             is SkillImportResult.Success -> {
                 if (result.manifest.id != skillId) {
@@ -52,6 +53,12 @@ class GitHubSkillUpdater(
                         "${current.sourceCommit.ifBlank { "unknown" }} -> ${result.sourceCommit}"
                     )
                 }
+                result
+            }
+            is SkillImportResult.Duplicate -> {
+                // Cannot happen with replaceExisting = true, but the contract
+                // must stay exhaustive and honest if that ever changes.
+                registry.recordExecution(skillId, "update_conflict", "Duplicate content for ${result.skillId}")
                 result
             }
             is SkillImportResult.Invalid -> {

@@ -150,6 +150,46 @@ class GitHubSkillImporterTest {
     }
 
     @Test
+    fun existingSkillIsNotSilentlyOverwritten() = runTest {
+        enqueueCommit(); enqueueTree(tree(blob("pack/SKILL.md"))); enqueueRaw(validMd)
+        assertTrue(importer.import(repoUrl, "pack") is SkillImportResult.Success)
+
+        enqueueCommit(); enqueueTree(tree(blob("pack/SKILL.md"))); enqueueRaw(validMd)
+        val second = importer.import(repoUrl, "pack")
+        assertTrue(second is SkillImportResult.Duplicate)
+        val duplicate = second as SkillImportResult.Duplicate
+        assertTrue(duplicate.identicalContent)
+        assertFalse(duplicate.canUpdate)
+    }
+
+    @Test
+    fun changedContentIsReportedAsConflictingDuplicate() = runTest {
+        enqueueCommit(); enqueueTree(tree(blob("pack/SKILL.md"))); enqueueRaw(validMd)
+        importer.import(repoUrl, "pack")
+
+        val changed = validMd.replace("Follow the instructions.", "Different instructions.")
+        enqueueCommit(); enqueueTree(tree(blob("pack/SKILL.md"))); enqueueRaw(changed)
+        val second = importer.import(repoUrl, "pack")
+        assertTrue(second is SkillImportResult.Duplicate)
+        val duplicate = second as SkillImportResult.Duplicate
+        assertFalse(duplicate.identicalContent)
+        assertTrue(duplicate.canUpdate)
+    }
+
+    @Test
+    fun explicitReplaceAuthorizesUpdate() = runTest {
+        enqueueCommit(); enqueueTree(tree(blob("pack/SKILL.md"))); enqueueRaw(validMd)
+        importer.import(repoUrl, "pack")
+
+        val changed = validMd.replace("Follow the instructions.", "Second version.")
+        enqueueCommit(); enqueueTree(tree(blob("pack/SKILL.md"))); enqueueRaw(changed)
+        val replaced = importer.import(repoUrl, "pack", replaceExisting = true)
+        assertTrue(replaced is SkillImportResult.Success)
+        val installed = File((replaced as SkillImportResult.Success).installedPath, "SKILL.md").readText()
+        assertTrue(installed.contains("Second version."))
+    }
+
+    @Test
     fun repositoryUrlParserHandlesGitSuffixAndQuery() {
         assertEquals("owner" to "repo", importer.parseRepository("https://github.com/owner/repo.git"))
         assertEquals("owner" to "repo", importer.parseRepository("https://github.com/owner/repo/tree/main/skills"))

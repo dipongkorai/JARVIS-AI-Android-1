@@ -117,6 +117,31 @@ class SkillFileStore(val rootDir: File) {
         return removed
     }
 
+    /**
+     * Moves a Skill's files aside instead of deleting them, so a coordinated
+     * uninstall can restore them when the database step fails.
+     * Returns null when there are no files to quarantine.
+     */
+    fun quarantine(skillId: String): File? {
+        val target = skillDir(skillId)
+        if (!target.exists()) return null
+        val quarantine = File(File(rootDir, ".trash"), "$skillId-${System.nanoTime()}")
+        quarantine.parentFile?.mkdirs()
+        return if (target.renameTo(quarantine)) quarantine else null
+    }
+
+    /** Undoes [quarantine] after a failed uninstall. */
+    fun restoreQuarantined(quarantine: File, skillId: String): Boolean {
+        val target = skillDir(skillId)
+        if (target.exists()) target.deleteRecursively()
+        return quarantine.renameTo(target)
+    }
+
+    /** Final cleanup after a successful uninstall. */
+    fun purgeQuarantined(quarantine: File) {
+        quarantine.deleteRecursively()
+    }
+
     fun readManifest(skillId: String): String? {
         val file = File(skillDir(skillId), "SKILL.md")
         if (!file.isFile || file.length() > SkillValidator.limits.maxManifestBytes) return null

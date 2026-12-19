@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.map
  */
 class RoomSkillRegistry(
     private val dao: SkillDao,
-    private val parseManifest: (String) -> Result<SkillManifest>
+    private val parseManifest: (String) -> Result<SkillManifest>,
+    private val fileStore: SkillFileStore? = null
 ) : SkillRegistry {
 
     override fun observeAll(): Flow<List<InstalledSkill>> =
@@ -61,6 +62,42 @@ class RoomSkillRegistry(
     override suspend fun uninstall(id: String) {
         // Execution history is kept for the audit trail.
         dao.delete(id)
+    }
+
+    /**
+     * Coordinated uninstall: files are quarantined first, then the registry row
+     * is removed. If the database delete fails, the files are restored so no
+     * partial state is left behind. Audit records are preserved.
+     */
+    suspend fun uninstallCompletely(id: String): Result<Unit> {
+        val existing = dao.getById(id)
+            ?: return Result.failure(IllegalStateException("Skill '$id' is not installed"))
+        val quarantine = fileStore?.quarantine(id)
+        return try {
+            dao.delete(id)
+            quarantine?.let { fileStore?.purgeQuarantined(it) }
+            dao.insertExecution(
+                SkillExecutionEntity(
+                    skillId = id,
+                    outcome = "uninstalled",
+                    detail = "files ${if (quarantine == null) "absent" else "removed"}"
+                )
+            )
+            Result.success(Unit)
+        } catch (err: Exception) {
+            // Restore the files so the installed Skill stays consistent.
+            if (quarantine != null) fileStore?.restoreQuarantined(quarantine, id)
+            runCatching {
+                dao.insertExecution(
+                    SkillExecutionEntity(
+                        skillId = id,
+                        outcome = "uninstall_failed",
+                        detail = (err.message ?: err.javaClass.simpleName).take(200)
+                    )
+                )
+            }
+            Result.failure(err)
+        }
     }
 
     override suspend fun recordExecution(skillId: String, outcome: String, detail: String) {

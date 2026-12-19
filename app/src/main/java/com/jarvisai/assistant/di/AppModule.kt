@@ -48,7 +48,8 @@ val appModule = module {
     single {
         com.jarvisai.assistant.data.skills.RoomSkillRegistry(
             get(),
-            com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest
+            com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest,
+            get()
         )
     }
     single {

@@ -1,6 +1,7 @@
 package com.jarvisai.assistant
 
 import com.jarvisai.assistant.data.skills.RoomSkillRegistry
+import com.jarvisai.assistant.data.skills.SkillFileStore
 import com.jarvisai.assistant.data.skills.SkillManifestParser
 import com.jarvisai.assistant.database.SkillDao
 import com.jarvisai.assistant.database.SkillEntity
@@ -37,7 +38,10 @@ class RoomSkillRegistryTest {
             rows[id]?.let { rows[id] = it.copy(enabled = enabled, updatedAt = now) }
         }
 
+        var failDelete = false
+
         override suspend fun delete(id: String) {
+            if (failDelete) error("simulated database failure")
             rows.remove(id)
         }
 
@@ -74,7 +78,7 @@ class RoomSkillRegistryTest {
         File(dir, "demo-skill").mkdirs()
         File(File(dir, "demo-skill"), "SKILL.md").writeText(validMd)
         dao = FakeSkillDao()
-        registry = RoomSkillRegistry(dao, SkillManifestParser::parseManifest)
+        registry = RoomSkillRegistry(dao, SkillManifestParser::parseManifest, SkillFileStore(dir))
     }
 
     @After
@@ -135,6 +139,32 @@ class RoomSkillRegistryTest {
         assertEquals("hash2", after.manifestSha256)
         assertFalse("user enable state must survive updates", after.enabled)
         assertEquals(before.installedAt, after.installedAt)
+    }
+
+    @Test
+    fun coordinatedUninstallRemovesFilesRowAndKeepsAudit() = runTest {
+        registry.recordInstall(manifest(), "abc123", File(dir, "demo-skill").absolutePath, "hash1")
+        val result = registry.uninstallCompletely("demo-skill")
+        assertTrue(result.isSuccess)
+        assertNull(registry.get("demo-skill"))
+        assertFalse(File(dir, "demo-skill").exists())
+        assertTrue(dao.executions.any { it.outcome == "uninstalled" })
+    }
+
+    @Test
+    fun failedDatabaseDeleteRestoresFiles() = runTest {
+        registry.recordInstall(manifest(), "abc123", File(dir, "demo-skill").absolutePath, "hash1")
+        dao.failDelete = true
+        val result = registry.uninstallCompletely("demo-skill")
+        assertTrue(result.isFailure)
+        assertTrue("files must be restored", File(File(dir, "demo-skill"), "SKILL.md").isFile)
+        assertNotNull(registry.get("demo-skill"))
+        assertTrue(dao.executions.any { it.outcome == "uninstall_failed" })
+    }
+
+    @Test
+    fun uninstallOfUnknownSkillFailsWithoutTouchingDisk() = runTest {
+        assertTrue(registry.uninstallCompletely("ghost").isFailure)
     }
 
     @Test
