@@ -118,8 +118,22 @@ class CognitiveIntelligenceS12Test {
             knowledgeItems = emptyList(),
             nowMillis = 1_000L
         )
-        assertTrue("Expected Bengali follow-up, got: $enriched", enriched.contains("প্ল্যাটফর্ম"))
+        // Platform was already supplied ("অ্যান্ড্রয়েড"), so the next unfilled slot is focus.
+        assertTrue("Expected Bengali focus follow-up, got: $enriched", enriched.contains("ডিজাইন"))
+        assertTrue("Expected Bengali focus follow-up, got: $enriched", enriched.contains("কার্যকারিতা"))
         assertTrue(enriched.contains("You are offline."))
+
+        val platformOrchestrator = CognitiveOrchestrator()
+        val genericAppRequest = "আমি একটা অ্যাপ বানাতে চাই"
+        platformOrchestrator.observeUserTurn(genericAppRequest)
+        val platformFollowUp = platformOrchestrator.enrichOfflineReply(
+            baseMessage = "You are offline.",
+            userText = genericAppRequest,
+            languageCode = BengaliIntelligence.effectiveLanguageCode("en-US", genericAppRequest),
+            knowledgeItems = emptyList(),
+            nowMillis = 1_000L
+        )
+        assertTrue("Expected Bengali platform follow-up, got: $platformFollowUp", platformFollowUp.contains("প্ল্যাটফর্ম"))
     }
 
     @Test

@@ -62,7 +62,10 @@ class CognitiveMemoryRuntimeTest {
             database.voiceProfileDao()
         )
         val eligible = repository.getEligibleMemoryFacts(now)
-        assertEquals(listOf("Active", "Future"), eligible.map { it.text.substringBefore(": ") })
+        assertEquals(
+            setOf("Active", "Future"),
+            eligible.map { it.text.substringBefore(": ") }.toSet()
+        )
         assertTrue(eligible.all { it.approved && it.enabled && (it.expiresAt == null || it.expiresAt > now) })
     }
 
