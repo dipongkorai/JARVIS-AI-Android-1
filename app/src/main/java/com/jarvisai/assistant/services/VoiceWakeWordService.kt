@@ -287,7 +287,7 @@ class VoiceWakeWordService : LifecycleService() {
                                         } ?: run { cycleCompleted = true }
                                     },
                                     onError = { message ->
-                                        cycleError = true
+                                        cycleError = !WakeWordPolicy.isBenignRecognitionError(message)
                                         cycleCompleted = true
                                         if (WakeWordPolicy.isPermissionError(message)) {
                                             ServiceStatusBus.recordWakeError(message)
@@ -311,7 +311,9 @@ class VoiceWakeWordService : LifecycleService() {
                     },
                     onError = { message ->
                         cycleCompleted = true
-                        cycleError = true
+                        // Benign end-of-listen conditions are normal in background/screen-off mode.
+                        // Do not count them as fatal consecutive errors or the service will stop.
+                        cycleError = !WakeWordPolicy.isBenignRecognitionError(message)
                         if (WakeWordPolicy.isPermissionError(message)) {
                             ServiceStatusBus.recordWakeError(message)
                         }
@@ -336,7 +338,7 @@ class VoiceWakeWordService : LifecycleService() {
                         .coerceAtMost(MAX_BACKOFF_DELAY_MS)
                     val message = "Wake-word listening interrupted (recoverable error $consecutiveRecoverableErrors/$MAX_CONSECUTIVE_RECOVERABLE_ERRORS)"
                     ServiceStatusBus.updateWake(ServiceCommand.ERROR, message)
-                    promoteToForeground("Wake-word paused after recognition error", microphonePermitted = false)
+                    promoteToForeground("Wake-word paused after recognition error", microphonePermitted = true)
                     OrbStateBus.applyWakePhase(OrbVisualState.ERROR)
                     if (consecutiveRecoverableErrors >= MAX_CONSECUTIVE_RECOVERABLE_ERRORS) {
                         ServiceStatusBus.updateWake(
@@ -609,6 +611,7 @@ class VoiceWakeWordService : LifecycleService() {
             .addAction(0, "Stop", stopIntent)
             .build()
     }
+
 
     override fun onDestroy() {
         loopJob?.cancel()

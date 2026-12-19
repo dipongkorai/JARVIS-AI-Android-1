@@ -62,6 +62,15 @@ class WakeWordPolicyTest {
         assertFalse(WakeWordPolicy.isPermissionError("No speech detected."))
     }
 
+    @Test fun benignRecognitionErrorsDoNotKillWakeLoop() {
+        assertTrue(WakeWordPolicy.isBenignRecognitionError("No speech detected."))
+        assertTrue(WakeWordPolicy.isBenignRecognitionError("Didn't catch that. Please try speaking again."))
+        assertTrue(WakeWordPolicy.isBenignRecognitionError("Speech timeout"))
+        assertFalse(WakeWordPolicy.isBenignRecognitionError("Network error during speech recognition."))
+        assertFalse(WakeWordPolicy.isBenignRecognitionError("Microphone permission is required."))
+        assertFalse(WakeWordPolicy.isBenignRecognitionError("Speech recognizer is busy. Try again in a moment."))
+    }
+
     @Test fun startupGateRequiresPermissionAndAvailableEngine() {
         assertEquals(
             WakeWordStartupStatus.READY,

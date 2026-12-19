@@ -88,4 +88,17 @@ object WakeWordPolicy {
     }
 
     fun isPermissionError(message: String): Boolean = message.contains("permission", ignoreCase = true)
+
+    /**
+     * Normal recognizer endings during background/screen-off listening. These should not be
+     * counted as fatal consecutive errors, otherwise the service stops after quiet cycles.
+     */
+    fun isBenignRecognitionError(message: String): Boolean {
+        val m = message.lowercase()
+        return m.contains("no speech") ||
+            m.contains("didn't catch") ||
+            m.contains("no match") ||
+            m.contains("speech timeout") ||
+            (m.contains("timeout") && m.contains("speech"))
+    }
 }
