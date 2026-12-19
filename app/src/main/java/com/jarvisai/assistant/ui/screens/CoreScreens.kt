@@ -1365,6 +1365,7 @@ fun VoiceAssistantScreen(
     val lowPower by OrbStateBus.lowPower.collectAsState()
     val voiceStatus by chatViewModel.voiceStatus.collectAsState()
     val voiceSession by chatViewModel.voiceSession.collectAsState()
+    val wakeStatus by com.jarvisai.assistant.services.ServiceStatusBus.wake.collectAsState()
 
     DisposableEffect(chatViewModel) {
         onDispose { chatViewModel.stopVoiceCapture() }
@@ -1374,23 +1375,39 @@ fun VoiceAssistantScreen(
         if (granted) chatViewModel.startVoiceCapture(autoSendAndSpeak = true)
     }
 
+    val phase = VoiceConsoleUi.resolvePhase(
+        hasError = uiState.errorBanner != null,
+        isSpeaking = isSpeaking,
+        isGenerating = uiState.isGenerating,
+        isListening = isListening,
+        sessionPhase = voiceSession.phase,
+        wakeState = wakeStatus.state
+    )
+
     JarvisHudBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             JarvisTopBar(
-                title = "Voice Console",
-                subtitle = "STT: ${settings.language.nativeLabel} • TTS: $engineNote",
+                title = "Voice Command Center",
+                subtitle = "STT ${settings.language.nativeLabel} • TTS ${engineNote.ifBlank { "default" }}",
                 onBack = onBack
             )
 
-            Spacer(Modifier.weight(0.5f))
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PremiumStatusChip(label = phase.label, accent = phase.color)
+                PremiumStatusChip(label = VoiceConsoleUi.micLabel(voiceSession.phase == com.jarvisai.assistant.voice.VoiceSessionPhase.LISTENING), accent = if (voiceSession.phase == com.jarvisai.assistant.voice.VoiceSessionPhase.LISTENING) JarvisColors.SuccessGreen else JarvisColors.TextSecondary)
+                PremiumStatusChip(label = "WAKE ${wakeStatus.state.name}", accent = if (wakeStatus.state == com.jarvisai.assistant.services.AssistantServiceState.RUNNING) JarvisColors.NeonCyan else JarvisColors.TextSecondary)
+            }
 
+            Spacer(Modifier.height(18.dp))
             JarvisReactorOrb(
-                size = 240.dp,
+                size = 220.dp,
                 isActive = isListening || isSpeaking || uiState.isGenerating,
                 state = orbState,
                 lowPower = lowPower,
@@ -1405,67 +1422,45 @@ fun VoiceAssistantScreen(
                     }
                 }
             )
+            Spacer(Modifier.height(10.dp))
+            Text("Tap orb to ${if (isListening) "stop listening" else "start voice input"}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
 
-            Spacer(Modifier.height(24.dp))
-
-            GlassCard {
-                Text(
-                    text = if (isListening) "LISTENING..." else uiState.statusBanner.uppercase(),
-                    style = MaterialTheme.typography.labelMedium
-                )
+            Spacer(Modifier.height(16.dp))
+            PremiumPanel {
+                PremiumSectionHeader("Live Transcript", "Real speech/session state from the voice engine")
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = partial.ifBlank { "Tap the holographic orb and speak in ${settings.language.displayName}." },
-                    style = MaterialTheme.typography.bodyLarge
+                    text = partial.ifBlank { if (isListening) "Listening..." else "No active transcript. Tap Speak or the orb." },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = JarvisColors.TextPrimary
                 )
                 if (uiState.streamingBuffer.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
-                    Text(uiState.streamingBuffer, color = JarvisColors.NeonCyan, style = MaterialTheme.typography.bodyMedium)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Voice session: ${voiceSession.phase.name} · mic owner: ${voiceSession.owner.name}" +
-                        if (voiceSession.interruptedByUser) " · interrupted by user" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = JarvisColors.TextSecondary
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Real indicators only: capture phase and actual playback state.
-                    StatusDot(
-                        active = voiceSession.phase == com.jarvisai.assistant.voice.VoiceSessionPhase.LISTENING,
-                        label = "Microphone"
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    StatusDot(
-                        active = isSpeaking,
-                        activeColor = JarvisColors.NeonCyan,
-                        label = "Speaking"
-                    )
-                }
-                if (voiceStatus.sttSummary.isNotBlank()) {
+                    Text("Assistant", style = MaterialTheme.typography.labelMedium, color = JarvisColors.NeonCyan)
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = voiceStatus.sttSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = JarvisColors.TextSecondary
-                    )
+                    Text(uiState.streamingBuffer, color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                 }
-                if (voiceStatus.ttsOfflineFallbackHint.isNotBlank()) {
-                    Text(
-                        text = voiceStatus.ttsOfflineFallbackHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = JarvisColors.TextSecondary
-                    )
+                uiState.errorBanner?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, color = JarvisColors.DangerRed, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
-            Spacer(Modifier.weight(0.7f))
+            Spacer(Modifier.height(12.dp))
+            GlassCard {
+                PremiumSectionHeader("Voice System Status", "Actual service, session and engine state")
+                Spacer(Modifier.height(8.dp))
+                Text("Session: ${voiceSession.phase.name} · owner ${voiceSession.owner.name}${if (voiceSession.interruptedByUser) " · interrupted" else ""}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Wake service: ${wakeStatus.state.name}${wakeStatus.detail?.let { " · $it" } ?: ""}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("TTS engine: ${voiceStatus.engineLabel} · ${voiceStatus.voiceName.ifBlank { "default voice" }}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                if (voiceStatus.sttSummary.isNotBlank()) Text("STT: ${voiceStatus.sttSummary}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                if (voiceStatus.ttsOfflineFallbackHint.isNotBlank()) Text("TTS fallback: ${voiceStatus.ttsOfflineFallbackHint}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                if (voiceStatus.note.isNotBlank()) Text("Note: ${voiceStatus.note}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
 
+            Spacer(Modifier.height(16.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Button(
@@ -1499,10 +1494,9 @@ fun VoiceAssistantScreen(
             }
 
             if (uiState.isGenerating) {
+                Spacer(Modifier.height(8.dp))
                 Button(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = { chatViewModel.cancelGeneration() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = JarvisColors.DangerRed,
@@ -1515,12 +1509,9 @@ fun VoiceAssistantScreen(
                 }
             }
 
-            // One reliable action that ends every voice owner: the persistent
-            // wake-word service, the in-app capture and any active speech.
+            Spacer(Modifier.height(8.dp))
             OutlinedButton(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 20.dp),
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     JarvisServiceController.stopWake(context)
                     settingsViewModel.setWakeWordEnabled(false)
@@ -1532,6 +1523,7 @@ fun VoiceAssistantScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Stop all voice", color = JarvisColors.DangerRed)
             }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
