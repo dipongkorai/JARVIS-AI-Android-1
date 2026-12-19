@@ -1238,7 +1238,7 @@ fun ChatScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = timeFormat.format(java.util.Date(msg.createdAt)),
+                                text = timeFormat.format(java.util.Date(msg.timestamp)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = JarvisColors.TextSecondary
                             )
