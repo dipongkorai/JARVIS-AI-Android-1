@@ -496,6 +496,7 @@ fun HomeDashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -512,6 +513,21 @@ fun HomeDashboardScreen(
                         Text(
                             text = wakePillLabel,
                             color = wakeColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = { onNavigate(JarvisRoutes.PRIVACY_CENTER) },
+                        shape = RoundedCornerShape(50),
+                        color = JarvisColors.ModuleSettings.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, JarvisColors.ModuleSettings.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = "PRIVACY",
+                            color = JarvisColors.ModuleSettings,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
