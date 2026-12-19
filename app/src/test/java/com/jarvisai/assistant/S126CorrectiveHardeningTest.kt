@@ -93,7 +93,7 @@ class S126CorrectiveHardeningTest {
     }
 
     private fun newRepo(client: LlmChatClient = mockClient): ChatRepository {
-        val personalization = PersonalizationStore(context)
+        val personalization = PersonalizationStore(secretStore)
         return ChatRepository(db.conversationDao(), db.memoryDao(), settingsStore, secretStore, personalization, client, net)
     }
 
