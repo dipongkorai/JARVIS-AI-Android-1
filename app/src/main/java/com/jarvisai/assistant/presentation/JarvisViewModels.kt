@@ -1714,6 +1714,7 @@ class AutomationViewModel(
     fun readVolumeStates() = automationManager.readVolumeStates()
 
     fun getBrightnessPercent(): Int = automationManager.getCurrentBrightnessPercent()
+    fun readBrightnessState() = automationManager.readBrightnessState()
     fun setBrightnessPercent(pct: Int) {
         _lastOutcome.value = automationManager.setBrightnessPercent(pct)
     }

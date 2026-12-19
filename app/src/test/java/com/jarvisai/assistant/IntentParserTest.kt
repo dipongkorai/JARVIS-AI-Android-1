@@ -115,6 +115,8 @@ class IntentParserTest {
         assertEquals(AssistantIntent.DecreaseVolume, IntentParser.parse("could you turn the volume down"))
         assertEquals(AssistantIntent.Flashlight(true), IntentParser.parse("can you switch on the flashlight"))
         assertEquals(AssistantIntent.BatteryStatus, IntentParser.parse("hey jarvis how much battery"))
+        assertEquals(AssistantIntent.ConnectivityStatus, IntentParser.parse("check wifi status"))
+        assertEquals(AssistantIntent.ConnectivityStatus, IntentParser.parse("bluetooth status"))
     }
 
     @Test

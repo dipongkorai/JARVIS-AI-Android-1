@@ -204,6 +204,7 @@ class BackgroundCommandDispatcher(
         AssistantIntent.OpenWifiSettings -> "open Wi-Fi settings"
         AssistantIntent.OpenBluetoothSettings -> "open Bluetooth settings"
         AssistantIntent.BatteryStatus -> "check battery"
+        AssistantIntent.ConnectivityStatus -> "check connectivity status"
         AssistantIntent.MediaPlayPause -> "toggle media playback"
         AssistantIntent.MediaNext -> "skip media"
         is AssistantIntent.SaveNote -> "save note"

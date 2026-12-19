@@ -138,6 +138,7 @@ class PhoneAutomationManager(
             AssistantIntent.DecreaseBrightness -> adjustBrightness(delta = -45)
             is AssistantIntent.Flashlight -> setFlashlightCore(intent.enabled)
             AssistantIntent.BatteryStatus -> readBatteryStatusCore()
+            AssistantIntent.ConnectivityStatus -> readConnectivityStatus()
             AssistantIntent.ReadNotifications -> readRecentNotifications()
             AssistantIntent.OpenWifiSettings -> openWifiPanel()
             AssistantIntent.OpenBluetoothSettings -> openBluetoothSettings()

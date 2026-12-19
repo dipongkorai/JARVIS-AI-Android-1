@@ -236,6 +236,7 @@ object ActionLedgerPolicy {
         AssistantIntent.DecreaseBrightness -> "decrease_brightness"
         is AssistantIntent.Flashlight -> if (intent.enabled) "flashlight_on" else "flashlight_off"
         AssistantIntent.BatteryStatus -> "battery_status"
+        AssistantIntent.ConnectivityStatus -> "connectivity_status"
         AssistantIntent.ReadNotifications -> "read_notifications"
         AssistantIntent.OpenWifiSettings -> "open_wifi_settings"
         AssistantIntent.OpenBluetoothSettings -> "open_bluetooth_settings"

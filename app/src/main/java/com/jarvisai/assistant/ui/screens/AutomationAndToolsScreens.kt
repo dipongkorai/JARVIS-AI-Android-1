@@ -92,6 +92,13 @@ fun PhoneAutomationDashboardScreen(
             PremiumPanel {
                 PremiumSectionHeader("Device controls", "Real volume/brightness device controllers (media/ring/notification/alarm)")
                 Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        volumePct = automationViewModel.getVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.MEDIA).toFloat()
+                        brightnessPct = automationViewModel.getBrightnessPercent().toFloat()
+                    }) { Text("Refresh actual values") }
+                }
+                Spacer(Modifier.height(8.dp))
                 var ringPct by remember { mutableFloatStateOf(automationViewModel.getVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.RING).toFloat()) }
                 var notifPct by remember { mutableFloatStateOf(automationViewModel.getVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.NOTIFICATION).toFloat()) }
                 var alarmPct by remember { mutableFloatStateOf(automationViewModel.getVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.ALARM).toFloat()) }
@@ -104,9 +111,15 @@ fun PhoneAutomationDashboardScreen(
                 Text("ALARM VOLUME: ${alarmPct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
                 Slider(value = alarmPct, onValueChange = { alarmPct = it; automationViewModel.setVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.ALARM, it.toInt()) }, valueRange = 0f..100f)
                 Spacer(Modifier.height(8.dp))
-                Text("SCREEN BRIGHTNESS: ${brightnessPct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
+                val brightnessState = remember(brightnessPct) { automationViewModel.readBrightnessState() }
+                Text("SCREEN BRIGHTNESS: ${brightnessPct.toInt()}%${if (brightnessState.autoMode) " (auto mode)" else ""}", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
                 Slider(value = brightnessPct, onValueChange = { brightnessPct = it; automationViewModel.setBrightnessPercent(it.toInt()) }, valueRange = 5f..100f)
-                Text("Brightness may require Android write-settings permission on some devices.", color = JarvisColors.TextSecondary, fontSize = 10.sp)
+                Text(
+                    if (brightnessState.canWriteSettings) "Write-settings permission: granted. Brightness changes apply directly."
+                    else "Write-settings permission needed for brightness control. Use permission settings if blocked.",
+                    color = if (brightnessState.canWriteSettings) JarvisColors.TextSecondary else JarvisColors.WarningAmber,
+                    fontSize = 10.sp
+                )
             }
 
             PremiumPanel {
