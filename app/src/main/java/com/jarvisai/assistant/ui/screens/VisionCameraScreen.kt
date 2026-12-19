@@ -64,11 +64,20 @@ import com.jarvisai.assistant.domain.vision.RawDetectedObject
 import com.jarvisai.assistant.domain.vision.SceneFrame
 import com.jarvisai.assistant.domain.vision.SceneObject
 import com.jarvisai.assistant.domain.vision.SceneUnderstandingEngine
+import com.jarvisai.assistant.ui.components.GlassCard
 import com.jarvisai.assistant.ui.components.JarvisHudBackground
+import com.jarvisai.assistant.ui.components.JarvisReactorOrb
 import com.jarvisai.assistant.ui.components.JarvisTopBar
 import com.jarvisai.assistant.ui.components.OrbStateBus
 import com.jarvisai.assistant.ui.components.OrbVisualState
+import com.jarvisai.assistant.ui.components.PremiumPanel
+import com.jarvisai.assistant.ui.components.PremiumSectionHeader
+import com.jarvisai.assistant.ui.components.PremiumStatusChip
+import com.jarvisai.assistant.ui.components.VisionConsoleTone
+import com.jarvisai.assistant.ui.components.VisionConsoleUi
 import com.jarvisai.assistant.ui.theme.JarvisColors
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.jarvisai.assistant.voice.MicOwner
 import com.jarvisai.assistant.voice.VoiceOutputEngine
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
@@ -294,130 +303,221 @@ fun VisionCameraScreen(onBack: () -> Unit) {
         }
     }
 
-    JarvisHudBackground {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            JarvisTopBar("JARVIS VISION", "Private · on-device camera intelligence", onBack)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(9.dp).background(if (active && granted) Color(0xFF50E3A4) else JarvisColors.WarningAmber, RoundedCornerShape(50)))
-                Text(if (active && granted) "CAMERA ACTIVE · LOCAL PROCESSING" else "CAMERA OFF", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.weight(1f))
-                Text("${faceCount} face${if (faceCount == 1) "" else "s"} · ${objectCount} object${if (objectCount == 1) "" else "s"}", color = JarvisColors.NeonCyan)
-            }
-            Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF06111D), RoundedCornerShape(22.dp))) {
-                if (active && granted) {
-                    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-                    Canvas(Modifier.fillMaxSize()) {
-                        val imageW = frameWidth.toFloat()
-                        val imageH = frameHeight.toFloat()
-                        val scale = maxOf(size.width / imageW, size.height / imageH)
-                        val cropX = (size.width - imageW * scale) / 2f
-                        val cropY = (size.height - imageH * scale) / 2f
-                        val labelPaint = Paint().apply {
-                            color = android.graphics.Color.WHITE
-                            textSize = 11.dp.toPx()
-                            isAntiAlias = true
-                        }
-                        fun mirrorLeft(left: Float, right: Float): Pair<Float, Float> =
-                            if (frontCamera) (1f - right) to (1f - left) else left to right
+    val orbState by OrbStateBus.state.collectAsState()
+    val lowPower by OrbStateBus.lowPower.collectAsState()
+    val hasIssue = status.contains("could not start", ignoreCase = true) ||
+        status.contains("error", ignoreCase = true) ||
+        status.contains("not granted", ignoreCase = true) ||
+        status.contains("unavailable", ignoreCase = true)
+    val cameraPhase = VisionConsoleUi.cameraPhase(permissionGranted = granted, cameraActive = active && granted, hasIssue = hasIssue)
+    val analysisPhase = VisionConsoleUi.analysisPhase(cameraActive = active && granted, permissionGranted = granted)
+    val micPhase = VisionConsoleUi.micPhase(micListening)
+    val cuePhase = VisionConsoleUi.cuePhase(voiceCuesEnabled = voiceEnabled, cameraActive = active && granted)
 
-                        faceOverlays.forEachIndexed { index, box ->
-                            val (leftNorm, rightNorm) = mirrorLeft(box.left, box.right)
-                            val l = leftNorm * imageW * scale + cropX
-                            val r = rightNorm * imageW * scale + cropX
-                            val t = box.top * imageH * scale + cropY
-                            val b = box.bottom * imageH * scale + cropY
-                            val color = if ((box.trackingId ?: index) % 2 == 0) Color(0xFF47E7FF) else Color(0xFFFFA454)
-                            drawRoundRect(color.copy(alpha = 0.16f), Offset(l, t), ComposeSize(r - l, b - t))
-                            drawRoundRect(color, Offset(l, t), ComposeSize(r - l, b - t), cornerRadius = CornerRadius(18f), style = Stroke(2.dp.toPx()))
-                            drawCircle(color, 4.dp.toPx(), Offset(l, t))
-                        }
-                        objectOverlays.forEachIndexed { index, box ->
-                            val (leftNorm, rightNorm) = mirrorLeft(box.left, box.right)
-                            val l = leftNorm * imageW * scale + cropX
-                            val r = rightNorm * imageW * scale + cropX
-                            val t = box.top * imageH * scale + cropY
-                            val b = box.bottom * imageH * scale + cropY
-                            val color = when {
-                                box.isUnknown -> Color(0xFFFFB15C)
-                                index % 2 == 0 -> Color(0xFF50E3A4)
-                                else -> Color(0xFFB18CFF)
+    JarvisHudBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            JarvisTopBar("JARVIS VISION", "Private on-device vision command center", onBack)
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PremiumStatusChip(label = cameraPhase.label, accent = when (cameraPhase.tone) { VisionConsoleTone.ACTIVE -> JarvisColors.SuccessGreen; VisionConsoleTone.ALERT -> JarvisColors.DangerRed; VisionConsoleTone.READY -> JarvisColors.NeonCyan; VisionConsoleTone.MUTED -> JarvisColors.TextSecondary; VisionConsoleTone.NEUTRAL -> JarvisColors.TextSecondary })
+                PremiumStatusChip(label = analysisPhase.label, accent = when (analysisPhase.tone) { VisionConsoleTone.READY -> JarvisColors.NeonCyan; VisionConsoleTone.ACTIVE -> JarvisColors.SuccessGreen; VisionConsoleTone.ALERT -> JarvisColors.DangerRed; else -> JarvisColors.TextSecondary })
+                PremiumStatusChip(label = micPhase.label, accent = if (micListening) JarvisColors.WarningAmber else JarvisColors.TextSecondary)
+                PremiumStatusChip(label = cuePhase.label, accent = when (cuePhase.tone) { VisionConsoleTone.READY -> JarvisColors.SuccessGreen; else -> JarvisColors.TextSecondary })
+            }
+
+            PremiumPanel {
+                PremiumSectionHeader("Camera Feed", "Live preview stays on device. No capture/upload without your action.")
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .background(Color(0xFF06111D), RoundedCornerShape(18.dp))
+                ) {
+                    if (active && granted) {
+                        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+                        Canvas(Modifier.fillMaxSize()) {
+                            val imageW = frameWidth.toFloat()
+                            val imageH = frameHeight.toFloat()
+                            val scale = maxOf(size.width / imageW, size.height / imageH)
+                            val cropX = (size.width - imageW * scale) / 2f
+                            val cropY = (size.height - imageH * scale) / 2f
+                            val labelPaint = Paint().apply {
+                                color = android.graphics.Color.WHITE
+                                textSize = 11.dp.toPx()
+                                isAntiAlias = true
                             }
-                            drawRoundRect(color.copy(alpha = 0.12f), Offset(l, t), ComposeSize(r - l, b - t))
-                            drawRoundRect(color, Offset(l, t), ComposeSize(r - l, b - t), cornerRadius = CornerRadius(14f), style = Stroke(2.dp.toPx()))
-                            val confidence = box.confidence?.let { " ${(it * 100).toInt()}%" }.orEmpty()
-                            val tracking = box.trackingId?.let { " #$it" }.orEmpty()
-                            val label = "${box.displayLabel}$confidence$tracking"
-                            val textWidth = labelPaint.measureText(label)
-                            val labelY = (t - 6.dp.toPx()).coerceAtLeast(14.dp.toPx())
-                            drawRect(Color(0xCC030A18), Offset(l, labelY - 11.dp.toPx()), ComposeSize(textWidth + 8.dp.toPx(), 15.dp.toPx()))
-                            drawContext.canvas.nativeCanvas.drawText(label, l + 4.dp.toPx(), labelY, labelPaint)
+                            fun mirrorLeft(left: Float, right: Float): Pair<Float, Float> =
+                                if (frontCamera) (1f - right) to (1f - left) else left to right
+
+                            faceOverlays.forEachIndexed { index, box ->
+                                val (leftNorm, rightNorm) = mirrorLeft(box.left, box.right)
+                                val l = leftNorm * imageW * scale + cropX
+                                val r = rightNorm * imageW * scale + cropX
+                                val t = box.top * imageH * scale + cropY
+                                val b = box.bottom * imageH * scale + cropY
+                                val color = if ((box.trackingId ?: index) % 2 == 0) Color(0xFF47E7FF) else Color(0xFFFFA454)
+                                drawRoundRect(color.copy(alpha = 0.16f), Offset(l, t), ComposeSize(r - l, b - t))
+                                drawRoundRect(color, Offset(l, t), ComposeSize(r - l, b - t), cornerRadius = CornerRadius(18f), style = Stroke(2.dp.toPx()))
+                                drawCircle(color, 4.dp.toPx(), Offset(l, t))
+                            }
+                            objectOverlays.forEachIndexed { index, box ->
+                                val (leftNorm, rightNorm) = mirrorLeft(box.left, box.right)
+                                val l = leftNorm * imageW * scale + cropX
+                                val r = rightNorm * imageW * scale + cropX
+                                val t = box.top * imageH * scale + cropY
+                                val b = box.bottom * imageH * scale + cropY
+                                val color = when {
+                                    box.isUnknown -> Color(0xFFFFB15C)
+                                    index % 2 == 0 -> Color(0xFF50E3A4)
+                                    else -> Color(0xFFB18CFF)
+                                }
+                                drawRoundRect(color.copy(alpha = 0.12f), Offset(l, t), ComposeSize(r - l, b - t))
+                                drawRoundRect(color, Offset(l, t), ComposeSize(r - l, b - t), cornerRadius = CornerRadius(14f), style = Stroke(2.dp.toPx()))
+                                val confidence = box.confidence?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                                val tracking = box.trackingId?.let { " #$it" }.orEmpty()
+                                val label = "${box.displayLabel}$confidence$tracking"
+                                val textWidth = labelPaint.measureText(label)
+                                val labelY = (t - 6.dp.toPx()).coerceAtLeast(14.dp.toPx())
+                                drawRect(Color(0xCC030A18), Offset(l, labelY - 11.dp.toPx()), ComposeSize(textWidth + 8.dp.toPx(), 15.dp.toPx()))
+                                drawContext.canvas.nativeCanvas.drawText(label, l + 4.dp.toPx(), labelY, labelPaint)
+                            }
+                        }
+                        Text("LIVE · PRIVATE", Modifier.align(Alignment.TopStart).padding(12.dp).background(Color(0xAA07111E), RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 6.dp), color = Color(0xFF50E3A4), style = MaterialTheme.typography.labelSmall)
+                        if (faceOverlays.isEmpty() && objectOverlays.isEmpty()) {
+                            Text("Scanning for faces and objects…", Modifier.align(Alignment.Center), color = Color.White)
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    !granted -> "Camera permission required"
+                                    hasIssue -> "Camera unavailable"
+                                    else -> "Camera is stopped"
+                                },
+                                color = if (!granted || hasIssue) JarvisColors.WarningAmber else JarvisColors.NeonCyan,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when {
+                                    !granted -> "Allow camera access to start on-device vision. No image is captured until you grant permission and start the camera."
+                                    hasIssue -> status
+                                    else -> "No image is captured, stored, or uploaded until you start the camera."
+                                },
+                                color = JarvisColors.TextPrimary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
-                    Text("LIVE · PRIVATE", Modifier.align(Alignment.TopStart).padding(12.dp).background(Color(0xAA07111E), RoundedCornerShape(20.dp)).padding(horizontal = 10.dp, vertical = 6.dp), color = Color(0xFF50E3A4), style = MaterialTheme.typography.labelSmall)
-                    if (faceOverlays.isEmpty() && objectOverlays.isEmpty()) Text("Looking for faces and objects…", Modifier.align(Alignment.Center), color = Color.White)
-                } else {
-                    Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Camera is stopped", color = JarvisColors.NeonCyan, fontWeight = FontWeight.Bold)
-                        Text("No image is captured, stored, or uploaded until you start the camera.", color = JarvisColors.TextPrimary)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(status, color = if (hasIssue) JarvisColors.DangerRed else JarvisColors.NeonCyan, style = MaterialTheme.typography.bodySmall)
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassCard(modifier = Modifier.weight(1f)) {
+                    PremiumSectionHeader("Vision Brain", "Real OrbStateBus state")
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        JarvisReactorOrb(size = 96.dp, isActive = active && granted, state = orbState, lowPower = lowPower)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(orbState.name.replace('_', ' '), color = JarvisColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("${faceCount} face${if (faceCount == 1) "" else "s"} · ${objectCount} object${if (objectCount == 1) "" else "s"}", color = JarvisColors.NeonCyan, style = MaterialTheme.typography.bodySmall)
+                            Text(if (active && granted) "On-device analysis active" else "Analysis inactive", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
-            Text(status, color = JarvisColors.NeonCyan, style = MaterialTheme.typography.bodySmall)
-            if (sceneSummary.isNotBlank() && active) Text("Scene · $sceneSummary", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-            if (latestCues.isNotBlank() && active) Text("Visible cues: $latestCues · not an emotion assessment", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
-            if (voiceEnabled && active) {
-                Text("Spoken cue interval: ${cueIntervalSeconds.toInt()} seconds", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                Slider(value = cueIntervalSeconds, onValueChange = { cueIntervalSeconds = it }, valueRange = 10f..60f, steps = 9)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(modifier = Modifier.weight(1f), onClick = {
-                    // Always use the live permission state; the cached flag can be stale after a
-                    // revocation or a one-time grant expiry.
-                    val cameraPermissionGranted = ContextCompat.checkSelfPermission(
-                        context, Manifest.permission.CAMERA
-                    ) == PackageManager.PERMISSION_GRANTED
-                    when (CameraAccessPolicy.nextAction(active, cameraPermissionGranted)) {
-                        CameraButtonAction.STOP -> {
-                            active = false
-                            granted = cameraPermissionGranted
-                            status = "Camera stopped by you."
-                            requestedOcr.set(false)
-                            frameStore.clear()
-                            latestOcr.set(null)
-                            faceOverlays = emptyList()
-                            objectOverlays = emptyList()
-                            sceneSummary = ""
-                            ocrText = ""
+
+            PremiumPanel {
+                PremiumSectionHeader("Camera Controls", "Start/stop, switch, OCR, spoken cues, voice question")
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(modifier = Modifier.weight(1f), onClick = {
+                        // Always use the live permission state; the cached flag can be stale after a
+                        // revocation or a one-time grant expiry.
+                        val cameraPermissionGranted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+                        when (CameraAccessPolicy.nextAction(active, cameraPermissionGranted)) {
+                            CameraButtonAction.STOP -> {
+                                active = false
+                                granted = cameraPermissionGranted
+                                status = "Camera stopped by you."
+                                requestedOcr.set(false)
+                                frameStore.clear()
+                                latestOcr.set(null)
+                                faceOverlays = emptyList()
+                                objectOverlays = emptyList()
+                                sceneSummary = ""
+                                ocrText = ""
+                                voiceRecognizer.stopListening(MicOwner.VISION)
+                                micListening = false
+                                voiceOutput.interruptByUser()
+                            }
+                            CameraButtonAction.START -> {
+                                granted = true
+                                active = true
+                            }
+                            CameraButtonAction.REQUEST_PERMISSION -> {
+                                granted = false
+                                permissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        }
+                    }) { Icon(if (active) Icons.Default.Pause else Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (active) "Stop camera" else "Start camera") }
+                    IconButton(enabled = active, onClick = { frontCamera = !frontCamera }) { Icon(Icons.Default.Cameraswitch, "Switch camera", tint = JarvisColors.NeonCyan) }
+                    IconButton(enabled = active, onClick = { requestedOcr.set(true); status = "Reading text from the next camera frame…" }) { Icon(Icons.Default.TextFields, "Read visible text", tint = JarvisColors.NeonCyan) }
+                    IconButton(enabled = active, onClick = { voiceEnabled = !voiceEnabled }) { Icon(Icons.Default.VolumeUp, if (voiceEnabled) "Disable spoken cues" else "Enable spoken cues", tint = if (voiceEnabled) Color(0xFF50E3A4) else JarvisColors.TextSecondary) }
+                    IconButton(enabled = active, onClick = {
+                        if (micListening) {
                             voiceRecognizer.stopListening(MicOwner.VISION)
                             micListening = false
-                            voiceOutput.interruptByUser()
-                        }
-                        CameraButtonAction.START -> {
-                            granted = true
-                            active = true
-                        }
-                        CameraButtonAction.REQUEST_PERMISSION -> {
-                            granted = false
-                            permissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
-                    }
-                }) { Icon(if (active) Icons.Default.Pause else Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (active) "Stop camera" else "Start camera") }
-                IconButton(enabled = active, onClick = { frontCamera = !frontCamera }) { Icon(Icons.Default.Cameraswitch, "Switch camera", tint = JarvisColors.NeonCyan) }
-                IconButton(enabled = active, onClick = { requestedOcr.set(true); status = "Reading text from the next camera frame…" }) { Icon(Icons.Default.TextFields, "Read visible text", tint = JarvisColors.NeonCyan) }
-                IconButton(enabled = active, onClick = { voiceEnabled = !voiceEnabled }) { Icon(Icons.Default.VolumeUp, if (voiceEnabled) "Disable spoken cues" else "Enable spoken cues", tint = if (voiceEnabled) Color(0xFF50E3A4) else JarvisColors.TextSecondary) }
-                IconButton(enabled = active, onClick = {
-                    if (micListening) {
-                        voiceRecognizer.stopListening(MicOwner.VISION)
-                        micListening = false
-                        status = "Microphone off."
-                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        beginVisionQuestion(voiceRecognizer, assistantSettings.language, cognitiveBrain, voiceOutput, frameStore,
-                            { micListening = it; voiceQuestionActive.set(it) }, { status = it })
-                    } else microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Icon(Icons.Default.Mic, if (micListening) "Stop voice question" else "Ask by voice", tint = if (micListening) Color(0xFFFFA454) else JarvisColors.NeonCyan) }
+                            status = "Microphone off."
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            beginVisionQuestion(voiceRecognizer, assistantSettings.language, cognitiveBrain, voiceOutput, frameStore,
+                                { micListening = it; voiceQuestionActive.set(it) }, { status = it })
+                        } else microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }) { Icon(Icons.Default.Mic, if (micListening) "Stop voice question" else "Ask by voice", tint = if (micListening) Color(0xFFFFA454) else JarvisColors.NeonCyan) }
+                }
+                if (voiceEnabled && active) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Spoken cue interval: ${cueIntervalSeconds.toInt()} seconds", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Slider(value = cueIntervalSeconds, onValueChange = { cueIntervalSeconds = it }, valueRange = 10f..60f, steps = 9)
+                }
             }
-            if (ocrText.isNotBlank()) Text("OCR · on device: $ocrText", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-            Text("MIC ${if (micListening) "ON" else "OFF"} · Frames stay on device. No identity or emotion recognition. Object labels come from the on-device ML Kit model.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+
+            GlassCard {
+                PremiumSectionHeader("Vision Status", "Actual analysis and capability state")
+                Spacer(Modifier.height(8.dp))
+                Text("Status: $status", color = if (hasIssue) JarvisColors.DangerRed else JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                Text("Faces: $faceCount · Objects: $objectCount", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Camera: ${if (active && granted) "active (${if (frontCamera) "front" else "back"})" else "inactive"} · Mic question: ${if (micListening) "listening" else "off"}", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                if (sceneSummary.isNotBlank() && active) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Scene: $sceneSummary", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                }
+                if (latestCues.isNotBlank() && active) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Visible cues: $latestCues · not an emotion assessment", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+                if (ocrText.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("OCR (on device): $ocrText", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Capabilities (actual): on-device face/object tracking, optional OCR on request, optional voice question about current frame, optional spoken cues. No identity/emotion recognition. Frames stay on device.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+            }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
