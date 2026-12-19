@@ -73,6 +73,21 @@ val appModule = module {
             com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest
         )
     }
+    // S9: declarative Skill action adapter. Sensitive intents are returned for
+    // the existing confirmation dialog; it never executes them itself.
+    single {
+        com.jarvisai.assistant.domain.cognitive.SkillExecutionAdapter(
+            executeIntent = { intent ->
+                get<PhoneAutomationManager>().execute(intent).let { outcome ->
+                    if (outcome.success) outcome.message else null
+                }
+            },
+            recordAudit = { skillId, version, action, result, detail ->
+                get<com.jarvisai.assistant.domain.skills.SkillRegistry>()
+                    .recordExecution(skillId, result, "$action v$version: $detail")
+            }
+        )
+    }
 
     single<Gson> { GsonBuilder().setLenient().create() }
 
