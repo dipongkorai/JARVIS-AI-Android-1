@@ -38,6 +38,7 @@ class NavigationIntegrationTest {
         JarvisRoutes.WEB_RESEARCH,
         JarvisRoutes.AUTOMATION_HISTORY,
         JarvisRoutes.PHONE_CONTROL_CENTER,
+        JarvisRoutes.ACCESSIBILITY_CONTROL,
         JarvisRoutes.ABOUT
     )
 
