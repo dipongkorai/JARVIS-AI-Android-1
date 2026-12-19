@@ -1,5 +1,6 @@
 package com.jarvisai.assistant
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
@@ -42,7 +43,7 @@ import org.robolectric.annotation.Config
  * duplicate module: every instance below comes from the real graph.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = Application::class)
 class KoinRuntimeTest : KoinComponent {
 
     @Before

@@ -1,5 +1,6 @@
 package com.jarvisai.assistant
 
+import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -30,7 +31,7 @@ import java.io.File
  * database cannot be created without fabricating history. See the S10.1 report.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = Application::class)
 class SkillRoomRuntimeTest {
 
     private lateinit var context: Context
