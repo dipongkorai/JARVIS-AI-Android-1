@@ -36,7 +36,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun PhoneAutomationDashboardScreen(
     automationViewModel: AutomationViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenPermissions: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val flashlightOn by automationViewModel.flashlightOn.collectAsState()
@@ -70,18 +71,28 @@ fun PhoneAutomationDashboardScreen(
         ) {
             JarvisTopBar(
                 title = "Phone Automation",
-                subtitle = "Android-Compliant System & Media Controls",
+                subtitle = "Premium control center · safe Android actions only",
                 onBack = onBack
             )
 
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PremiumStatusChip("SAFE MODE", accent = JarvisColors.NeonCyan)
+                PremiumStatusChip("CONFIRM SENSITIVE", accent = JarvisColors.WarningAmber)
+                PremiumStatusChip(if (flashlightOn) "TORCH ON" else "TORCH OFF", accent = if (flashlightOn) JarvisColors.SuccessGreen else JarvisColors.TextSecondary)
+            }
+
             outcome?.let { res ->
                 GlassCard(borderColor = if (res.success) JarvisColors.NeonCyan else JarvisColors.WarningAmber) {
+                    PremiumSectionHeader("Last action result", if (res.success) "Completed by existing automation path" else "Failed or needs attention")
+                    Spacer(Modifier.height(6.dp))
                     Text(res.message, color = if (res.success) JarvisColors.NeonCyan else JarvisColors.WarningAmber, fontSize = 13.sp)
                 }
             }
 
-            GlassCard {
-                Text("MEDIA VOLUME: ${volumePct.toInt()}%", style = MaterialTheme.typography.labelMedium)
+            PremiumPanel {
+                PremiumSectionHeader("Device controls", "Volume/brightness use existing device controllers")
+                Spacer(Modifier.height(8.dp))
+                Text("MEDIA VOLUME: ${volumePct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
                 Slider(
                     value = volumePct,
                     onValueChange = {
@@ -91,7 +102,7 @@ fun PhoneAutomationDashboardScreen(
                     valueRange = 0f..100f
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("SCREEN BRIGHTNESS: ${brightnessPct.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                Text("SCREEN BRIGHTNESS: ${brightnessPct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
                 Slider(
                     value = brightnessPct,
                     onValueChange = {
@@ -100,10 +111,13 @@ fun PhoneAutomationDashboardScreen(
                     },
                     valueRange = 5f..100f
                 )
+                Text("Brightness may require Android write-settings permission on some devices.", color = JarvisColors.TextSecondary, fontSize = 10.sp)
             }
 
-            GlassCard {
-                Text("HARDWARE & SYSTEM PANELS", style = MaterialTheme.typography.labelMedium)
+            PremiumPanel {
+                PremiumSectionHeader("Hardware & system panels", "Supported actions only · permissions/confirmation enforced by existing policy")
+                Spacer(Modifier.height(8.dp))
+                Text("Torch: camera permission. Screenshot/Power dialog: accessibility service. Settings panels: Android settings intents.", color = JarvisColors.TextSecondary, fontSize = 10.sp)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
@@ -155,15 +169,19 @@ fun PhoneAutomationDashboardScreen(
                         Text("Power Dialog")
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open permission dashboard")
+                }
             }
 
-            GlassCard {
-                Text("YOUTUBE & INSTAGRAM", style = MaterialTheme.typography.labelMedium)
+            PremiumPanel {
+                PremiumSectionHeader("Media & apps", "Opens supported apps/intents via existing automation path")
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = ytQuery,
                     onValueChange = { ytQuery = it },
-                    label = { Text("YouTube Search Query") },
+                    label = { Text("YouTube search query") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -191,15 +209,18 @@ fun PhoneAutomationDashboardScreen(
                         Text("Reels")
                     }
                 }
+                Text("Media Play/Pause uses the supported media-key path; app availability depends on installed apps/device.", color = JarvisColors.TextSecondary, fontSize = 10.sp)
             }
 
-            GlassCard {
-                Text("CONFIRMED CALLS & SMS", style = MaterialTheme.typography.labelMedium)
+            PremiumPanel {
+                PremiumSectionHeader("Confirmed communication", "Call/SMS require explicit confirmation before execution")
+                Spacer(Modifier.height(8.dp))
+                Text("No silent calling or messaging. Existing confirmation dialog and policy guards are used.", color = JarvisColors.TextSecondary, fontSize = 10.sp)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = callTarget,
                     onValueChange = { callTarget = it },
-                    label = { Text("Phone Number") },
+                    label = { Text("Phone number") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -215,7 +236,7 @@ fun PhoneAutomationDashboardScreen(
                 OutlinedTextField(
                     value = smsRecipient,
                     onValueChange = { smsRecipient = it },
-                    label = { Text("SMS Recipient") },
+                    label = { Text("SMS recipient") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -223,7 +244,7 @@ fun PhoneAutomationDashboardScreen(
                 OutlinedTextField(
                     value = smsBody,
                     onValueChange = { smsBody = it },
-                    label = { Text("SMS Body") },
+                    label = { Text("SMS body") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))

@@ -206,7 +206,8 @@ class MainActivity : ComponentActivity() {
                         composable(JarvisRoutes.SKILLS_CENTER) {
                             SkillCenterScreen(
                                 viewModel = koinViewModel(),
-                                onBack = { navController.popBackStack() }
+                                onBack = { navController.popBackStack() },
+                                onOpenPermissions = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) }
                             )
                         }
 
@@ -280,7 +281,8 @@ class MainActivity : ComponentActivity() {
                         composable(JarvisRoutes.PHONE_AUTOMATION) {
                             PhoneAutomationDashboardScreen(
                                 automationViewModel = automationVm,
-                                onBack = { navController.popBackStack() }
+                                onBack = { navController.popBackStack() },
+                                onOpenPermissions = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) }
                             )
                         }
 

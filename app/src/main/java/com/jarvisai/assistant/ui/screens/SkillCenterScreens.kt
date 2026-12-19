@@ -34,7 +34,8 @@ import com.jarvisai.assistant.ui.theme.JarvisColors
 @Composable
 fun SkillCenterScreen(
     viewModel: SkillCenterViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenPermissions: () -> Unit = {}
 ) {
     val pane by viewModel.pane.collectAsState()
     val skills by viewModel.installed.collectAsState()
@@ -51,14 +52,14 @@ fun SkillCenterScreen(
         Column(Modifier.fillMaxSize()) {
             JarvisTopBar(
                 title = when (pane) {
-                    SkillCenterViewModel.Pane.DASHBOARD -> "Skills Center"
+                    SkillCenterViewModel.Pane.DASHBOARD -> "Skills Command Center"
                     SkillCenterViewModel.Pane.INSTALLED -> "Installed Skills"
                     SkillCenterViewModel.Pane.DETAILS -> selected?.manifest?.name ?: "Skill Details"
                     SkillCenterViewModel.Pane.IMPORT -> "Import Skill"
                     SkillCenterViewModel.Pane.CREATE -> "Create Skill"
                     SkillCenterViewModel.Pane.ACTIVITY -> "Skill Activity"
                 },
-                subtitle = "On-device · untrusted instructions · no script execution",
+                subtitle = "On-device registry · untrusted instructions · no script execution",
                 onBack = { if (!viewModel.back()) onBack() }
             )
             Column(
@@ -81,7 +82,7 @@ fun SkillCenterScreen(
                 }
                 when (pane) {
                     SkillCenterViewModel.Pane.DASHBOARD ->
-                        SkillsDashboardPane(metrics, onOpen = { viewModel.open(it) })
+                        SkillsDashboardPane(metrics, onOpen = { viewModel.open(it) }, onOpenPermissions = onOpenPermissions)
                     SkillCenterViewModel.Pane.INSTALLED ->
                         InstalledSkillsPane(
                             skills = skills,
@@ -94,7 +95,8 @@ fun SkillCenterScreen(
                             SkillDetailsPane(
                                 skill = skill,
                                 onUpdate = { viewModel.updateSkill(skill.id) },
-                                onUninstall = { viewModel.requestUninstall(skill.id) }
+                                onUninstall = { viewModel.requestUninstall(skill.id) },
+                                onOpenPermissions = onOpenPermissions
                             )
                         }
                     SkillCenterViewModel.Pane.IMPORT ->
@@ -137,12 +139,13 @@ fun SkillCenterScreen(
 @Composable
 private fun SkillsDashboardPane(
     metrics: SkillCenterMetrics,
-    onOpen: (SkillCenterViewModel.Pane) -> Unit
+    onOpen: (SkillCenterViewModel.Pane) -> Unit,
+    onOpenPermissions: () -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MetricTile("INSTALLED", "${metrics.totalInstalled}", Modifier.weight(1f))
-        MetricTile("ENABLED", "${metrics.enabled}", Modifier.weight(1f))
-        MetricTile("DISABLED", "${metrics.disabled}", Modifier.weight(1f))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PremiumStatusChip("INSTALLED ${metrics.totalInstalled}", accent = JarvisColors.NeonCyan)
+        PremiumStatusChip("ENABLED ${metrics.enabled}", accent = JarvisColors.SuccessGreen)
+        PremiumStatusChip("DISABLED ${metrics.disabled}", accent = if (metrics.disabled > 0) JarvisColors.WarningAmber else JarvisColors.TextSecondary)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MetricTile("ACTIONS", "${metrics.availableActions}", Modifier.weight(1f))
@@ -150,8 +153,9 @@ private fun SkillsDashboardPane(
         MetricTile("LICENSES", "Declared", Modifier.weight(1f), accent = JarvisColors.WarningAmber)
     }
 
-    GlassCard {
-        HudSectionHeader("SECURITY OVERVIEW")
+    PremiumPanel {
+        PremiumSectionHeader("Security overview", "Real registry and execution policy")
+        Spacer(Modifier.height(8.dp))
         SecurityLine(true, "Instructions are untrusted and never run as code")
         SecurityLine(true, "Sensitive actions require confirmation")
         SecurityLine(
@@ -168,6 +172,14 @@ private fun SkillsDashboardPane(
             StatusDot(true, activeColor = JarvisColors.DangerRed, inactiveColor = JarvisColors.DangerRed, label = "${metrics.activity.failed} failed")
             Spacer(Modifier.width(10.dp))
             StatusDot(true, activeColor = JarvisColors.WarningAmber, inactiveColor = JarvisColors.WarningAmber, label = "${metrics.activity.confirmationRequired} confirm")
+        }
+        if (metrics.activity.denied > 0 || metrics.activity.cancelled > 0 || metrics.activity.unsupported > 0) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Denied ${metrics.activity.denied} · Cancelled ${metrics.activity.cancelled} · Unsupported ${metrics.activity.unsupported}",
+                color = JarvisColors.TextSecondary,
+                fontSize = 11.sp
+            )
         }
     }
 
@@ -186,6 +198,11 @@ private fun SkillsDashboardPane(
         OutlinedButton(onClick = { onOpen(SkillCenterViewModel.Pane.CREATE) }, modifier = Modifier.weight(1f)) { Text("Create") }
         OutlinedButton(onClick = { onOpen(SkillCenterViewModel.Pane.ACTIVITY) }, modifier = Modifier.weight(1f)) { Text("Activity") }
     }
+    OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Default.Security, contentDescription = null, tint = JarvisColors.NeonCyan)
+        Spacer(Modifier.width(8.dp))
+        Text("Permission dashboard")
+    }
 }
 
 @Composable
@@ -201,6 +218,8 @@ private fun SecurityLine(ok: Boolean, text: String) {
     }
 }
 
+private enum class SkillFilter(val label: String) { ALL("All"), ENABLED("Enabled"), DISABLED("Disabled") }
+
 @Composable
 private fun InstalledSkillsPane(
     skills: List<InstalledSkill>,
@@ -208,6 +227,44 @@ private fun InstalledSkillsPane(
     onToggle: (String, Boolean) -> Unit,
     onUninstall: (InstalledSkill) -> Unit
 ) {
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(SkillFilter.ALL) }
+    val filtered = skills.filter { skill ->
+        val matchesFilter = when (filter) {
+            SkillFilter.ALL -> true
+            SkillFilter.ENABLED -> skill.enabled
+            SkillFilter.DISABLED -> !skill.enabled
+        }
+        val q = query.trim().lowercase()
+        val matchesQuery = q.isBlank() || skill.manifest.name.lowercase().contains(q) ||
+            skill.manifest.description.lowercase().contains(q) ||
+            skill.manifest.tools.any { it.id.lowercase().contains(q) } ||
+            skill.manifest.permissions.any { it.id.lowercase().contains(q) }
+        matchesFilter && matchesQuery
+    }
+
+    PremiumPanel {
+        PremiumSectionHeader("Skill registry", "Real installed skills from local registry")
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search skills") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            SkillFilter.values().forEach { option ->
+                FilterChip(
+                    selected = filter == option,
+                    onClick = { filter = option },
+                    label = { Text(option.label) }
+                )
+            }
+        }
+    }
+
     if (skills.isEmpty()) {
         EmptyState(
             title = "No Skills installed",
@@ -216,7 +273,15 @@ private fun InstalledSkillsPane(
         )
         return
     }
-    skills.forEach { skill ->
+    if (filtered.isEmpty()) {
+        EmptyState(
+            title = "No matching skills",
+            hint = "Adjust search or filter to see installed skills.",
+            icon = Icons.Default.SearchOff
+        )
+        return
+    }
+    filtered.forEach { skill ->
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(
@@ -224,18 +289,35 @@ private fun InstalledSkillsPane(
                         .weight(1f)
                         .clickable { onSelect(skill.id) }
                 ) {
-                    Text(skill.manifest.name, fontWeight = FontWeight.Bold, color = JarvisColors.NeonCyan)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(skill.manifest.name, fontWeight = FontWeight.Bold, color = JarvisColors.NeonCyan, modifier = Modifier.weight(1f, fill = false))
+                        PremiumStatusChip(
+                            label = if (skill.enabled) "ENABLED" else "DISABLED",
+                            accent = if (skill.enabled) JarvisColors.SuccessGreen else JarvisColors.WarningAmber
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         skill.manifest.description,
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "v${skill.manifest.version} · ${skill.manifest.author} · ${skill.sourceCommit.take(7)}",
+                        "v${skill.manifest.version} · ${skill.manifest.author} · ${skill.manifest.tools.size} tools · ${skill.manifest.permissions.size} permissions",
                         fontSize = 10.sp,
                         color = JarvisColors.TextSecondary
                     )
+                    if (skill.manifest.permissions.isNotEmpty()) {
+                        Text(
+                            "Needs: ${skill.manifest.permissions.joinToString(", ") { it.id }}",
+                            fontSize = 10.sp,
+                            color = JarvisColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Switch(checked = skill.enabled, onCheckedChange = { onToggle(skill.id, it) })
                 IconButton(onClick = { onUninstall(skill) }) {
@@ -250,7 +332,8 @@ private fun InstalledSkillsPane(
 private fun SkillDetailsPane(
     skill: InstalledSkill,
     onUpdate: () -> Unit,
-    onUninstall: () -> Unit
+    onUninstall: () -> Unit,
+    onOpenPermissions: () -> Unit
 ) {
     GlassCard {
         HudSectionHeader("MANIFEST")
@@ -273,13 +356,20 @@ private fun SkillDetailsPane(
             Text("• ${tool.id} (${tool.permission.id})", color = JarvisColors.TextPrimary, fontSize = 12.sp)
         }
         if (skill.manifest.permissions.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Permissions: ${skill.manifest.permissions.joinToString(", ") { it.id }}",
-                color = JarvisColors.TextSecondary,
-                fontSize = 10.sp
-            )
+            Spacer(Modifier.height(8.dp))
+            Text("Permission explanations", color = JarvisColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            skill.manifest.permissions.forEach { permission ->
+                Text("• ${permission.id}: ${permission.description}", color = JarvisColors.TextSecondary, fontSize = 10.sp)
+            }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Runtime note: declared permissions do not grant access by themselves. Execution still goes through existing policy/confirmation guards.",
+            color = JarvisColors.WarningAmber,
+            fontSize = 10.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.fillMaxWidth()) { Text("Open permission dashboard") }
     }
     GlassCard {
         HudSectionHeader("INSTRUCTIONS (UNTRUSTED)")
