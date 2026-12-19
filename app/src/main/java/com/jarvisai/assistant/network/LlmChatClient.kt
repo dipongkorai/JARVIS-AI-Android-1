@@ -1,6 +1,7 @@
 package com.jarvisai.assistant.network
 
 import com.google.gson.Gson
+import com.jarvisai.assistant.domain.provider.ProviderFailureKind
 import com.jarvisai.assistant.providers.AiProviderType
 import com.jarvisai.assistant.providers.ProviderRuntimeConfig
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,10 @@ import java.io.IOException
 sealed interface StreamChunk {
     data class Token(val text: String) : StreamChunk
     data object Completed : StreamChunk
-    data class Failure(val message: String) : StreamChunk
+    data class Failure(
+        val message: String,
+        val kind: ProviderFailureKind = ProviderFailureKind.UNKNOWN
+    ) : StreamChunk
 }
 
 class LlmChatClient(

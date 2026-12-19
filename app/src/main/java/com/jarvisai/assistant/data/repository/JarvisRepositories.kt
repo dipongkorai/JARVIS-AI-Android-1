@@ -15,6 +15,14 @@ import com.jarvisai.assistant.database.VoiceProfileDao
 import com.jarvisai.assistant.database.VoiceProfileEntity
 import com.jarvisai.assistant.domain.PersonalizationPrompt
 import com.jarvisai.assistant.domain.AssistantAgent
+import com.jarvisai.assistant.domain.provider.ProviderAvailability
+import com.jarvisai.assistant.domain.provider.ProviderFailureClassifier
+import com.jarvisai.assistant.domain.provider.ProviderFailureKind
+import com.jarvisai.assistant.domain.provider.ProviderHealthMonitor
+import com.jarvisai.assistant.domain.provider.ProviderRoute
+import com.jarvisai.assistant.domain.provider.ProviderRoutingPolicy
+import com.jarvisai.assistant.domain.termux.TermuxFallbackPolicy
+import com.jarvisai.assistant.domain.termux.TermuxModelFailure
 import com.jarvisai.assistant.domain.termux.TermuxModelRouter
 import com.jarvisai.assistant.domain.termux.TermuxTask
 import com.jarvisai.assistant.domain.PersonalizationSettings
@@ -26,12 +34,15 @@ import com.jarvisai.assistant.domain.brain.MemoryRetrieval
 import com.jarvisai.assistant.domain.brain.PersonalityEngine
 import com.jarvisai.assistant.domain.brain.PersonalityProfile
 import com.jarvisai.assistant.network.ChatMessageDto
+import com.jarvisai.assistant.network.EndpointSecurity
 import com.jarvisai.assistant.network.LlmChatClient
+import com.jarvisai.assistant.network.NetworkAvailability
 import com.jarvisai.assistant.network.StreamChunk
 import com.jarvisai.assistant.providers.AiProviderType
 import com.jarvisai.assistant.providers.ProviderRuntimeConfig
 import com.jarvisai.assistant.security.PersonalizationStore
 import com.jarvisai.assistant.security.SecretStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -42,7 +53,9 @@ class ChatRepository(
     private val settingsStore: AppSettingsStore,
     private val secretStore: SecretStore,
     private val personalizationStore: PersonalizationStore,
-    private val llmChatClient: LlmChatClient
+    private val llmChatClient: LlmChatClient,
+    private val networkAvailability: NetworkAvailability? = null,
+    private val providerHealthMonitor: ProviderHealthMonitor = ProviderHealthMonitor()
 ) {
     fun observeConversations(): Flow<List<ConversationEntity>> =
         conversationDao.observeAllConversations()
@@ -91,6 +104,53 @@ class ChatRepository(
         conversationDao.deleteConversation(conversationId)
     }
 
+    /**
+     * Real current availability of every provider, derived from stored settings,
+     * encrypted credentials and measured endpoint policy. Never from UI claims.
+     */
+    suspend fun snapshotProviderAvailability(): List<ProviderAvailability> =
+        AiProviderType.entries.map { type ->
+            val endpoint = settingsStore.providerEndpointFlow(type).first()
+            val baseUrl = ProviderRuntimeConfig(
+                provider = type,
+                model = "",
+                customEndpoint = endpoint,
+                hasApiKey = true
+            ).effectiveBaseUrl
+            val endpointAllowed = EndpointSecurity.validateEndpoint(baseUrl) == null
+            val apiKey = secretStore.readSecret(SecretStore.providerSlot(type.id)).orEmpty()
+            val hasCredential = type == AiProviderType.TERMUX_LOCAL || apiKey.isNotBlank()
+            val models = if (type == AiProviderType.TERMUX_LOCAL) {
+                settingsStore.termuxModelsFlow.first()
+            } else {
+                emptyList()
+            }
+            ProviderAvailability(
+                provider = type,
+                hasCredential = hasCredential,
+                endpointAllowed = endpointAllowed,
+                loopbackEndpoint = EndpointSecurity.isLoopbackEndpoint(baseUrl),
+                modelDiscoveryPending = type == AiProviderType.TERMUX_LOCAL && models.isEmpty()
+            )
+        }
+
+    private fun noEligibleProviderMessage(
+        activeProvider: AiProviderType,
+        skippedReasons: Map<AiProviderType, String>
+    ): String {
+        val activeReason = skippedReasons[activeProvider]
+        return when {
+            activeReason != null && activeReason.contains("No credential", ignoreCase = true) ->
+                "No API key configured for ${activeProvider.displayName}. Open API Key Management to add one."
+            activeReason != null && activeReason.contains("Endpoint rejected", ignoreCase = true) ->
+                activeReason
+            skippedReasons.isEmpty() -> "No AI provider is configured."
+            else -> "No eligible AI provider: " + skippedReasons.entries.joinToString("; ") {
+                "${it.key.displayName}: ${it.value}"
+            }
+        }
+    }
+
     fun sendPromptStreaming(
         conversationId: Long,
         userText: String,
@@ -101,40 +161,27 @@ class ChatRepository(
         skillContext: String? = null
     ): Flow<StreamChunk> = flow {
         val settings = settingsStore.settingsFlow.first()
-        val provider = settings.activeProvider
-        val storedModel = settingsStore.providerModelFlow(provider).first()
-        val model = modelOverride
-            ?: if (provider == AiProviderType.TERMUX_LOCAL) {
-                val availableModels = settingsStore.termuxModelsFlow.first()
-                val task = TermuxTask.fromText(userText)
-                TermuxModelRouter.select(task, availableModels) ?: storedModel
-            } else storedModel
-        val endpoint = settingsStore.providerEndpointFlow(provider).first()
-        val apiKey = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
+        val activeProvider = settings.activeProvider
+        val internetAvailable = networkAvailability?.hasValidatedInternet() == true
+        val decision = ProviderRoutingPolicy.decide(
+            availability = snapshotProviderAvailability(),
+            activeProvider = activeProvider,
+            internetAvailable = internetAvailable,
+            health = providerHealthMonitor.snapshot(),
+            nowMillis = System.currentTimeMillis()
+        )
+        if (!decision.hasEligibleRoute) {
+            emit(
+                StreamChunk.Failure(
+                    noEligibleProviderMessage(activeProvider, decision.skippedReasons),
+                    ProviderFailureKind.CONFIGURATION
+                )
+            )
+            return@flow
+        }
+
         val personalization = personalizationStore.current()
         val personality = personalizationStore.currentPersonalityProfile()
-
-        if (apiKey.isBlank() && provider != AiProviderType.TERMUX_LOCAL) {
-            emit(StreamChunk.Failure("No API key configured for ${provider.displayName}. Open API Key Management to add one."))
-            return@flow
-        }
-        if (provider == AiProviderType.TERMUX_LOCAL && model.isBlank()) {
-            emit(StreamChunk.Failure("No Termux gateway models discovered. Fetch live models in provider settings first."))
-            return@flow
-        }
-
-        val config = ProviderRuntimeConfig(
-            provider = provider,
-            model = model,
-            customEndpoint = endpoint,
-            hasApiKey = apiKey.isNotBlank()
-        )
-        val endpointError = com.jarvisai.assistant.network.EndpointSecurity.validateEndpoint(config.effectiveBaseUrl)
-        if (endpointError != null) {
-            emit(StreamChunk.Failure(endpointError))
-            return@flow
-        }
-
         val history = conversationDao.getMessagesSnapshot(conversationId).takeLast(14)
         val systemPrompt = buildSystemPrompt(
             language = settings.language,
@@ -164,65 +211,195 @@ class ChatRepository(
             add(ChatMessageDto("user", currentPrompt))
         }
 
-        val candidateModels: List<String> = if (provider == AiProviderType.TERMUX_LOCAL) {
-            val discovered = settingsStore.termuxModelsFlow.first()
-            val routed = TermuxModelRouter.route(TermuxTask.fromText(userText), discovered).orderedModels
-            (if (model.isNotBlank()) listOf(model) + routed else routed).distinct().ifEmpty { listOf(model) }
-        } else {
-            listOf(model)
-        }
-
         var lastFailure: String? = null
-        for ((index, candidateModel) in candidateModels.withIndex()) {
-            val candidateConfig = config.copy(model = candidateModel)
-            var emittedToken = false
-            var failed: String? = null
-            var completed = false
-            if (settings.streamingEnabled && provider.supportsStreaming) {
-                llmChatClient.streamChat(candidateConfig, apiKey, dtoMessages).collect { chunk ->
-                    when (chunk) {
-                        is StreamChunk.Token -> {
-                            emittedToken = true
-                            emit(chunk)
-                        }
-                        is StreamChunk.Completed -> {
-                            completed = true
-                            emit(chunk)
-                        }
-                        is StreamChunk.Failure -> {
-                            failed = chunk.message
-                        }
-                    }
-                }
-            } else {
-                val result = llmChatClient.completeWithRetry(candidateConfig, apiKey, dtoMessages)
-                result.fold(
-                    onSuccess = { fullText ->
-                        emittedToken = true
-                        completed = true
-                        emit(StreamChunk.Token(fullText))
-                        emit(StreamChunk.Completed)
-                    },
-                    onFailure = { err ->
-                        failed = err.message ?: "Request failed"
-                    }
-                )
-            }
+        var lastFailureKind: ProviderFailureKind = ProviderFailureKind.UNKNOWN
 
-            if (completed) return@flow
-            lastFailure = failed ?: "Request failed"
-            val failureKind = com.jarvisai.assistant.domain.termux.TermuxModelFailure.fromMessage(lastFailure)
-            val canFallback = !emittedToken &&
-                index < candidateModels.lastIndex &&
-                failureKind != null &&
-                com.jarvisai.assistant.domain.termux.TermuxFallbackPolicy.isRetryable(failureKind)
-            if (!canFallback) {
-                emit(StreamChunk.Failure(lastFailure ?: "Request failed"))
+        routes@ for ((routeIndex, route) in decision.orderedRoutes.withIndex()) {
+            val provider = route.provider
+            val storedModel = settingsStore.providerModelFlow(provider).first()
+            val endpoint = settingsStore.providerEndpointFlow(provider).first()
+            val apiKey = secretStore.readSecret(SecretStore.providerSlot(provider.id)).orEmpty()
+            val baseConfig = ProviderRuntimeConfig(
+                provider = provider,
+                model = storedModel,
+                customEndpoint = endpoint,
+                hasApiKey = apiKey.isNotBlank()
+            )
+            val endpointError = EndpointSecurity.validateEndpoint(baseConfig.effectiveBaseUrl)
+            if (endpointError != null) {
+                providerHealthMonitor.recordFailure(provider, ProviderFailureKind.CONFIGURATION, endpointError)
+                lastFailure = endpointError
+                lastFailureKind = ProviderFailureKind.CONFIGURATION
+                if (routeIndex < decision.orderedRoutes.lastIndex) continue@routes
+                emit(StreamChunk.Failure(endpointError, ProviderFailureKind.CONFIGURATION))
                 return@flow
             }
-            // try next model automatically for transient/unavailable failures
+
+            val candidateModels: List<String>
+            if (provider == AiProviderType.TERMUX_LOCAL) {
+                var discovered = settingsStore.termuxModelsFlow.first()
+                if (route.needsModelDiscovery || discovered.isEmpty()) {
+                    // Lazy, bounded discovery: at most one /models fetch per provider per turn.
+                    val discovery = llmChatClient.fetchAvailableModels(
+                        baseConfig.copy(model = ""),
+                        apiKey
+                    )
+                    val error = discovery.exceptionOrNull()
+                    if (error is CancellationException) throw error
+                    if (discovery.isFailure) {
+                        val message = discovery.exceptionOrNull()?.message ?: "Termux model discovery failed."
+                        val kind = ProviderFailureClassifier.classify(message)
+                        providerHealthMonitor.recordFailure(provider, kind, message)
+                        lastFailure = message
+                        lastFailureKind = kind
+                        val canFailover = ProviderFailureClassifier.allowsFailover(kind) &&
+                            routeIndex < decision.orderedRoutes.lastIndex
+                        if (canFailover) continue@routes
+                        emit(StreamChunk.Failure(message, kind))
+                        return@flow
+                    }
+                    discovered = discovery.getOrDefault(emptyList())
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                    settingsStore.setTermuxModels(discovered)
+                }
+                if (discovered.isEmpty()) {
+                    val message = "No Termux gateway models discovered. Fetch live models in provider settings first."
+                    providerHealthMonitor.recordFailure(provider, ProviderFailureKind.CONNECTION, message)
+                    lastFailure = message
+                    lastFailureKind = ProviderFailureKind.CONNECTION
+                    if (routeIndex < decision.orderedRoutes.lastIndex) continue@routes
+                    emit(StreamChunk.Failure(message, ProviderFailureKind.CONNECTION))
+                    return@flow
+                }
+                val selected = modelOverride
+                    ?: TermuxModelRouter.select(TermuxTask.fromText(userText), discovered)
+                        ?.takeIf { it.isNotBlank() }
+                    ?: storedModel.takeIf { it.isNotBlank() }
+                    ?: discovered.first()
+                val routed = TermuxModelRouter.route(TermuxTask.fromText(userText), discovered).orderedModels
+                candidateModels = (listOf(selected) + routed)
+                    .distinct()
+                    .take(MAX_TERMUX_MODEL_CANDIDATES)
+            } else {
+                val model = modelOverride?.takeIf { it.isNotBlank() } ?: storedModel
+                if (model.isBlank()) {
+                    val message = "No model configured for ${provider.displayName}."
+                    providerHealthMonitor.recordFailure(provider, ProviderFailureKind.CONFIGURATION, message)
+                    lastFailure = message
+                    lastFailureKind = ProviderFailureKind.CONFIGURATION
+                    if (routeIndex < decision.orderedRoutes.lastIndex) continue@routes
+                    emit(StreamChunk.Failure(message, ProviderFailureKind.CONFIGURATION))
+                    return@flow
+                }
+                candidateModels = listOf(model)
+            }
+
+            var providerFailure: String? = null
+            var providerFailureKind: ProviderFailureKind = ProviderFailureKind.UNKNOWN
+            var emittedAnyToken = false
+            val startedNanos = System.nanoTime()
+
+            models@ for ((modelIndex, candidateModel) in candidateModels.withIndex()) {
+                val candidateConfig = baseConfig.copy(model = candidateModel)
+                var emittedTokenThisModel = false
+                var failed: String? = null
+                var failedKind: ProviderFailureKind? = null
+                var completed = false
+                if (settings.streamingEnabled && provider.supportsStreaming) {
+                    llmChatClient.streamChat(candidateConfig, apiKey, dtoMessages).collect { chunk ->
+                        when (chunk) {
+                            is StreamChunk.Token -> {
+                                emittedTokenThisModel = true
+                                emittedAnyToken = true
+                                emit(chunk)
+                            }
+                            is StreamChunk.Completed -> {
+                                completed = true
+                            }
+                            is StreamChunk.Failure -> {
+                                failed = chunk.message
+                                failedKind = if (chunk.kind == ProviderFailureKind.UNKNOWN) {
+                                    ProviderFailureClassifier.classify(chunk.message)
+                                } else {
+                                    chunk.kind
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val result = llmChatClient.completeWithRetry(candidateConfig, apiKey, dtoMessages)
+                    val error = result.exceptionOrNull()
+                    if (error is CancellationException) throw error
+                    result.fold(
+                        onSuccess = { fullText ->
+                            emittedTokenThisModel = true
+                            emittedAnyToken = true
+                            completed = true
+                            emit(StreamChunk.Token(fullText))
+                        },
+                        onFailure = { err ->
+                            failed = err.message ?: "Request failed"
+                            failedKind = ProviderFailureClassifier.classify(err.message)
+                        }
+                    )
+                }
+
+                if (completed) {
+                    val latencyMs = (System.nanoTime() - startedNanos) / 1_000_000L
+                    providerHealthMonitor.recordSuccess(provider, latencyMs)
+                    emit(StreamChunk.Completed)
+                    return@flow
+                }
+
+                val message = failed ?: "Request failed"
+                val kind = failedKind ?: ProviderFailureClassifier.classify(message)
+                if (kind == ProviderFailureKind.CANCELLED) {
+                    throw CancellationException(message)
+                }
+                // Once any token has been emitted the turn belongs to this provider:
+                // no model retry and no cross-provider failover may happen.
+                if (emittedAnyToken || emittedTokenThisModel) {
+                    providerHealthMonitor.recordFailure(provider, kind, message)
+                    emit(StreamChunk.Failure(message, kind))
+                    return@flow
+                }
+                providerFailure = message
+                providerFailureKind = kind
+                lastFailure = message
+                lastFailureKind = kind
+
+                val termuxFailure = TermuxModelFailure.fromMessage(message)
+                val canTryNextModel = provider == AiProviderType.TERMUX_LOCAL &&
+                    modelIndex < candidateModels.lastIndex &&
+                    termuxFailure != null &&
+                    TermuxFallbackPolicy.isRetryable(termuxFailure)
+                if (!canTryNextModel) break@models
+            }
+
+            val failureMessage = providerFailure ?: lastFailure ?: "Request failed"
+            val failureKind = if (providerFailure != null) providerFailureKind else lastFailureKind
+            providerHealthMonitor.recordFailure(provider, failureKind, failureMessage)
+            if (ProviderFailureClassifier.allowsFailover(failureKind) &&
+                routeIndex < decision.orderedRoutes.lastIndex
+            ) {
+                continue@routes
+            }
+            emit(StreamChunk.Failure(failureMessage, failureKind))
+            return@flow
         }
-        emit(StreamChunk.Failure(lastFailure ?: "No available model responded."))
+        emit(
+            StreamChunk.Failure(
+                lastFailure ?: "No available model responded.",
+                lastFailureKind
+            )
+        )
+    }
+
+    private companion object {
+        /** Bounded Termux model attempts per turn; each model is tried at most once. */
+        const val MAX_TERMUX_MODEL_CANDIDATES = 3
     }
 
     private suspend fun buildSystemPrompt(

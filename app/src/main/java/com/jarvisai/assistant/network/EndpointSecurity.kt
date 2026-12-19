@@ -27,6 +27,16 @@ object EndpointSecurity {
 
     fun isValidEndpoint(url: String): Boolean = validateEndpoint(url) == null
 
+    /** True when the URL is a well-formed absolute URL whose host is loopback. */
+    fun isLoopbackEndpoint(url: String): Boolean {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        if (!uri.isAbsolute) return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "https" && scheme != "http") return false
+        val host = uri.host ?: return false
+        return isLoopbackHost(host)
+    }
+
     private fun isLoopbackHost(host: String): Boolean {
         val normalized = host.removePrefix("[").removeSuffix("]")
         return normalized == "localhost" || normalized == "127.0.0.1" || normalized == "::1" || normalized.startsWith("127.")

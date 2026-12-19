@@ -8,6 +8,7 @@ import com.jarvisai.assistant.data.activity.FileActionLedger
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.repository.ChatRepository
 import com.jarvisai.assistant.data.repository.ProductivityRepository
+import com.jarvisai.assistant.domain.provider.ProviderHealthMonitor
 import com.jarvisai.assistant.database.JarvisDatabase
 import com.jarvisai.assistant.domain.CognitiveBrain
 import com.jarvisai.assistant.domain.activity.ActionLedger
@@ -115,6 +116,7 @@ val appModule = module {
     single { WebResearchClient(get()) }
     single { NetworkAvailability(androidContext()) }
     single { CognitiveBrain() }
+    single { ProviderHealthMonitor() }
 
     // S11: local, bounded, privacy-safe action ledger (app-private JSONL).
     single {
@@ -124,7 +126,7 @@ val appModule = module {
     }
     single<ActionLedger> { get<FileActionLedger>() }
 
-    single { ChatRepository(get(), get(), get(), get(), get(), get()) }
+    single { ChatRepository(get(), get(), get(), get(), get(), get(), get(), get()) }
     single { ProductivityRepository(get(), get(), get(), get()) }
     single { PhoneAutomationManager(androidContext(), get(), get()) }
     single { BackgroundCommandDispatcher(androidContext(), get(), get(), get(), get(), get()) }
