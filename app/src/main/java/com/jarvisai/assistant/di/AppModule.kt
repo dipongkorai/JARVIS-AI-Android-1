@@ -45,7 +45,7 @@ val appModule = module {
 
     // S8 Skills foundation: local storage, registry, importer/updater.
     single { com.jarvisai.assistant.data.skills.SkillFileStore(java.io.File(androidContext().filesDir, "skills")) }
-    single {
+    single<com.jarvisai.assistant.domain.skills.SkillRegistry> {
         com.jarvisai.assistant.data.skills.RoomSkillRegistry(
             get(),
             com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest,
@@ -64,6 +64,8 @@ val appModule = module {
             com.jarvisai.assistant.data.skills.SkillManifestParser::parseManifest
         )
     }
+    // Concrete alias so coordinated uninstall (RoomSkillRegistry.uninstallCompletely) stays reachable.
+    single { get<com.jarvisai.assistant.domain.skills.SkillRegistry>() as com.jarvisai.assistant.data.skills.RoomSkillRegistry }
     single { com.jarvisai.assistant.data.skills.GitHubSkillImporter(get(), get(), get()) }
     single {
         com.jarvisai.assistant.data.skills.GitHubSkillUpdater(
@@ -128,6 +130,11 @@ val appModule = module {
     }
     single { VoiceOutputEngine(androidContext(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
+    viewModel {
+        com.jarvisai.assistant.presentation.SkillCenterViewModel(
+            get(), get(), get(), get(), get(), get()
+        )
+    }
     viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProductivityViewModel(get(), get(), get()) }

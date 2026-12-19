@@ -188,6 +188,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        composable(JarvisRoutes.SKILLS_CENTER) {
+                            SkillCenterScreen(
+                                viewModel = koinViewModel(),
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
                         composable(JarvisRoutes.PROVIDER_SETTINGS) {
                             AiProviderSettingsScreen(
                                 settings = settings,

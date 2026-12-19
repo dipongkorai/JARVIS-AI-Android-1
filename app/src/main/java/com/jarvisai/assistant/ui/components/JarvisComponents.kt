@@ -1578,6 +1578,7 @@ data class LauncherTileSpec(
 
 /** Every secondary feature reachable from the module launcher. */
 fun jarvisLauncherTileSpecs(): List<LauncherTileSpec> = listOf(
+    LauncherTileSpec("Skills Center", "Installed Skills, import, create & activity", JarvisRoutes.SKILLS_CENTER, JarvisColors.ModuleMemory),
     LauncherTileSpec("AI Chat", "Streaming LLM conversation", JarvisRoutes.CHAT, JarvisColors.ModuleChat),
     LauncherTileSpec("Voice Console", "EN / BN / HI voice control", JarvisRoutes.VOICE_ASSISTANT, JarvisColors.ModuleVoice),
     LauncherTileSpec("Floating Orb", "System-wide overlay HUD", JarvisRoutes.HOLOGRAPHIC_ORB, JarvisColors.NeonCyan),
