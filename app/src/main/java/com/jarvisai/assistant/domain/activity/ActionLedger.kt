@@ -276,6 +276,8 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.Sms -> "sms_request"
         is PendingSensitiveAction.WhatsAppVideoCall -> "whatsapp_video_call_request"
         is PendingSensitiveAction.WhatsAppMessage -> "whatsapp_message_request"
+        is PendingSensitiveAction.AccessibilityTap -> "accessibility_tap_request"
+        is PendingSensitiveAction.AccessibilityType -> "accessibility_type_request"
     }
 
     private fun confirmedActionId(action: PendingSensitiveAction): String = when (action) {
@@ -283,6 +285,8 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.Sms -> "confirmed_sms"
         is PendingSensitiveAction.WhatsAppVideoCall -> "confirmed_whatsapp_video_call"
         is PendingSensitiveAction.WhatsAppMessage -> "confirmed_whatsapp_message"
+        is PendingSensitiveAction.AccessibilityTap -> "confirmed_accessibility_tap"
+        is PendingSensitiveAction.AccessibilityType -> "confirmed_accessibility_type"
     }
 
     private fun cancelledActionId(action: PendingSensitiveAction): String = when (action) {
@@ -290,6 +294,8 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.Sms -> "cancelled_sms"
         is PendingSensitiveAction.WhatsAppVideoCall -> "cancelled_whatsapp_video_call"
         is PendingSensitiveAction.WhatsAppMessage -> "cancelled_whatsapp_message"
+        is PendingSensitiveAction.AccessibilityTap -> "cancelled_accessibility_tap"
+        is PendingSensitiveAction.AccessibilityType -> "cancelled_accessibility_type"
     }
 
     /** One event for an actual intent attempt, including pending requests. */

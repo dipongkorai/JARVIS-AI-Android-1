@@ -412,6 +412,8 @@ class ChatViewModel(
                                         is AssistantIntent.SendSmsConfirm -> PendingSensitiveAction.Sms(intent.recipient, intent.body)
                                         is AssistantIntent.WhatsAppMessageConfirm -> PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body)
                                         is AssistantIntent.WhatsAppVideoCallConfirm -> PendingSensitiveAction.WhatsAppVideoCall(intent.target)
+                                        is AssistantIntent.AccessibilityTapText -> PendingSensitiveAction.AccessibilityTap(intent.target)
+                                        is AssistantIntent.AccessibilityTypeText -> PendingSensitiveAction.AccessibilityType(intent.text.take(40), intent.text)
                                         else -> null
                                     }
                                     if (pending != null) {
@@ -1743,6 +1745,10 @@ class AutomationViewModel(
                 automationManager.executeConfirmedWhatsAppVideoCall(action.target)
             is PendingSensitiveAction.WhatsAppMessage ->
                 automationManager.executeConfirmedWhatsAppMessage(action.target, action.body)
+            is PendingSensitiveAction.AccessibilityTap ->
+                automationManager.executeConfirmedAccessibilityTap(action.target)
+            is PendingSensitiveAction.AccessibilityType ->
+                automationManager.executeConfirmedAccessibilityType(action.text)
         }
     }
 

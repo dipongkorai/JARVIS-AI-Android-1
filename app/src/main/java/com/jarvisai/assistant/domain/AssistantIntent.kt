@@ -164,7 +164,10 @@ object IntentParser {
             lower.startsWith("tap ") || lower.startsWith("press ") || lower.startsWith("চাপ দাও ") || lower.startsWith("ট্যাপ করো ") -> {
                 val target = raw.substringAfter(" ").trim()
                     .removeSuffix(" button").removeSuffix(" বাটনে").removeSuffix(" বাটন").trim()
-                if (target.isNotBlank()) AssistantIntent.AccessibilityTapText(target) else AssistantIntent.None
+                val t = target.lowercase()
+                val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")
+                if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None
+                else AssistantIntent.AccessibilityTapText(target)
             }
             (lower.endsWith(" চাপ দাও") || lower.endsWith(" এ চাপ দাও") || lower.endsWith(" বাটনে চাপ দাও")) -> {
                 val target = raw.removeSuffix(" চাপ দাও").removeSuffix(" এ চাপ দাও").removeSuffix(" বাটনে চাপ দাও")

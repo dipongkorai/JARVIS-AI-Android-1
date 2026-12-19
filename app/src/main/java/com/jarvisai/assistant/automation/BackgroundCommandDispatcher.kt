@@ -175,16 +175,21 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.Sms -> MainActivity.PENDING_ACTION_SMS
             is PendingSensitiveAction.WhatsAppVideoCall -> MainActivity.PENDING_ACTION_WHATSAPP_CALL
             is PendingSensitiveAction.WhatsAppMessage -> MainActivity.PENDING_ACTION_WHATSAPP_MESSAGE
+            is PendingSensitiveAction.AccessibilityTap -> "accessibility_tap"
+            is PendingSensitiveAction.AccessibilityType -> "accessibility_type"
         }
         val target = when (action) {
             is PendingSensitiveAction.Call -> action.target
             is PendingSensitiveAction.Sms -> action.recipient
             is PendingSensitiveAction.WhatsAppVideoCall -> action.target
             is PendingSensitiveAction.WhatsAppMessage -> action.target
+            is PendingSensitiveAction.AccessibilityTap -> action.target
+            is PendingSensitiveAction.AccessibilityType -> action.textPreview
         }
         val body = when (action) {
             is PendingSensitiveAction.Sms -> action.body
             is PendingSensitiveAction.WhatsAppMessage -> action.body
+            is PendingSensitiveAction.AccessibilityType -> action.text
             else -> ""
         }
         putExtra(MainActivity.EXTRA_PENDING_ACTION_KIND, kind)

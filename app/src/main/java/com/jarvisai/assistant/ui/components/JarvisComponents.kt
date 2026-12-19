@@ -467,6 +467,10 @@ fun SensitiveActionDialog(
             "Confirm WhatsApp Video Call" to "Open WhatsApp for a video call to \"${action.target}\"? JARVIS will open the chat; tap the video-call button to start it."
         is PendingSensitiveAction.WhatsAppMessage ->
             "Review WhatsApp Message" to "Prepare a message for \"${action.target}\"? Check the contact and message in WhatsApp, then tap Send there.\n\n${action.body}"
+        is PendingSensitiveAction.AccessibilityTap ->
+            "Confirm Accessibility Tap" to "JARVIS will tap the visible element matching \"${action.target}\" in the current app. Only confirm if this is the intended target."
+        is PendingSensitiveAction.AccessibilityType ->
+            "Confirm Accessibility Typing" to "JARVIS will type this text into the currently focused non-sensitive field:\n\n\"${action.textPreview}\"\n\nSensitive/password fields are blocked."
     }
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -128,6 +128,7 @@ class IntentParserTest {
         assertEquals(AssistantIntent.AccessibilityTypeText("Hello"), IntentParser.parse("type this text: Hello"))
         assertEquals(AssistantIntent.AccessibilityTapText("Search"), IntentParser.parse("tap Search"))
         assertEquals(AssistantIntent.AccessibilityTapText("সার্চ"), IntentParser.parse("সার্চ বাটনে চাপ দাও"))
+        assertEquals(AssistantIntent.None, IntentParser.parse("tap to pay"))
     }
 
     @Test

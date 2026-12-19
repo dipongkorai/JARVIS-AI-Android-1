@@ -59,6 +59,8 @@ sealed interface PendingSensitiveAction {
     data class Sms(val recipient: String, val body: String) : PendingSensitiveAction
     data class WhatsAppVideoCall(val target: String) : PendingSensitiveAction
     data class WhatsAppMessage(val target: String, val body: String) : PendingSensitiveAction
+    data class AccessibilityTap(val target: String) : PendingSensitiveAction
+    data class AccessibilityType(val textPreview: String, val text: String) : PendingSensitiveAction
 }
 
 class PhoneAutomationManager(
@@ -198,8 +200,8 @@ class PhoneAutomationManager(
             AssistantIntent.AccessibilityBack -> runAccessibilityGlobal("Back action sent.") { it.navigateBack() }
             AssistantIntent.AccessibilityHome -> runAccessibilityGlobal("Home action sent.") { it.navigateHome() }
             AssistantIntent.AccessibilityReadScreen -> runAccessibilityAction { it.readVisibleText() }
-            is AssistantIntent.AccessibilityTypeText -> runAccessibilityAction { it.typeIntoFocusedField(intent.text) }
-            is AssistantIntent.AccessibilityTapText -> runAccessibilityAction { it.tapByText(intent.target) }
+            is AssistantIntent.AccessibilityTypeText -> requestAccessibilityTypeConfirmation(intent.text)
+            is AssistantIntent.AccessibilityTapText -> requestAccessibilityTapConfirmation(intent.target)
             is AssistantIntent.CallContactConfirm -> AutomationOutcome(
                 success = true,
                 message = "Confirmation required before placing a call to ${intent.target}.",
@@ -493,6 +495,58 @@ class PhoneAutomationManager(
             ?: return AutomationOutcome(false, "Enable JARVIS Accessibility Service in Android settings to use this action.")
         val ok = runCatching { block(service) }.getOrDefault(false)
         return AutomationOutcome(ok, if (ok) successMessage else "Accessibility action failed.")
+    }
+
+    private fun isAmbiguousTapTarget(target: String): Boolean {
+        val t = target.trim().lowercase()
+        if (t.isBlank()) return true
+        val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase", "confirm payment", "submit payment", "install", "uninstall")
+        return blocked.any { t == it || t.startsWith("$it ") || t.contains(" $it ") }
+    }
+
+    private fun requestAccessibilityTapConfirmation(target: String): AutomationOutcome {
+        val clean = target.trim()
+        if (isAmbiguousTapTarget(clean)) {
+            return AutomationOutcome(false, "Tap target is ambiguous or safety-sensitive. Please specify the exact visible label to tap.")
+        }
+        val pending = PendingSensitiveAction.AccessibilityTap(clean)
+        return AutomationOutcome(
+            success = true,
+            message = "Confirmation required before tapping \"$clean\".",
+            pendingConfirmation = pending
+        )
+    }
+
+    private fun requestAccessibilityTypeConfirmation(text: String): AutomationOutcome {
+        val clean = text.trim()
+        if (clean.isBlank()) return AutomationOutcome(false, "No text provided to type.")
+        val lower = clean.lowercase()
+        if (listOf("password", "otp", "passcode", "cvv", "card number").any { it in lower }) {
+            return AutomationOutcome(false, "Blocked: cannot type sensitive credential/payment text.")
+        }
+        val preview = if (clean.length > 40) clean.take(40) + "…" else clean
+        val pending = PendingSensitiveAction.AccessibilityType(preview, clean)
+        return AutomationOutcome(
+            success = true,
+            message = "Confirmation required before typing into the focused field.",
+            pendingConfirmation = pending
+        )
+    }
+
+    fun executeConfirmedAccessibilityTap(target: String): AutomationOutcome {
+        val clean = target.trim()
+        if (isAmbiguousTapTarget(clean)) {
+            return AutomationOutcome(false, "Tap target is ambiguous or safety-sensitive. Action cancelled.")
+        }
+        val outcome = runAccessibilityAction { it.tapByText(clean) }
+        return recorded(ActionLedgerPolicy.eventForIntent(AssistantIntent.AccessibilityTapText(clean), outcome.success), outcome)
+    }
+
+    fun executeConfirmedAccessibilityType(text: String): AutomationOutcome {
+        val clean = text.trim()
+        if (clean.isBlank()) return AutomationOutcome(false, "No text provided to type.")
+        val outcome = runAccessibilityAction { it.typeIntoFocusedField(clean) }
+        return recorded(ActionLedgerPolicy.eventForIntent(AssistantIntent.AccessibilityTypeText(clean), outcome.success), outcome)
     }
     private fun triggerAccessibilityPowerMenu(): AutomationOutcome {
         val service = JarvisAccessibilityService.instance
