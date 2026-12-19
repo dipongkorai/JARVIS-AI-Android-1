@@ -319,29 +319,33 @@ class VoiceOutputEngine(
         scope.launch { updateStatus(lastSettings) }
     }
 
-    private suspend fun updateStatus(settings: JarvisSettings) {
+    private suspend fun updateStatus(
+        settings: JarvisSettings,
+        languageCode: String = settings.language.code
+    ) {
         val tts = androidTts?.takeIf { ttsReady }
-        val capability = ttsInspector.inspect(settings.language, tts)
+        val spokenLanguage = AssistantLanguage.fromCode(languageCode)
+        val capability = ttsInspector.inspect(spokenLanguage, tts)
         val english = ttsInspector.inspect(AssistantLanguage.ENGLISH, tts)
         val bengali = ttsInspector.inspect(AssistantLanguage.BENGALI, tts)
         val keyPresent = secretStore.readSecret(SecretStore.SLOT_ELEVENLABS).orEmpty().isNotBlank()
         val route = VoiceRouting.choose(
             preference = settings.voiceEngine,
-            languageCode = settings.language.code,
+            languageCode = languageCode,
             capability = capability,
             hasElevenLabsKey = keyPresent,
             networkAvailable = ttsInspector.isNetworkAvailable(),
             elevenLabsEnabled = settings.elevenLabsEnabled,
             englishCapability = english
         )
-        val voices = ttsInspector.voiceOptions(settings.language, tts)
+        val voices = ttsInspector.voiceOptions(spokenLanguage, tts)
         _availableVoices.value = voices
         val recognitionInstalled = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
-        val offline = OfflineSpeechCapability.assess(settings.language.code, capability, recognitionInstalled)
+        val offline = OfflineSpeechCapability.assess(languageCode, capability, recognitionInstalled)
         _voiceStatus.value = VoiceStatusSnapshot(
             preference = settings.voiceEngine,
             delivery = route.delivery,
-            languageCode = settings.language.code,
+            languageCode = languageCode,
             engineLabel = capability.engineLabel,
             voiceName = capability.voiceName ?: settings.systemVoiceName,
             note = "${route.reason}. ${capability.note}",
@@ -374,17 +378,21 @@ class VoiceOutputEngine(
         scope.launch {
             val settings = settingsStore.settingsFlow.first()
             lastSettings = settings
-            updateStatus(settings)
+            // S12.4: detected script of the reply wins over saved preference so
+            // a Bengali reply under an English setting is spoken in Bengali.
+            val spokenLanguageCode = VoiceRouting.speechLanguageCode(settings.language.code, clean)
+            val spokenLanguage = AssistantLanguage.fromCode(spokenLanguageCode)
+            updateStatus(settings, spokenLanguageCode)
 
             if (!sessionCoordinator.isSpeakingUtterance(utteranceId)) return@launch
 
             val tts = androidTts?.takeIf { ttsReady }
-            val capability = ttsInspector.inspect(settings.language, tts)
+            val capability = ttsInspector.inspect(spokenLanguage, tts)
             val english = ttsInspector.inspect(AssistantLanguage.ENGLISH, tts)
             val key = secretStore.readSecret(SecretStore.SLOT_ELEVENLABS).orEmpty()
             val route = VoiceRouting.choose(
                 preference = settings.voiceEngine,
-                languageCode = settings.language.code,
+                languageCode = spokenLanguageCode,
                 capability = capability,
                 hasElevenLabsKey = key.isNotBlank(),
                 networkAvailable = ttsInspector.isNetworkAvailable(),
@@ -396,15 +404,15 @@ class VoiceOutputEngine(
             when {
                 route.delivery == VoiceDelivery.PREMIUM -> playPremium(clean, settings, key, utteranceId)
                 settings.voiceEngine == VoiceEnginePreference.ONLINE_TTS && route.delivery == VoiceDelivery.ONLINE ->
-                    playOnline(clean, settings, null, allowOnlineRetry = true, utteranceId = utteranceId)
+                    playOnline(clean, settings, null, allowOnlineRetry = true, utteranceId = utteranceId, languageCode = spokenLanguageCode)
                 settings.localNeuralTtsEnabled &&
                     neuralTtsClient != null &&
-                    settings.language.code.startsWith("bn", ignoreCase = true) -> {
+                    spokenLanguageCode.startsWith("bn", ignoreCase = true) -> {
                     if (neuralServerAvailable(settings)) {
                         val neuralOk = runCatching {
                             val voice = settings.localNeuralVoice
                             val token = if (key.isNotBlank()) key else ""
-                            val prepared = BengaliSpeechPreprocessor.prepare(clean, settings.language.code)
+                            val prepared = BengaliSpeechPreprocessor.prepare(clean, spokenLanguageCode)
                             val synthesized = neuralTtsClient!!
                                 .synthesize(settings.localNeuralServerUrl, prepared, voice, token)
                             synthesized.fold(
@@ -524,17 +532,18 @@ class VoiceOutputEngine(
         settings: JarvisSettings,
         failureReason: String?,
         allowOnlineRetry: Boolean = true,
-        utteranceId: String
+        utteranceId: String,
+        languageCode: String = settings.language.code
     ) {
         val endpoint = settings.onlineTtsEndpoint.ifBlank { VoiceRouting.DEFAULT_ONLINE_ENDPOINT }
-        val result = onlineTtsClient.synthesizeToFile(text, settings.language.code, endpoint)
+        val result = onlineTtsClient.synthesizeToFile(text, languageCode, endpoint)
         if (!sessionCoordinator.isSpeakingUtterance(utteranceId)) {
             result.getOrNull()?.delete()
             return
         }
         result.fold(
             onSuccess = { file ->
-                _lastEngineNote.value = "Online · cloud TTS (${settings.language.code})"
+                _lastEngineNote.value = "Online · cloud TTS ($languageCode)"
                 playMp3File(file, utteranceId)
             },
             onFailure = { err ->
@@ -551,17 +560,26 @@ class VoiceOutputEngine(
         reason: String,
         allowOnlineRetry: Boolean = true
     ) {
+        val spokenLanguageCode = VoiceRouting.speechLanguageCode(settings.language.code, text)
+        val spokenLanguage = AssistantLanguage.fromCode(spokenLanguageCode)
         val tts = androidTts?.takeIf { ttsReady }
-        val capability = ttsInspector.inspect(settings.language, tts)
+        val capability = ttsInspector.inspect(spokenLanguage, tts)
         if (capability.languageAvailable) {
             _lastEngineNote.value = "Fallback · Android TTS (${reason.take(40)})"
             val id = beginSpeaking() ?: return
-            speakWithAndroidTts(text, settings.language.code, settings, capability, id)
+            speakWithAndroidTts(text, spokenLanguageCode, settings, capability, id)
             return
         }
         if (allowOnlineRetry && ttsInspector.isNetworkAvailable()) {
             val id = beginSpeaking() ?: return
-            playOnline(text, settings, reason, allowOnlineRetry = false, utteranceId = id)
+            playOnline(
+                text,
+                settings,
+                reason,
+                allowOnlineRetry = false,
+                utteranceId = id,
+                languageCode = spokenLanguageCode
+            )
             return
         }
         val english = ttsInspector.inspect(AssistantLanguage.ENGLISH, tts)
@@ -675,7 +693,7 @@ class VoiceOutputEngine(
             }
             val cadence = ProfessionalVoice.cadence(
                 enabled = settings.professionalBengaliVoice,
-                languageCode = settings.language.code,
+                languageCode = languageCode,
                 baseRate = settings.speechRate,
                 basePitch = settings.speechPitch
             )
@@ -689,7 +707,7 @@ class VoiceOutputEngine(
             tts.setPitch((cadence.pitch * emotionTone.pitchFactor).coerceIn(0.5f, 2.0f))
             // Bengali-aware preparation: numbers, dates, times and currency become
             // words; English technical terms are preserved exactly.
-            val spokenText = BengaliSpeechPreprocessor.prepare(text, settings.language.code)
+            val spokenText = BengaliSpeechPreprocessor.prepare(text, languageCode)
             val result = tts.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             check(result != TextToSpeech.ERROR) { "TTS engine rejected the utterance" }
         }.onFailure { err ->

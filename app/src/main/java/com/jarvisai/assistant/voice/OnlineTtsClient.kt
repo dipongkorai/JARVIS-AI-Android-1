@@ -1,6 +1,7 @@
 package com.jarvisai.assistant.voice
 
 import android.content.Context
+import com.jarvisai.assistant.network.EndpointSecurity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -28,9 +29,7 @@ class OnlineTtsClient(
             val clean = text.trim().take(900)
             require(clean.isNotEmpty()) { "Text cannot be empty" }
 
-            val url = endpointTemplate
-                .replace("{lang}", VoiceRouting.shortLanguageCode(languageCode))
-                .replace("{text}", URLEncoder.encode(clean, "UTF-8"))
+            val url = buildValidatedEndpointUrl(clean, languageCode, endpointTemplate)
 
             val request = Request.Builder()
                 .url(url)
@@ -57,6 +56,26 @@ class OnlineTtsClient(
                 outFile.writeBytes(bytes)
                 outFile
             }
+        }
+    }
+    companion object {
+        /**
+         * S12.4: expands the configured template and applies the same endpoint
+         * policy as chat providers before any network request is made. Valid
+         * HTTPS and loopback endpoints are allowed; remote cleartext is rejected.
+         * Error text never echoes the expanded URL, template or spoken text.
+         */
+        fun buildValidatedEndpointUrl(
+            cleanText: String,
+            languageCode: String,
+            endpointTemplate: String
+        ): String {
+            val expanded = endpointTemplate
+                .replace("{lang}", VoiceRouting.shortLanguageCode(languageCode))
+                .replace("{text}", URLEncoder.encode(cleanText, "UTF-8"))
+            val endpointError = EndpointSecurity.validateEndpoint(expanded)
+            require(endpointError == null) { endpointError ?: "Online TTS endpoint is not allowed." }
+            return expanded
         }
     }
 }

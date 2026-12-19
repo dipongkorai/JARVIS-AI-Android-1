@@ -126,15 +126,15 @@ fun ServiceDiagnosticsScreen(
                 )
                 DiagnosticsRow(
                     "Proactive initiative",
-                    settings.initiativeLevel,
-                    settings.initiativeLevel != "OFF",
-                    "Engine enforces quiet hours, cooldowns and duplicate prevention. It never uses the microphone or camera without permission."
+                    "Not active",
+                    false,
+                    "Preference: ${settings.initiativeLevel}. ProactiveEngine/SpeechDeliveryPlanner: not connected to a production trigger; no proactive messages are sent."
                 )
                 DiagnosticsRow(
                     "Active provider / model",
                     settings.activeProvider.displayName,
                     activeProviderItem?.hasApiKey == true || settings.activeProvider == com.jarvisai.assistant.providers.AiProviderType.TERMUX_LOCAL,
-                    "Model: ${activeProviderItem?.model ?: settings.activeProvider.defaultModel}. Fallback: Termux routes across discovered models on transient/unavailable errors; on Termux server outage chat falls back to local intelligence."
+                    "Model: ${activeProviderItem?.model ?: settings.activeProvider.defaultModel}. Failover before first token: configured providers only. Termux outage uses local fallback."
                 )
                 DiagnosticsRow(
                     "Termux Local Server",
@@ -165,9 +165,19 @@ fun ServiceDiagnosticsScreen(
                 )
                 DiagnosticsRow(
                     "Bengali TTS voice (bn-BD)",
-                    if (voice.bengaliVoiceInstalled) "Installed" else "Missing",
-                    voice.bengaliVoiceInstalled,
-                    if (voice.bengaliOfflineVoiceInstalled) "On-device offline voice available" else voice.note
+                    when {
+                        voice.bengaliOfflineVoiceInstalled -> "On-device"
+                        voice.bengaliVoiceInstalled -> "Network only"
+                        else -> "Missing"
+                    },
+                    voice.bengaliOfflineVoiceInstalled,
+                    when {
+                        voice.bengaliOfflineVoiceInstalled ->
+                            "Measured on-device Bengali voice available; offline replies can be spoken."
+                        voice.bengaliVoiceInstalled ->
+                            "Bengali voice data detected, but no on-device offline Bengali voice. ${voice.note}"
+                        else -> voice.note
+                    }
                 )
                 DiagnosticsRow("Selected voice engine", settings.voiceEngine.label, true, voice.delivery.label)
                 DiagnosticsRow("Current voice mode", voice.delivery.label, voice.delivery != com.jarvisai.assistant.voice.VoiceDelivery.NONE, voice.note)
@@ -177,13 +187,21 @@ fun ServiceDiagnosticsScreen(
                     voice.sttOfflineGuaranteed,
                     voice.sttSummary.ifBlank { "Offline speech capability has not been measured yet." }
                 )
+                val offlineTtsMeasured = voice.ttsOfflineFallbackHint.startsWith(
+                    "Offline replies can still be spoken",
+                    ignoreCase = true
+                )
                 DiagnosticsRow(
-                    "Offline speech fallback",
-                    if (voice.ttsOfflineFallbackHint.isNotBlank()) "Guidance" else "Not checked",
-                    voice.ttsOfflineFallbackHint.isNotBlank(),
+                    "Offline speech output",
+                    when {
+                        offlineTtsMeasured -> "On-device voice"
+                        voice.ttsOfflineFallbackHint.isNotBlank() -> "Not available offline"
+                        else -> "Not checked"
+                    },
+                    offlineTtsMeasured,
                     voice.ttsOfflineFallbackHint.ifBlank { "Refresh diagnostics to measure installed voices." }
                 )
-                DiagnosticsRow("Network for cloud voice", if (voice.networkAvailable) "Online" else "Offline", true, "Online routing is used only when a validated network is available.")
+                DiagnosticsRow("Network for cloud voice", if (voice.networkAvailable) "Online" else "Offline", voice.networkAvailable, "Online routing is used only when a validated network is available.")
                 DiagnosticsRow(
                     "Battery optimization",
                     if (batteryExempt) "Exempted" else "Active (may pause service)",

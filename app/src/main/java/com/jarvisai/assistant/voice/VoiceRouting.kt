@@ -1,5 +1,8 @@
 package com.jarvisai.assistant.voice
 
+import com.jarvisai.assistant.data.preferences.AssistantLanguage
+import com.jarvisai.assistant.domain.cognitive.BengaliIntelligence
+
 /**
  * Pure Kotlin voice-routing model. No Android classes here so the decision logic can be
  * unit-tested on the JVM without a device or Robolectric.
@@ -60,6 +63,17 @@ data class VoiceStatusSnapshot(
 )
 
 object VoiceRouting {
+
+    /**
+     * S12.4: effective speech language for one utterance. A reply written in
+     * Bengali/Hindi script is spoken with that locale even if the saved
+     * preference is English; otherwise the saved preference is preserved.
+     */
+    fun speechLanguageCode(preferredCode: String, replyText: String): String =
+        BengaliIntelligence.effectiveLanguageCode(preferredCode, replyText)
+
+    fun speechLanguage(preferredCode: String, replyText: String): AssistantLanguage =
+        AssistantLanguage.fromCode(speechLanguageCode(preferredCode, replyText))
 
     /**
      * Google/Translate-style short language tags used by the default online TTS endpoint.

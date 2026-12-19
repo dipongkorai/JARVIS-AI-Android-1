@@ -30,8 +30,11 @@ import com.jarvisai.assistant.presentation.AutomationViewModel
 import com.jarvisai.assistant.presentation.ChatViewModel
 import com.jarvisai.assistant.presentation.SkillCenterViewModel
 import com.jarvisai.assistant.security.PersonalizationStore
+import com.jarvisai.assistant.voice.MicOwner
+import com.jarvisai.assistant.voice.MicRequestResult
 import com.jarvisai.assistant.voice.VoiceOutputEngine
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
+import com.jarvisai.assistant.voice.VoiceSessionCoordinator
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -122,6 +125,22 @@ class KoinRuntimeTest : KoinComponent {
 
         val viewModel = ActivityTimelineViewModel(get<ActionLedger>(), get<SkillDao>())
         assertNotNull(viewModel)
+    }
+
+    @Test
+    fun voiceRecognizerAndOutputShareOneCoordinatorSingleton() {
+        val coordinator = get<VoiceSessionCoordinator>()
+        assertSame(coordinator, get<VoiceSessionCoordinator>())
+        val recognizer = get<VoiceRecognizerManager>()
+        val output = get<VoiceOutputEngine>()
+        coordinator.reset()
+        val request = coordinator.requestListening(MicOwner.CHAT)
+        assertTrue(request is MicRequestResult.Granted)
+        assertEquals(MicOwner.CHAT, recognizer.session.value.owner)
+        assertEquals(MicOwner.CHAT, output.session.value.owner)
+        assertEquals(coordinator.current().sessionId, recognizer.session.value.sessionId)
+        assertEquals(coordinator.current().sessionId, output.session.value.sessionId)
+        coordinator.reset()
     }
 
     @Test

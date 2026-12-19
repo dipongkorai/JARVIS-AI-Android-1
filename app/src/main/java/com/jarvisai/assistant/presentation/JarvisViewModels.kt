@@ -582,7 +582,7 @@ class ChatViewModel(
                     val reply = PersonalizationReply.decorate(
                         "Saved your note: \"${intent.content}\"",
                         personalization,
-                        settings.language.code
+                        effectiveLanguageCode
                     )
                     chatRepository.saveMessage(convId, "assistant", reply, "Local Engine")
                     recordOutcome(TurnOutcomeKind.AUTOMATION, effectiveLanguageCode)
@@ -606,7 +606,7 @@ class ChatViewModel(
                 val reply = PersonalizationReply.decorate(
                     outcome.message,
                     personalization,
-                    settings.language.code
+                    effectiveLanguageCode
                 )
                 chatRepository.saveMessage(convId, "assistant", reply, "Device Automation")
                 recordOutcome(TurnOutcomeKind.AUTOMATION, effectiveLanguageCode)
