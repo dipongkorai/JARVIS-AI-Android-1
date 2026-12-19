@@ -143,25 +143,34 @@ fun PhoneAutomationDashboardScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        onClick = { automationViewModel.runIntent(AssistantIntent.OpenWifiSettings) }
+                        onClick = { automationViewModel.checkConnectivity() }
                     ) {
-                        Text("Wi-Fi Panel")
+                        Text("Wi-Fi/BT Status")
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        onClick = { automationViewModel.runIntent(AssistantIntent.OpenBluetoothSettings) }
+                        onClick = { automationViewModel.runIntent(AssistantIntent.OpenWifiSettings) }
                     ) {
-                        Text("Bluetooth")
+                        Text("Wi-Fi Panel")
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
+                        onClick = { automationViewModel.runIntent(AssistantIntent.OpenBluetoothSettings) }
+                    ) {
+                        Text("Bluetooth")
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
                         onClick = { automationViewModel.runIntent(AssistantIntent.TakeScreenshot) }
                     ) {
                         Text("Screenshot")
                     }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
                         onClick = { automationViewModel.runIntent(AssistantIntent.OpenPowerMenu) }

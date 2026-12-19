@@ -356,6 +356,20 @@ class PhoneAutomationManager(
         return AutomationOutcome(true, "Opened Bluetooth settings.")
     }
 
+    fun readConnectivityStatus(): AutomationOutcome {
+        val wifiEnabled = runCatching {
+            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            wifi?.isWifiEnabled == true
+        }.getOrDefault(false)
+        val bluetoothEnabled = runCatching {
+            val bt = context.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+            bt?.adapter?.isEnabled == true
+        }.getOrDefault(false)
+        val wifiLabel = if (wifiEnabled) "enabled" else "disabled/unavailable"
+        val btLabel = if (bluetoothEnabled) "enabled" else "disabled/unavailable"
+        return AutomationOutcome(true, "Wi-Fi is $wifiLabel. Bluetooth is $btLabel. Android may require Settings panels for changes.")
+    }
+
     private fun searchYouTube(query: String): AutomationOutcome {
         val cleanQuery = query.trim()
         val uri = Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(cleanQuery)}")

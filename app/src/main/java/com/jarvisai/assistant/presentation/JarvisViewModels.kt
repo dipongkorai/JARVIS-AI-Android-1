@@ -1721,6 +1721,10 @@ class AutomationViewModel(
         _lastOutcome.value = automationManager.readBatteryStatus()
     }
 
+    fun checkConnectivity() {
+        _lastOutcome.value = automationManager.readConnectivityStatus()
+    }
+
     fun runIntent(intent: AssistantIntent) {
         _lastOutcome.value = automationManager.execute(intent)
     }
