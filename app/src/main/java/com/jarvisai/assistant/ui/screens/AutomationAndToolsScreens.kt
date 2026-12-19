@@ -90,27 +90,22 @@ fun PhoneAutomationDashboardScreen(
             }
 
             PremiumPanel {
-                PremiumSectionHeader("Device controls", "Volume/brightness use existing device controllers")
+                PremiumSectionHeader("Device controls", "Real volume/brightness device controllers (media/ring/notification/alarm)")
                 Spacer(Modifier.height(8.dp))
+                var ringPct by remember { mutableFloatStateOf(automationViewModel.getVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.RING).toFloat()) }
+                var notifPct by remember { mutableFloatStateOf(automationViewModel.getVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.NOTIFICATION).toFloat()) }
+                var alarmPct by remember { mutableFloatStateOf(automationViewModel.getVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.ALARM).toFloat()) }
                 Text("MEDIA VOLUME: ${volumePct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
-                Slider(
-                    value = volumePct,
-                    onValueChange = {
-                        volumePct = it
-                        automationViewModel.setVolumePercent(it.toInt())
-                    },
-                    valueRange = 0f..100f
-                )
+                Slider(value = volumePct, onValueChange = { volumePct = it; automationViewModel.setVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.MEDIA, it.toInt()) }, valueRange = 0f..100f)
+                Text("RING VOLUME: ${ringPct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
+                Slider(value = ringPct, onValueChange = { ringPct = it; automationViewModel.setVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.RING, it.toInt()) }, valueRange = 0f..100f)
+                Text("NOTIFICATION VOLUME: ${notifPct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
+                Slider(value = notifPct, onValueChange = { notifPct = it; automationViewModel.setVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.NOTIFICATION, it.toInt()) }, valueRange = 0f..100f)
+                Text("ALARM VOLUME: ${alarmPct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
+                Slider(value = alarmPct, onValueChange = { alarmPct = it; automationViewModel.setVolumePercent(com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream.ALARM, it.toInt()) }, valueRange = 0f..100f)
                 Spacer(Modifier.height(8.dp))
                 Text("SCREEN BRIGHTNESS: ${brightnessPct.toInt()}%", style = MaterialTheme.typography.labelMedium, color = JarvisColors.TextPrimary)
-                Slider(
-                    value = brightnessPct,
-                    onValueChange = {
-                        brightnessPct = it
-                        automationViewModel.setBrightnessPercent(it.toInt())
-                    },
-                    valueRange = 5f..100f
-                )
+                Slider(value = brightnessPct, onValueChange = { brightnessPct = it; automationViewModel.setBrightnessPercent(it.toInt()) }, valueRange = 5f..100f)
                 Text("Brightness may require Android write-settings permission on some devices.", color = JarvisColors.TextSecondary, fontSize = 10.sp)
             }
 

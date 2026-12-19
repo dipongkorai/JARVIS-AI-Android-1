@@ -208,28 +208,50 @@ class PhoneAutomationManager(
         return outcome
     }
 
-    fun getCurrentVolumePercent(): Int {
+    enum class VolumeStream(val streamType: Int, val label: String) {
+        MEDIA(AudioManager.STREAM_MUSIC, "Media"),
+        RING(AudioManager.STREAM_RING, "Ring"),
+        NOTIFICATION(AudioManager.STREAM_NOTIFICATION, "Notification"),
+        ALARM(AudioManager.STREAM_ALARM, "Alarm")
+    }
+
+    data class VolumeState(val stream: VolumeStream, val percent: Int, val max: Int, val current: Int)
+
+    fun getVolumePercent(stream: VolumeStream = VolumeStream.MEDIA): Int {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = audio.getStreamVolume(stream.streamType)
+        val max = audio.getStreamMaxVolume(stream.streamType).coerceAtLeast(1)
         return (current * 100) / max
     }
 
-    fun setVolumePercent(percent: Int): AutomationOutcome {
+    fun readVolumeStates(): List<VolumeState> {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        return VolumeStream.values().map { stream ->
+            val current = audio.getStreamVolume(stream.streamType)
+            val max = audio.getStreamMaxVolume(stream.streamType).coerceAtLeast(1)
+            VolumeState(stream, (current * 100) / max, max, current)
+        }
+    }
+
+    fun getCurrentVolumePercent(): Int = getVolumePercent(VolumeStream.MEDIA)
+
+    fun setVolumePercent(percent: Int): AutomationOutcome = setVolumePercent(VolumeStream.MEDIA, percent)
+
+    fun setVolumePercent(stream: VolumeStream, percent: Int): AutomationOutcome {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = audio.getStreamMaxVolume(stream.streamType)
         val target = ((percent.coerceIn(0, 100) / 100f) * max).toInt()
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
-        return recorded(
-            ActionLedgerPolicy.eventForVolumeSet(true),
-            AutomationOutcome(true, "Media volume set to $percent%.")
-        )
+        audio.setStreamVolume(stream.streamType, target, AudioManager.FLAG_SHOW_UI)
+        val actual = getVolumePercent(stream)
+        val outcome = AutomationOutcome(true, "${stream.label} volume set to $actual%.")
+        return if (stream == VolumeStream.MEDIA) recorded(ActionLedgerPolicy.eventForVolumeSet(true), outcome) else outcome
     }
 
     private fun adjustVolume(direction: Int, msg: String): AutomationOutcome {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
-        return AutomationOutcome(true, msg)
+        val actual = getCurrentVolumePercent()
+        return AutomationOutcome(true, "$msg ($actual%).")
     }
 
     fun getCurrentBrightnessPercent(): Int {

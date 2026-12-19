@@ -1707,6 +1707,11 @@ class AutomationViewModel(
     fun setVolumePercent(pct: Int) {
         _lastOutcome.value = automationManager.setVolumePercent(pct)
     }
+    fun getVolumePercent(stream: com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream): Int = automationManager.getVolumePercent(stream)
+    fun setVolumePercent(stream: com.jarvisai.assistant.automation.PhoneAutomationManager.VolumeStream, pct: Int) {
+        _lastOutcome.value = automationManager.setVolumePercent(stream, pct)
+    }
+    fun readVolumeStates() = automationManager.readVolumeStates()
 
     fun getBrightnessPercent(): Int = automationManager.getCurrentBrightnessPercent()
     fun setBrightnessPercent(pct: Int) {
