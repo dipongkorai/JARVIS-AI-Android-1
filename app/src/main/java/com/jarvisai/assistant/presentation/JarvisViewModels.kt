@@ -297,7 +297,12 @@ class ChatViewModel(
             var skillContext: String? = null
             val registry = skillRegistry
             if (registry != null) {
-                val installedSkills = runCatching { registry.observeAll().first() }.getOrDefault(emptyList())
+                // The registry maps rows by reading SKILL.md from disk: never on Main.
+                val installedSkills = runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        registry.observeAll().first()
+                    }
+                }.getOrDefault(emptyList())
                 if (installedSkills.isNotEmpty()) {
                     val decision = com.jarvisai.assistant.domain.cognitive.SkillTurnRouter.decide(
                         requestText = text,
