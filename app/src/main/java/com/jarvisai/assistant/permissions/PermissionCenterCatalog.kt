@@ -145,13 +145,14 @@ object PermissionCenterCatalog {
             ),
             PermissionEntry(
                 category = "11. Maps & Navigation",
-                permission = "ACCESS_FINE_LOCATION (not declared)",
+                permission = Manifest.permission.ACCESS_FINE_LOCATION,
                 title = "Location / maps",
                 why = "Current location and navigation require location permission when used.",
                 feature = "Maps/navigation (partial)",
-                accessType = PermissionAccessType.NOT_DECLARED,
-                state = PermissionGrantState.NOT_REQUESTED,
-                actionLabel = "Unavailable",
+                accessType = PermissionAccessType.RUNTIME,
+                state = if (snap.locationGranted) PermissionGrantState.GRANTED else PermissionGrantState.DENIED,
+                actionLabel = "Grant location",
+                runtimePermissions = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 notes = "Map intents may work without location; current-location features need location permission."
             ),
             PermissionEntry(

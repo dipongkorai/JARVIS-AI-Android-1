@@ -21,7 +21,8 @@ data class PermissionStatusSnapshot(
     val overlayGranted: Boolean,
     val writeSettingsGranted: Boolean,
     val accessibilityEnabled: Boolean,
-    val notificationListenerEnabled: Boolean
+    val notificationListenerEnabled: Boolean,
+    val locationGranted: Boolean
 )
 
 object PermissionDashboardHelper {
@@ -39,6 +40,8 @@ object PermissionDashboardHelper {
         val writeSettings = Settings.System.canWrite(context)
         val accessibility = isAccessibilityEnabled(context)
         val notifListener = isNotificationListenerEnabled(context)
+        val location = hasPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ||
+            hasPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
 
         return PermissionStatusSnapshot(
             microphoneGranted = mic,
@@ -48,7 +51,8 @@ object PermissionDashboardHelper {
             overlayGranted = overlay,
             writeSettingsGranted = writeSettings,
             accessibilityEnabled = accessibility,
-            notificationListenerEnabled = notifListener
+            notificationListenerEnabled = notifListener,
+            locationGranted = location
         )
     }
 
