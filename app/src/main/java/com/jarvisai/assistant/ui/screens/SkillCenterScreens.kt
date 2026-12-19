@@ -44,7 +44,8 @@ fun SkillCenterScreen(
     val busy by viewModel.busy.collectAsState()
     val selectedId by viewModel.selectedId.collectAsState()
     val selected = skills.firstOrNull { it.id == selectedId }
-    var confirmUninstall by remember { mutableStateOf<InstalledSkill?>(null) }
+    val pendingUninstallId by viewModel.pendingUninstall.collectAsState()
+    val pendingUninstall = skills.firstOrNull { it.id == pendingUninstallId }
 
     JarvisHudBackground {
         Column(Modifier.fillMaxSize()) {
@@ -86,14 +87,14 @@ fun SkillCenterScreen(
                             skills = skills,
                             onSelect = { viewModel.select(it) },
                             onToggle = { id, enabled -> viewModel.setEnabled(id, enabled) },
-                            onUninstall = { confirmUninstall = it }
+                            onUninstall = { viewModel.requestUninstall(it.id) }
                         )
                     SkillCenterViewModel.Pane.DETAILS ->
                         selected?.let { skill ->
                             SkillDetailsPane(
                                 skill = skill,
                                 onUpdate = { viewModel.updateSkill(skill.id) },
-                                onUninstall = { confirmUninstall = skill }
+                                onUninstall = { viewModel.requestUninstall(skill.id) }
                             )
                         }
                     SkillCenterViewModel.Pane.IMPORT ->
@@ -110,9 +111,9 @@ fun SkillCenterScreen(
         }
     }
 
-    confirmUninstall?.let { skill ->
+    pendingUninstall?.let { skill ->
         AlertDialog(
-            onDismissRequest = { confirmUninstall = null },
+            onDismissRequest = { viewModel.cancelUninstall() },
             containerColor = JarvisColors.SurfaceDark,
             title = { Text("Uninstall ${skill.manifest.name}?", color = JarvisColors.DangerRed) },
             text = {
@@ -122,13 +123,12 @@ fun SkillCenterScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    viewModel.uninstall(skill.id)
-                    confirmUninstall = null
-                }) { Text("Uninstall", color = JarvisColors.DangerRed) }
+                Button(onClick = { viewModel.confirmUninstall() }) {
+                    Text("Uninstall", color = JarvisColors.DangerRed)
+                }
             },
             dismissButton = {
-                OutlinedButton(onClick = { confirmUninstall = null }) { Text("Cancel") }
+                OutlinedButton(onClick = { viewModel.cancelUninstall() }) { Text("Cancel") }
             }
         )
     }

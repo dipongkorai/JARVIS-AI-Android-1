@@ -5,9 +5,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Static DI contract. A full Koin graph test would need koin-test plus Android
- * context fakes, which this project does not have; this guard instead fails if
- * any Skills dependency silently disappears from the module or the database.
+ * Static DI contract. Since S10.1 the real graph is also resolved at runtime in
+ * KoinRuntimeTest (koin-test + Robolectric); this fast guard still fails if any
+ * Skills dependency silently disappears from the module or the database.
  */
 class DiWiringTest {
 

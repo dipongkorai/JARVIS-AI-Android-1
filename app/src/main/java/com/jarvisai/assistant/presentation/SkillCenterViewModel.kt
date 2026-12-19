@@ -51,6 +51,10 @@ class SkillCenterViewModel(
     private val _activity = MutableStateFlow<List<SkillExecutionRecord>>(emptyList())
     val activity: StateFlow<List<SkillExecutionRecord>> = _activity.asStateFlow()
 
+    /** Skill id awaiting explicit uninstall confirmation; null when no dialog. */
+    private val _pendingUninstall = MutableStateFlow<String?>(null)
+    val pendingUninstall: StateFlow<String?> = _pendingUninstall.asStateFlow()
+
     val installed: StateFlow<List<InstalledSkill>> = registry.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -71,11 +75,13 @@ class SkillCenterViewModel(
 
     fun open(pane: Pane) {
         if (pane != Pane.DETAILS) _selectedId.value = null
+        _pendingUninstall.value = null
         _pane.value = pane
     }
 
     fun select(skillId: String) {
         _selectedId.value = skillId
+        _pendingUninstall.value = null
         _pane.value = Pane.DETAILS
     }
 
@@ -84,6 +90,7 @@ class SkillCenterViewModel(
         if (_pane.value == Pane.DASHBOARD) return false
         _pane.value = Pane.DASHBOARD
         _selectedId.value = null
+        _pendingUninstall.value = null
         return true
     }
 
@@ -106,7 +113,23 @@ class SkillCenterViewModel(
         _message.value = "Skill ${if (enabled) "enabled" else "disabled"}: $skillId"
     }
 
-    fun uninstall(skillId: String) = runAction {
+    /** Step 1 of uninstall: never deletes anything, only asks for confirmation. */
+    fun requestUninstall(skillId: String) {
+        _pendingUninstall.value = skillId
+    }
+
+    fun cancelUninstall() {
+        _pendingUninstall.value = null
+    }
+
+    /** Step 2: only an explicit confirmation reaches the destructive action. */
+    fun confirmUninstall() {
+        val skillId = _pendingUninstall.value ?: return
+        _pendingUninstall.value = null
+        uninstall(skillId)
+    }
+
+    private fun uninstall(skillId: String) = runAction {
         roomRegistry.uninstallCompletely(skillId).getOrThrow()
         _message.value = "Uninstalled $skillId"
     }
@@ -147,8 +170,9 @@ class SkillCenterViewModel(
     }
 
     fun createSkill(draft: SkillDraft) = runAction {
-        val saved = creator.save(draft).getOrThrow()
-        _message.value = "Draft saved: ${saved.name}"
+        creator.save(draft).getOrThrow()
+        // Report the Skill id, not the saved file name (always "SKILL.md").
+        _message.value = "Draft saved: ${draft.toManifest().id}"
     }
 
     fun previewDraft(draft: SkillDraft): String = creator.preview(draft)
