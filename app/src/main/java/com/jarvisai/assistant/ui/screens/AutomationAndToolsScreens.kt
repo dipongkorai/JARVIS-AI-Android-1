@@ -48,6 +48,20 @@ fun PhoneAutomationDashboardScreen(
     var callTarget by remember { mutableStateOf("") }
     var smsRecipient by remember { mutableStateOf("") }
     var smsBody by remember { mutableStateOf("") }
+    var refreshTick by remember { mutableIntStateOf(0) }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                volumePct = automationViewModel.getVolumePercent().toFloat()
+                brightnessPct = automationViewModel.getBrightnessPercent().toFloat()
+                refreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) automationViewModel.toggleFlashlight()
