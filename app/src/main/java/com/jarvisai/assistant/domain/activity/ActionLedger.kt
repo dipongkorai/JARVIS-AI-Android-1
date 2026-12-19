@@ -259,6 +259,8 @@ object ActionLedgerPolicy {
         AssistantIntent.AccessibilityReadScreen -> "accessibility_read_screen"
         is AssistantIntent.AccessibilityTypeText -> "accessibility_type_text"
         is AssistantIntent.AccessibilityTapText -> "accessibility_tap_text"
+        is AssistantIntent.AccessibilityLongPressText -> "accessibility_long_press_text"
+        is AssistantIntent.AccessibilitySwipe -> "accessibility_swipe_${intent.direction}"
         AssistantIntent.OpenOcrScanner -> "open_ocr_scanner"
         AssistantIntent.OpenQrScanner -> "open_qr_scanner"
         is AssistantIntent.CallContactConfirm -> "call_request"
@@ -278,6 +280,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.WhatsAppMessage -> "whatsapp_message_request"
         is PendingSensitiveAction.AccessibilityTap -> "accessibility_tap_request"
         is PendingSensitiveAction.AccessibilityType -> "accessibility_type_request"
+        is PendingSensitiveAction.AccessibilityLongPress -> "accessibility_long_press_request"
     }
 
     private fun confirmedActionId(action: PendingSensitiveAction): String = when (action) {
@@ -287,6 +290,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.WhatsAppMessage -> "confirmed_whatsapp_message"
         is PendingSensitiveAction.AccessibilityTap -> "confirmed_accessibility_tap"
         is PendingSensitiveAction.AccessibilityType -> "confirmed_accessibility_type"
+        is PendingSensitiveAction.AccessibilityLongPress -> "confirmed_accessibility_long_press"
     }
 
     private fun cancelledActionId(action: PendingSensitiveAction): String = when (action) {
@@ -296,6 +300,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.WhatsAppMessage -> "cancelled_whatsapp_message"
         is PendingSensitiveAction.AccessibilityTap -> "cancelled_accessibility_tap"
         is PendingSensitiveAction.AccessibilityType -> "cancelled_accessibility_type"
+        is PendingSensitiveAction.AccessibilityLongPress -> "cancelled_accessibility_long_press"
     }
 
     /** One event for an actual intent attempt, including pending requests. */

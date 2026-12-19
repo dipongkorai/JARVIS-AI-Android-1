@@ -129,6 +129,9 @@ class IntentParserTest {
         assertEquals(AssistantIntent.AccessibilityTapText("Search"), IntentParser.parse("tap Search"))
         assertEquals(AssistantIntent.AccessibilityTapText("সার্চ"), IntentParser.parse("সার্চ বাটনে চাপ দাও"))
         assertEquals(AssistantIntent.None, IntentParser.parse("tap to pay"))
+        assertEquals(AssistantIntent.AccessibilitySwipe("left"), IntentParser.parse("swipe left"))
+        assertEquals(AssistantIntent.AccessibilitySwipe("down"), IntentParser.parse("নিচে সোয়াইপ করো"))
+        assertEquals(AssistantIntent.AccessibilityLongPressText("Search"), IntentParser.parse("long press Search"))
     }
 
     @Test

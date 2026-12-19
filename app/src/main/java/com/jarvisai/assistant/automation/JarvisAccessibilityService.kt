@@ -129,6 +129,15 @@ class JarvisAccessibilityService : AccessibilityService() {
         return false
     }
 
+    private fun longPressNodeOrParent(node: AccessibilityNodeInfo): Boolean {
+        var candidate: AccessibilityNodeInfo? = node
+        while (candidate != null) {
+            if (candidate.isLongClickable && candidate.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) return true
+            candidate = candidate.parent
+        }
+        return false
+    }
+
     private fun findNodes(
         root: AccessibilityNodeInfo,
         predicate: (AccessibilityNodeInfo) -> Boolean
@@ -210,6 +219,45 @@ class JarvisAccessibilityService : AccessibilityService() {
         val node = matches.first()
         val ok = clickNodeOrParent(node)
         return AccessibilityActionResult(ok, if (ok) "Tapped \"$query\"." else "Found \"$query\" but tap action was not accepted.")
+    }
+
+    fun longPressByText(query: String): AccessibilityActionResult {
+        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available.")
+        val q = query.trim().lowercase()
+        if (q.isBlank()) return AccessibilityActionResult(false, "No target text was provided.")
+        val matches = findNodes(root) { node ->
+            val label = "${node.text ?: ""} ${node.contentDescription ?: ""}".trim().lowercase()
+            label.isNotBlank() && q in label && !looksSensitive(node)
+        }
+        if (matches.isEmpty()) return AccessibilityActionResult(false, "No matching visible element found for \"$query\".")
+        if (matches.size > 5) return AccessibilityActionResult(false, "Multiple possible targets matched \"$query\". Please be more specific.")
+        val node = matches.first()
+        val ok = longPressNodeOrParent(node)
+        return AccessibilityActionResult(ok, if (ok) "Long-pressed \"$query\"." else "Found \"$query\" but long-press action was not accepted.")
+    }
+
+    fun swipe(direction: String): AccessibilityActionResult {
+        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available.")
+        val rect = android.graphics.Rect()
+        root.getBoundsInScreen(rect)
+        if (rect.width() <= 0 || rect.height() <= 0) return AccessibilityActionResult(false, "Could not determine screen bounds for swipe.")
+        val cx = rect.centerX().toFloat()
+        val cy = rect.centerY().toFloat()
+        val dx = (rect.width() * 0.25f)
+        val dy = (rect.height() * 0.25f)
+        val (sx, sy, ex, ey) = when (direction.lowercase()) {
+            "left" -> listOf(cx + dx, cy, cx - dx, cy)
+            "right" -> listOf(cx - dx, cy, cx + dx, cy)
+            "up" -> listOf(cx, cy + dy, cx, cy - dy)
+            "down" -> listOf(cx, cy - dy, cx, cy + dy)
+            else -> return AccessibilityActionResult(false, "Unsupported swipe direction.")
+        }
+        val path = android.graphics.Path().apply { moveTo(sx, sy); lineTo(ex, ey) }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 300))
+            .build()
+        val ok = dispatchGesture(gesture, null, null)
+        return AccessibilityActionResult(ok, if (ok) "Swipe $direction requested." else "Swipe gesture was not accepted.")
     }
 
     fun typeIntoFocusedField(text: String): AccessibilityActionResult {

@@ -471,6 +471,8 @@ fun SensitiveActionDialog(
             "Confirm Accessibility Tap" to "JARVIS will tap the visible element matching \"${action.target}\" in the current app. Only confirm if this is the intended target."
         is PendingSensitiveAction.AccessibilityType ->
             "Confirm Accessibility Typing" to "JARVIS will type this text into the currently focused non-sensitive field:\n\n\"${action.textPreview}\"\n\nSensitive/password fields are blocked."
+        is PendingSensitiveAction.AccessibilityLongPress ->
+            "Confirm Accessibility Long Press" to "JARVIS will long-press the visible element matching \"${action.target}\" in the current app. Only confirm if this is the intended target."
     }
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -61,6 +61,7 @@ sealed interface PendingSensitiveAction {
     data class WhatsAppMessage(val target: String, val body: String) : PendingSensitiveAction
     data class AccessibilityTap(val target: String) : PendingSensitiveAction
     data class AccessibilityType(val textPreview: String, val text: String) : PendingSensitiveAction
+    data class AccessibilityLongPress(val target: String) : PendingSensitiveAction
 }
 
 class PhoneAutomationManager(
@@ -202,6 +203,8 @@ class PhoneAutomationManager(
             AssistantIntent.AccessibilityReadScreen -> runAccessibilityAction { it.readVisibleText() }
             is AssistantIntent.AccessibilityTypeText -> requestAccessibilityTypeConfirmation(intent.text)
             is AssistantIntent.AccessibilityTapText -> requestAccessibilityTapConfirmation(intent.target)
+            is AssistantIntent.AccessibilityLongPressText -> requestAccessibilityLongPressConfirmation(intent.target)
+            is AssistantIntent.AccessibilitySwipe -> runAccessibilityAction { it.swipe(intent.direction) }
             is AssistantIntent.CallContactConfirm -> AutomationOutcome(
                 success = true,
                 message = "Confirmation required before placing a call to ${intent.target}.",
@@ -547,6 +550,28 @@ class PhoneAutomationManager(
         if (clean.isBlank()) return AutomationOutcome(false, "No text provided to type.")
         val outcome = runAccessibilityAction { it.typeIntoFocusedField(clean) }
         return recorded(ActionLedgerPolicy.eventForIntent(AssistantIntent.AccessibilityTypeText(clean), outcome.success), outcome)
+    }
+
+    private fun requestAccessibilityLongPressConfirmation(target: String): AutomationOutcome {
+        val clean = target.trim()
+        if (isAmbiguousTapTarget(clean)) {
+            return AutomationOutcome(false, "Long-press target is ambiguous or safety-sensitive. Please specify the exact visible label.")
+        }
+        val pending = PendingSensitiveAction.AccessibilityLongPress(clean)
+        return AutomationOutcome(
+            success = true,
+            message = "Confirmation required before long-pressing \"$clean\".",
+            pendingConfirmation = pending
+        )
+    }
+
+    fun executeConfirmedAccessibilityLongPress(target: String): AutomationOutcome {
+        val clean = target.trim()
+        if (isAmbiguousTapTarget(clean)) {
+            return AutomationOutcome(false, "Long-press target is ambiguous or safety-sensitive. Action cancelled.")
+        }
+        val outcome = runAccessibilityAction { it.longPressByText(clean) }
+        return recorded(ActionLedgerPolicy.eventForIntent(AssistantIntent.AccessibilityLongPressText(clean), outcome.success), outcome)
     }
     private fun triggerAccessibilityPowerMenu(): AutomationOutcome {
         val service = JarvisAccessibilityService.instance

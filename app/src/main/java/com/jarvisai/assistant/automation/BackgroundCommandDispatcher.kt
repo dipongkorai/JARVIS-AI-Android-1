@@ -177,6 +177,7 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.WhatsAppMessage -> MainActivity.PENDING_ACTION_WHATSAPP_MESSAGE
             is PendingSensitiveAction.AccessibilityTap -> "accessibility_tap"
             is PendingSensitiveAction.AccessibilityType -> "accessibility_type"
+            is PendingSensitiveAction.AccessibilityLongPress -> "accessibility_long_press"
         }
         val target = when (action) {
             is PendingSensitiveAction.Call -> action.target
@@ -185,6 +186,7 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.WhatsAppMessage -> action.target
             is PendingSensitiveAction.AccessibilityTap -> action.target
             is PendingSensitiveAction.AccessibilityType -> action.textPreview
+            is PendingSensitiveAction.AccessibilityLongPress -> action.target
         }
         val body = when (action) {
             is PendingSensitiveAction.Sms -> action.body
@@ -230,6 +232,8 @@ class BackgroundCommandDispatcher(
         AssistantIntent.AccessibilityReadScreen -> "read screen"
         is AssistantIntent.AccessibilityTypeText -> "type text"
         is AssistantIntent.AccessibilityTapText -> "tap ${intent.target}"
+        is AssistantIntent.AccessibilityLongPressText -> "long press ${intent.target}"
+        is AssistantIntent.AccessibilitySwipe -> "swipe ${intent.direction}"
         AssistantIntent.OpenInstagram -> "open Instagram"
         AssistantIntent.OpenInstagramReels -> "open Instagram Reels"
         AssistantIntent.OpenOcrScanner -> "open OCR scanner"

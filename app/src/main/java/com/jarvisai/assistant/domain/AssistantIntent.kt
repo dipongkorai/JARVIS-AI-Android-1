@@ -35,6 +35,8 @@ sealed interface AssistantIntent {
     data object AccessibilityReadScreen : AssistantIntent
     data class AccessibilityTypeText(val text: String) : AssistantIntent
     data class AccessibilityTapText(val target: String) : AssistantIntent
+    data class AccessibilityLongPressText(val target: String) : AssistantIntent
+    data class AccessibilitySwipe(val direction: String) : AssistantIntent
     data class CallContactConfirm(val target: String) : AssistantIntent
     data class SendSmsConfirm(val recipient: String, val body: String) : AssistantIntent
     data class LaunchAppByName(val appName: String) : AssistantIntent
@@ -157,9 +159,23 @@ object IntentParser {
                 AssistantIntent.AccessibilityHome
             containsAny(lower, "read screen", "read what's on screen", "what's on my screen", "what is on screen", "read visible text", "স্ক্রিনে কী লেখা আছে", "পড়ে শোনাও", "स्क्रीन पढ़ो") ->
                 AssistantIntent.AccessibilityReadScreen
+            containsAny(lower, "swipe left", "বামে সোয়াইপ", "बाएं स्वाइप") -> AssistantIntent.AccessibilitySwipe("left")
+            containsAny(lower, "swipe right", "ডানে সোয়াইপ", "दाएं स्वाइप") -> AssistantIntent.AccessibilitySwipe("right")
+            containsAny(lower, "swipe up", "উপরে সোয়াইপ", "ऊपर स्वाइप") -> AssistantIntent.AccessibilitySwipe("up")
+            containsAny(lower, "swipe down", "নিচে সোয়াইপ", "नीचे स्वाइप") -> AssistantIntent.AccessibilitySwipe("down")
+            containsAny(lower, "scroll left", "বামে স্ক্রল", "बाएं स्क्रॉल") -> AssistantIntent.AccessibilitySwipe("left")
+            containsAny(lower, "scroll right", "ডানে স্ক্রল", "दाएं स्क्रॉल") -> AssistantIntent.AccessibilitySwipe("right")
             lower.startsWith("type this text:") || lower.startsWith("type text:") || lower.startsWith("টাইপ করো:") || lower.startsWith("लिखो:") -> {
                 val text = raw.substringAfter(":").trim()
                 if (text.isNotBlank()) AssistantIntent.AccessibilityTypeText(text) else AssistantIntent.None
+            }
+            lower.startsWith("long press ") || lower.startsWith("লং প্রেস ") || lower.startsWith("দীর্ঘ চাপ ") -> {
+                val target = raw.substringAfter(" ").substringAfter(" ").trim()
+                    .removeSuffix(" button").removeSuffix(" বাটনে").removeSuffix(" বাটন").trim()
+                val t = target.lowercase()
+                val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")
+                if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None
+                else AssistantIntent.AccessibilityLongPressText(target)
             }
             lower.startsWith("tap ") || lower.startsWith("press ") || lower.startsWith("চাপ দাও ") || lower.startsWith("ট্যাপ করো ") -> {
                 val target = raw.substringAfter(" ").trim()

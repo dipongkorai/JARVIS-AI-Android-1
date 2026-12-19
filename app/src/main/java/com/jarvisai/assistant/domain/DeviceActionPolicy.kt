@@ -29,7 +29,8 @@ object DeviceActionPolicy {
         is AssistantIntent.WhatsAppVideoCallConfirm,
         is AssistantIntent.WhatsAppMessageConfirm,
         is AssistantIntent.AccessibilityTapText,
-        is AssistantIntent.AccessibilityTypeText -> DeviceActionDisposition.REQUIRES_CONFIRMATION
+        is AssistantIntent.AccessibilityTypeText,
+        is AssistantIntent.AccessibilityLongPressText -> DeviceActionDisposition.REQUIRES_CONFIRMATION
         is AssistantIntent.SaveNote,
         AssistantIntent.OpenOcrScanner,
         AssistantIntent.OpenQrScanner -> DeviceActionDisposition.RUNS_IN_UI
