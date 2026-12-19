@@ -15,6 +15,7 @@ import com.jarvisai.assistant.database.SkillDao
 import com.jarvisai.assistant.di.appModule
 import com.jarvisai.assistant.domain.AssistantIntent
 import com.jarvisai.assistant.domain.CognitiveBrain
+import com.jarvisai.assistant.domain.cognitive.CognitiveOrchestrator
 import com.jarvisai.assistant.domain.activity.ActionLedger
 import com.jarvisai.assistant.domain.activity.ActionLedgerJson
 import com.jarvisai.assistant.domain.activity.LedgerCategory
@@ -204,6 +205,19 @@ class KoinRuntimeTest : KoinComponent {
         }
     }
 
+    @Test
+    fun cognitiveOrchestratorAndBrainAreSharedSingletons() {
+        val firstBrain = get<CognitiveBrain>()
+        val secondBrain = get<CognitiveBrain>()
+        val firstOrchestrator = get<CognitiveOrchestrator>()
+        val secondOrchestrator = get<CognitiveOrchestrator>()
+        assertSame(firstBrain, secondBrain)
+        assertSame(firstOrchestrator, secondOrchestrator)
+        assertSame("Orchestrator must use the shared CognitiveBrain", firstBrain, firstOrchestrator.brain)
+        val vm = newChatViewModel()
+        assertNotNull(vm)
+    }
+
     private fun newChatViewModel(): ChatViewModel = ChatViewModel(
         chatRepository = get<ChatRepository>(),
         productivityRepository = get<ProductivityRepository>(),
@@ -214,6 +228,7 @@ class KoinRuntimeTest : KoinComponent {
         webResearchClient = get<WebResearchClient>(),
         personalizationStore = get<PersonalizationStore>(),
         cognitiveBrain = get<CognitiveBrain>(),
+        cognitiveOrchestrator = get<CognitiveOrchestrator>(),
         networkAvailability = get<NetworkAvailability>(),
         skillRegistry = get<SkillRegistry>(),
         skillExecution = get<SkillExecutionAdapter>()

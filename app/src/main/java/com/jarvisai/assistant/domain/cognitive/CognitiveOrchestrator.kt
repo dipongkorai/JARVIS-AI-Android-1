@@ -11,7 +11,27 @@ data class CognitiveHealthSnapshot(
     val localModelAvailable: Boolean,
     val memoryItemCount: Int,
     val noteItemCount: Int,
-    val lastTurnAtMillis: Long
+    val lastTurnAtMillis: Long,
+    val turnCount: Int = 0
+)
+
+/** Meaningful turn outcomes recorded without storing raw prompts or replies. */
+enum class TurnOutcomeKind {
+    STREAMED_REPLY,
+    FALLBACK_REPLY,
+    AUTOMATION,
+    SKILL,
+    CLARIFICATION,
+    RESEARCH,
+    CANCELLED,
+    INTERRUPTED,
+    PROVIDER_FAILURE
+}
+
+data class TurnOutcome(
+    val kind: TurnOutcomeKind,
+    val languageCode: String,
+    val atMillis: Long
 )
 
 /**
@@ -28,13 +48,69 @@ class CognitiveOrchestrator(
 ) {
     val conversationEngine: ConversationEngine = ConversationEngine()
 
+    private var observedTurns: Int = 0
+    private val outcomeLock = Any()
+    private val outcomes = ArrayDeque<TurnOutcome>()
+    private var restoredConversationId: Long? = null
+
+    /** Number of real user turns observed/restored, never a count of facts. */
+    fun turnCount(): Int = observedTurns
+
+    fun restoreTurnCount(count: Int) {
+        observedTurns = count.coerceAtLeast(0)
+    }
+
     fun observeUserTurn(text: String) {
+        if (text.isNotBlank()) observedTurns++
         conversationEngine.observeUserTurn(text)
     }
 
     fun observeAssistantReply(text: String) {
         conversationEngine.observeAssistantTurn(text)
     }
+
+    /** Records a meaningful turn outcome without any raw conversation content. */
+    fun recordTurnOutcome(
+        kind: TurnOutcomeKind,
+        languageCode: String = "",
+        atMillis: Long = System.currentTimeMillis()
+    ) {
+        val safeCode = languageCode.take(16)
+        synchronized(outcomeLock) {
+            if (outcomes.size >= MAX_RECORDED_OUTCOMES) outcomes.removeFirst()
+            outcomes.addLast(TurnOutcome(kind = kind, languageCode = safeCode, atMillis = atMillis))
+        }
+    }
+
+    fun recentTurnOutcomes(): List<TurnOutcome> = synchronized(outcomeLock) { outcomes.toList() }
+
+    fun turnOutcomeCount(kind: TurnOutcomeKind): Int =
+        synchronized(outcomeLock) { outcomes.count { it.kind == kind } }
+
+    fun outcomeSummary(): Map<TurnOutcomeKind, Int> = synchronized(outcomeLock) {
+        outcomes.groupingBy { it.kind }.eachCount()
+    }
+
+    /**
+     * Restores recent conversation context from persisted Room history for the
+     * given conversation. Only the bounded in-memory view is populated; it
+     * never writes messages back, so restored history is not duplicated.
+     */
+    fun restoreRecentConversation(
+        conversationId: Long,
+        messages: List<Pair<String, String>>
+    ) {
+        if (restoredConversationId == conversationId) return
+        val normalized = messages.filter { it.second.isNotBlank() }
+        if (normalized.isEmpty()) return
+        val userTurns = normalized.filter { it.first == "user" }.map { it.second }
+        val lastAssistant = normalized.lastOrNull { it.first == "assistant" }?.second.orEmpty()
+        conversationEngine.restoreRecentContext(userTurns, lastAssistant)
+        restoredConversationId = conversationId
+        if (observedTurns == 0) observedTurns = userTurns.size
+    }
+
+    fun restoredConversationId(): Long? = restoredConversationId
 
     /**
      * Enriches the existing offline reply with (1) real saved items that match
@@ -81,6 +157,11 @@ class CognitiveOrchestrator(
         localModelAvailable = localAvailable,
         memoryItemCount = memoryItemCount,
         noteItemCount = noteItemCount,
-        lastTurnAtMillis = lastTurnAtMillis
+        lastTurnAtMillis = lastTurnAtMillis,
+        turnCount = observedTurns
     )
+
+    private companion object {
+        const val MAX_RECORDED_OUTCOMES = 100
+    }
 }

@@ -27,10 +27,12 @@ import com.jarvisai.assistant.domain.termux.TermuxModelRouter
 import com.jarvisai.assistant.domain.termux.TermuxTask
 import com.jarvisai.assistant.domain.PersonalizationSettings
 import com.jarvisai.assistant.domain.ProfessionalVoice
+import com.jarvisai.assistant.domain.brain.MemoryEligibility
 import com.jarvisai.assistant.domain.brain.MemoryExport
 import com.jarvisai.assistant.domain.brain.MemoryFact
 import com.jarvisai.assistant.domain.brain.MemoryQuery
 import com.jarvisai.assistant.domain.brain.MemoryRetrieval
+import com.jarvisai.assistant.domain.cognitive.BengaliIntelligence
 import com.jarvisai.assistant.domain.brain.PersonalityEngine
 import com.jarvisai.assistant.domain.brain.PersonalityProfile
 import com.jarvisai.assistant.network.ChatMessageDto
@@ -62,6 +64,10 @@ class ChatRepository(
 
     fun observeMessages(conversationId: Long): Flow<List<MessageEntity>> =
         conversationDao.observeMessages(conversationId)
+
+    /** Recent persisted messages for context restore (read-only; never re-saved). */
+    suspend fun getRecentMessages(conversationId: Long, limit: Int = 20): List<MessageEntity> =
+        conversationDao.getMessagesSnapshot(conversationId).takeLast(limit.coerceAtLeast(0))
 
     suspend fun createConversation(
         title: String,
@@ -413,6 +419,7 @@ class ChatRepository(
         userText: String,
         skillContext: String? = null
     ): String {
+        val replyLanguageCode = BengaliIntelligence.effectiveLanguageCode(language.code, userText)
         val base = StringBuilder()
         base.append("You are JARVIS, a refined, intelligent, concise personal AI assistant. ")
         base.append("Be warm, attentive and considerate of the user's feelings; acknowledge them naturally without claiming human feelings or consciousness. ")
@@ -420,24 +427,33 @@ class ChatRepository(
         base.append("Before an external action, make the exact target and content clear and wait for user confirmation; never claim an action completed unless the app reports success. ")
         base.append("Treat saved memories as user-approved context, not unquestionable truth, and do not invent personal facts. ")
         base.append("Primary user language preference: ${language.displayName}. Respond naturally in the language the user uses. ")
+        if (replyLanguageCode != language.code && replyLanguageCode.startsWith("bn", ignoreCase = true)) {
+            base.append("The user wrote in Bengali script: reply naturally in Bangladeshi Bengali while preserving names and technical terms. ")
+        } else if (replyLanguageCode != language.code && replyLanguageCode.startsWith("hi", ignoreCase = true)) {
+            base.append("The user wrote in Devanagari script: reply naturally in Hindi while preserving names and technical terms. ")
+        }
         base.append("\nSpecialist mode: ").append(agentInstruction).append('\n')
-        ProfessionalVoice.systemInstruction(professionalBengaliVoice, language.code)?.let { instruction ->
+        ProfessionalVoice.systemInstruction(professionalBengaliVoice, replyLanguageCode)?.let { instruction ->
             base.append('\n').append(instruction).append('\n')
         }
-        PersonalizationPrompt.systemInstruction(personalization, language.code)?.let { instruction ->
+        PersonalizationPrompt.systemInstruction(personalization, replyLanguageCode)?.let { instruction ->
             base.append('\n').append(instruction).append('\n')
         }
-        base.append('\n').append(PersonalityEngine.instruction(personality, language.code)).append('\n')
+        base.append('\n').append(PersonalityEngine.instruction(personality, replyLanguageCode)).append('\n')
         base.append('\n').append(
-            com.jarvisai.assistant.domain.cognitive.PersonaEngine.turnInstruction(userText, language.code)
+            com.jarvisai.assistant.domain.cognitive.PersonaEngine.turnInstruction(userText, replyLanguageCode)
         ).append('\n')
         if (customPrompt.isNotBlank()) {
             base.append("\nCustom instructions: ").append(customPrompt).append("\n")
         }
         if (memoryEnabled) {
             val now = System.currentTimeMillis()
+            val eligible = MemoryEligibility.filterActive(
+                memoryDao.getAllFacts().map { it.toDomainMemoryFact() },
+                now
+            )
             val ranked = MemoryRetrieval.rank(
-                memoryDao.getEnabledFacts().map { it.toDomainMemoryFact() },
+                eligible,
                 MemoryQuery(text = userText, limit = 15),
                 now
             )
@@ -497,6 +513,16 @@ class ProductivityRepository(
     suspend fun deleteReminder(reminder: ReminderEntity) = reminderDao.delete(reminder)
 
     fun observeMemoryFacts(): Flow<List<MemoryFactEntity>> = memoryDao.observeAll()
+
+    /**
+     * S12.3: single eligibility gate for cloud, Termux and offline knowledge
+     * retrieval. Only user-approved, enabled and non-expired facts are returned.
+     */
+    suspend fun getEligibleMemoryFacts(nowMillis: Long = System.currentTimeMillis()): List<MemoryFact> =
+        MemoryEligibility.filterActive(
+            memoryDao.getAllFacts().map { it.toDomainMemoryFact() },
+            nowMillis
+        )
 
     suspend fun saveMemoryFact(
         key: String,

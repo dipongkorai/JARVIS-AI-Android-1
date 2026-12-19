@@ -116,6 +116,7 @@ val appModule = module {
     single { WebResearchClient(get()) }
     single { NetworkAvailability(androidContext()) }
     single { CognitiveBrain() }
+    single { com.jarvisai.assistant.domain.cognitive.CognitiveOrchestrator(get()) }
     single { ProviderHealthMonitor() }
 
     // S11: local, bounded, privacy-safe action ledger (app-private JSONL).
@@ -149,7 +150,7 @@ val appModule = module {
         )
     }
     viewModel { ActivityTimelineViewModel(get(), get()) }
-    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProductivityViewModel(get(), get(), get()) }
     viewModel { AutomationViewModel(get()) }

@@ -48,6 +48,29 @@ class ConversationEngine {
     /** Prior user turns excluding the current one, which was just observed. */
     fun contextTurns(): List<String> = recentUserTurns.dropLast(1)
 
+    /** Read-only view of the bounded recent user turns for diagnostics/restore. */
+    fun recentUserTurns(): List<String> = recentUserTurns.toList()
+
+    /**
+     * Restores recent conversation context from persisted Room history after a
+     * restart. It only repopulates the bounded in-memory context; nothing is
+     * written back, so restored messages are never duplicated.
+     */
+    fun restoreRecentContext(userTurns: List<String>, lastAssistantText: String = "") {
+        recentUserTurns.clear()
+        userTurns
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .takeLast(MAX_RECENT_USER_TURNS)
+            .forEach { recentUserTurns += it }
+        lastUserText = recentUserTurns.lastOrNull() ?: ""
+        this.lastAssistantText = lastAssistantText.trim()
+    }
+
+    private companion object {
+        const val MAX_RECENT_USER_TURNS = 10
+    }
+
     /**
      * Restores context saved in a previous process. Only slots and the goal are
      * restored; no transcripts are replayed and no replies are fabricated.

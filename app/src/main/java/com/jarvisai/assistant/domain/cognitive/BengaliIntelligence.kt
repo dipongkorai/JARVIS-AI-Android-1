@@ -108,6 +108,21 @@ object BengaliIntelligence {
         }
     }
 
+    /**
+     * S12.3 script-aware effective language for this turn. A user who writes in
+     * Bengali under an English setting still gets Bengali clarification and
+     * follow-ups; otherwise the saved preference is preserved.
+     */
+    fun effectiveLanguageCode(preferredCode: String, text: String): String {
+        val signal = detect(text)
+        return when {
+            signal.bengaliRatio > 0f && (signal.script == ScriptBucket.BENGALI ||
+                signal.script == ScriptBucket.MIXED || signal.primaryCode.startsWith("bn")) -> "bn-BD"
+            signal.script == ScriptBucket.DEVANAGARI && signal.primaryCode.startsWith("hi") -> "hi-IN"
+            else -> preferredCode
+        }
+    }
+
     /** "আপনি" is the respectful form; "তুমি"/"তুই" are informal. */
     fun politeness(text: String): Politeness = when {
         text.contains("আপনি") || text.contains("आप") -> Politeness.RESPECTFUL

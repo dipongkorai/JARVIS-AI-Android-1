@@ -39,7 +39,7 @@ object MemoryRetrieval {
 
     /** A fact is active only when approved, enabled and not past its expiry. */
     fun isActive(fact: MemoryFact, now: Long): Boolean =
-        fact.approved && fact.enabled && (fact.expiresAt == null || fact.expiresAt > now)
+        MemoryEligibility.isActive(fact, now)
 
     fun rank(facts: List<MemoryFact>, query: MemoryQuery, now: Long): List<MemoryFact> {
         if (query.limit <= 0) return emptyList()
