@@ -180,7 +180,7 @@ fun AiProviderSettingsScreen(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                HorizontalDivider(color = JarvisColors.BorderGlow.copy(alpha = 0.2f))
+                HorizontalDivider(color = JarvisColors.CardBorder.copy(alpha = 0.5f))
                 Spacer(Modifier.height(10.dp))
                 Text("PROVIDER FAILOVER (PRIVACY)", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
