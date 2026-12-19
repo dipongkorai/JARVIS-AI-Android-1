@@ -263,12 +263,13 @@ fun PhoneAutomationDashboardScreen(
 @Composable
 fun PermissionDashboardScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var snap by remember { mutableStateOf(PermissionDashboardHelper.snapshot(context)) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val entries = remember(refreshTick) { com.jarvisai.assistant.permissions.PermissionCenterCatalog.entries(context) }
 
     val runtimePermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        snap = PermissionDashboardHelper.snapshot(context)
+        refreshTick++
     }
 
     JarvisHudBackground {
@@ -280,47 +281,50 @@ fun PermissionDashboardScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             JarvisTopBar(
-                title = "Permission Dashboard",
-                subtitle = "Actual runtime & special-access status",
+                title = "Permission Center",
+                subtitle = "14-category status · real checks only · no silent requests",
                 onBack = onBack,
                 trailing = {
-                    IconButton(onClick = { snap = PermissionDashboardHelper.snapshot(context) }) {
+                    IconButton(onClick = { refreshTick++ }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = JarvisColors.NeonCyan)
                     }
                 }
             )
 
             PremiumPanel {
-                PremiumSectionHeader("Permission status", "Granted/not granted reflects current Android state. This does not silently request permissions.")
+                PremiumSectionHeader("Permission status", "Granted/Denied/Not requested/Restricted reflects current real state.")
                 Spacer(Modifier.height(8.dp))
-                Text("Declared manifest permissions and currently granted permissions are different things. Use this dashboard to review real status and open Android settings when needed.", color = JarvisColors.TextSecondary, fontSize = 11.sp)
+                Text("Permissions are requested contextually by features when needed. Special access opens Android settings. Unsupported/undeclared capabilities are shown honestly.", color = JarvisColors.TextSecondary, fontSize = 11.sp)
             }
 
-            PermissionRowCard("Microphone (RECORD_AUDIO)", "Speech recognition & wake-word service", snap.microphoneGranted, "Runtime permission") {
-                runtimePermLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-            }
-            PermissionRowCard("Camera (CAMERA)", "Flashlight torch, OCR, and QR scanner", snap.cameraGranted, "Runtime permission") {
-                runtimePermLauncher.launch(arrayOf(Manifest.permission.CAMERA))
-            }
-            PermissionRowCard("Notifications (POST_NOTIFICATIONS)", "Foreground voice & orb notifications", snap.notificationsGranted, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "Runtime permission" else "Not required on this Android version") {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    runtimePermLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            entries.forEach { entry ->
+                GlassCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.category, color = JarvisColors.NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(entry.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(entry.feature, fontSize = 12.sp, color = JarvisColors.TextSecondary)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Why: ${entry.why}", fontSize = 11.sp, color = JarvisColors.TextSecondary)
+                            Text("Access: ${entry.accessType.name.lowercase().replace('_',' ')} · Permission: ${entry.permission}", fontSize = 10.sp, color = JarvisColors.TextSecondary)
+                            if (entry.notes.isNotBlank()) Text(entry.notes, fontSize = 10.sp, color = JarvisColors.WarningAmber)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        val granted = entry.state == com.jarvisai.assistant.permissions.PermissionGrantState.GRANTED || entry.state == com.jarvisai.assistant.permissions.PermissionGrantState.NOT_APPLICABLE
+                        StatusPill(entry.state.name.lowercase().replace('_',' '), granted)
+                    }
+                    val action = entry.settingsAction
+                    val canRequest = entry.runtimePermissions.isNotEmpty() && entry.state != com.jarvisai.assistant.permissions.PermissionGrantState.GRANTED && entry.state != com.jarvisai.assistant.permissions.PermissionGrantState.NOT_APPLICABLE
+                    if (canRequest || (action != null && entry.state != com.jarvisai.assistant.permissions.PermissionGrantState.GRANTED && entry.state != com.jarvisai.assistant.permissions.PermissionGrantState.NOT_APPLICABLE)) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            when {
+                                canRequest -> runtimePermLauncher.launch(entry.runtimePermissions.toTypedArray())
+                                action != null -> action(context)
+                            }
+                        }) { Text(entry.actionLabel) }
+                    }
                 }
-            }
-            PermissionRowCard("Phone Calls (CALL_PHONE)", "Direct dialing after confirmation dialog", snap.callPhoneGranted, "Runtime permission") {
-                runtimePermLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE))
-            }
-            PermissionRowCard("Floating Overlay (SYSTEM_ALERT_WINDOW)", "Floating holographic orb above apps", snap.overlayGranted, "Special access (Android settings)") {
-                PermissionDashboardHelper.openOverlaySettings(context)
-            }
-            PermissionRowCard("Modify System Settings (WRITE_SETTINGS)", "Screen brightness control", snap.writeSettingsGranted, "Special access (Android settings)") {
-                PermissionDashboardHelper.openWriteSettings(context)
-            }
-            PermissionRowCard("Accessibility Service (User Consent)", "Screenshot & power dialog global actions", snap.accessibilityEnabled, "Special access (user-enabled service)") {
-                PermissionDashboardHelper.openAccessibilitySettings(context)
-            }
-            PermissionRowCard("Notification Listener (Optional)", "Read recent notifications on demand", snap.notificationListenerEnabled, "Special access (optional)") {
-                PermissionDashboardHelper.openNotificationListenerSettings(context)
             }
             Spacer(Modifier.height(16.dp))
         }
