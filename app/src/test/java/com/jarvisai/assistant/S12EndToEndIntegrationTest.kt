@@ -68,7 +68,8 @@ class S12EndToEndIntegrationTest {
             .build()
         settingsStore = AppSettingsStore(context)
         secretStore = mockk(relaxed = true)
-        every { secretStore.readSecret(any()) } returns "sk-test"
+        every { secretStore.readSecret(SecretStore.providerSlot("openai")) } returns "sk-test"
+        every { secretStore.readSecret(SecretStore.providerSlot("groq")) } returns "sk-test"
         net = mockk()
         mockClient = mockk()
         server = MockWebServer()
