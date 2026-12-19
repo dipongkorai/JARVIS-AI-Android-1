@@ -20,7 +20,9 @@ class PhoneControlPolicyTest {
 
     @Test
     fun brightnessMappingClampsSafely() {
-        assertEquals(10, PhoneControlPolicy.brightnessPercentToRaw(0))
+        // 0% is clamped to safe minimum 5% => 12 raw (5/100*255)
+        assertEquals(12, PhoneControlPolicy.brightnessPercentToRaw(0))
+        assertEquals(12, PhoneControlPolicy.brightnessPercentToRaw(5))
         assertEquals(255, PhoneControlPolicy.brightnessPercentToRaw(100))
         assertEquals(0, PhoneControlPolicy.brightnessRawToPercent(0))
         assertEquals(100, PhoneControlPolicy.brightnessRawToPercent(255))
