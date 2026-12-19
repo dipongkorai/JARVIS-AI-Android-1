@@ -26,9 +26,9 @@ import java.io.File
  * table creation, skill persistence, enable/disable, audit survival and data
  * across close/reopen.
  *
- * Historical migration testing (MigrationTestHelper, v1/v2 -> v3) is NOT here:
- * the repository has no exported schema JSON in any commit, so a real "before"
- * database cannot be created without fabricating history. See the S10.1 report.
+ * Historical migration testing is covered separately by
+ * [JarvisDatabaseMigrationTest], which uses the recovered S10.2 schema exports
+ * with the real Room MigrationTestHelper under Robolectric.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)

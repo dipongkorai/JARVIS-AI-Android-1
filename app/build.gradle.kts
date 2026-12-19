@@ -65,6 +65,12 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    sourceSets {
+        // MigrationTestHelper reads schema JSON from assets. Debug-only wiring
+        // points at the preserved S10.2 exports; release builds are unaffected.
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+    }
 }
 
 dependencies {
@@ -120,6 +126,7 @@ dependencies {
     // real Koin container (koin-core via koin-android) and ApplicationProvider.
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.room.testing)
 
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)

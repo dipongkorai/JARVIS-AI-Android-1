@@ -10,9 +10,8 @@ import java.io.File
 
 /**
  * JVM migration-contract test. It verifies the migration is additive and
- * matches the entities. The full runtime check (fresh install, v1→v2→v3,
- * v2→v3 with real data) requires androidx.room:room-testing on a device and is
- * therefore NOT RUN in this CI.
+ * matches the entities. Runtime migration checks using the recovered S10.2
+ * schemas and the real MigrationTestHelper live in [JarvisDatabaseMigrationTest].
  */
 class SkillRegistryMigrationTest {
 
