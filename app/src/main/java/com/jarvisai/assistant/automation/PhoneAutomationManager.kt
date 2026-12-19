@@ -193,6 +193,11 @@ class PhoneAutomationManager(
             )
             AssistantIntent.TakeScreenshot -> triggerAccessibilityScreenshot()
             AssistantIntent.OpenPowerMenu -> triggerAccessibilityPowerMenu()
+            AssistantIntent.AccessibilityScrollDown -> runAccessibilityAction { it.scroll(forward = true) }
+            AssistantIntent.AccessibilityScrollUp -> runAccessibilityAction { it.scroll(forward = false) }
+            AssistantIntent.AccessibilityBack -> runAccessibilityGlobal("Back action sent.") { it.navigateBack() }
+            AssistantIntent.AccessibilityHome -> runAccessibilityGlobal("Home action sent.") { it.navigateHome() }
+            AssistantIntent.AccessibilityReadScreen -> runAccessibilityAction { it.readVisibleText() }
             is AssistantIntent.CallContactConfirm -> AutomationOutcome(
                 success = true,
                 message = "Confirmation required before placing a call to ${intent.target}.",
@@ -471,6 +476,20 @@ class PhoneAutomationManager(
         return AutomationOutcome(ok, if (ok) "Screenshot captured." else "Screenshot action failed on this Android version.")
     }
 
+
+    private fun runAccessibilityAction(block: (JarvisAccessibilityService) -> com.jarvisai.assistant.automation.AccessibilityActionResult): AutomationOutcome {
+        val service = JarvisAccessibilityService.instance ?: return accessibilityUnavailableOutcome()
+        val result = runCatching { block(service) }.getOrElse {
+            return AutomationOutcome(false, "Accessibility action failed: ${it.message ?: "unknown error"}")
+        }
+        return AutomationOutcome(result.success, result.message)
+    }
+
+    private fun runAccessibilityGlobal(successMessage: String, block: (JarvisAccessibilityService) -> Boolean): AutomationOutcome {
+        val service = JarvisAccessibilityService.instance ?: return accessibilityUnavailableOutcome()
+        val ok = runCatching { block(service) }.getOrDefault(false)
+        return AutomationOutcome(ok, if (ok) successMessage else "Accessibility action failed.")
+    }
     private fun triggerAccessibilityPowerMenu(): AutomationOutcome {
         val service = JarvisAccessibilityService.instance
             ?: return AutomationOutcome(false, "Enable JARVIS Accessibility Service in Permissions to open the power menu.")

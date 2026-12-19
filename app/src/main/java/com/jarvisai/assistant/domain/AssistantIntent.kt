@@ -28,6 +28,11 @@ sealed interface AssistantIntent {
     data object OpenInstagram : AssistantIntent
     data object TakeScreenshot : AssistantIntent
     data object OpenPowerMenu : AssistantIntent
+    data object AccessibilityScrollDown : AssistantIntent
+    data object AccessibilityScrollUp : AssistantIntent
+    data object AccessibilityBack : AssistantIntent
+    data object AccessibilityHome : AssistantIntent
+    data object AccessibilityReadScreen : AssistantIntent
     data class CallContactConfirm(val target: String) : AssistantIntent
     data class SendSmsConfirm(val recipient: String, val body: String) : AssistantIntent
     data class LaunchAppByName(val appName: String) : AssistantIntent
@@ -140,6 +145,16 @@ object IntentParser {
                 AssistantIntent.TakeScreenshot
             containsAny(lower, "power menu", "open power dialog") ->
                 AssistantIntent.OpenPowerMenu
+            containsAny(lower, "scroll down", "scroll forward", "নিচে স্ক্রল করো", "নিচে নামো", "नीचे स्क्रॉल करो") ->
+                AssistantIntent.AccessibilityScrollDown
+            containsAny(lower, "scroll up", "scroll back up", "উপরে স্ক্রল করো", "উপরে যাও", "ऊपर स्क्रॉल करो") ->
+                AssistantIntent.AccessibilityScrollUp
+            containsAny(lower, "go back", "navigate back", "পেছনে যাও", "ফিরে যাও", "वापस जाओ") ->
+                AssistantIntent.AccessibilityBack
+            containsAny(lower, "go home", "home screen", "হোমে যাও", "होम जाओ") ->
+                AssistantIntent.AccessibilityHome
+            containsAny(lower, "read screen", "read what's on screen", "what's on my screen", "what is on screen", "read visible text", "স্ক্রিনে কী লেখা আছে", "পড়ে শোনাও", "স্ক्रीन पढ़ो") ->
+                AssistantIntent.AccessibilityReadScreen
 
             // Scanners & Notes
             containsAny(lower, "scan text", "open ocr", "read text from camera") ->

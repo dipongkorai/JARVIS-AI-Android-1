@@ -121,6 +121,10 @@ class IntentParserTest {
         assertEquals(AssistantIntent.SetVolumePercent(30, "ring"), IntentParser.parse("ring volume 30 percent"))
         assertEquals(AssistantIntent.SetVolumePercent(40, "alarm"), IntentParser.parse("অ্যালার্মের ভলিউম ৪০ শতাংশ করো"))
         assertEquals(AssistantIntent.SetBrightnessPercent(60), IntentParser.parse("set brightness to 60%"))
+        assertEquals(AssistantIntent.AccessibilityScrollDown, IntentParser.parse("scroll down"))
+        assertEquals(AssistantIntent.AccessibilityScrollUp, IntentParser.parse("উপরে স্ক্রল করো"))
+        assertEquals(AssistantIntent.AccessibilityBack, IntentParser.parse("go back"))
+        assertEquals(AssistantIntent.AccessibilityReadScreen, IntentParser.parse("read what's on my screen"))
     }
 
     @Test
