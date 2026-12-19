@@ -1,0 +1,52 @@
+package com.jarvisai.assistant.automation
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
+
+data class ContactMatch(val displayName: String, val number: String)
+
+sealed interface ContactLookupResult {
+    data class Exact(val match: ContactMatch) : ContactLookupResult
+    data class Ambiguous(val matches: List<ContactMatch>) : ContactLookupResult
+    data object PermissionMissing : ContactLookupResult
+    data object NotFound : ContactLookupResult
+}
+
+object ContactResolver {
+    fun hasPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    fun lookupByName(context: Context, query: String): ContactLookupResult {
+        if (!hasPermission(context)) return ContactLookupResult.PermissionMissing
+        val q = query.trim()
+        if (q.isBlank()) return ContactLookupResult.NotFound
+        val matches = mutableListOf<ContactMatch>()
+        val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY} LIKE ?"
+        val args = arrayOf("%$q%")
+        context.contentResolver.query(uri, projection, selection, args, null)?.use { cursor ->
+            val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
+            val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext() && matches.size < 10) {
+                val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else continue
+                val number = if (numIdx >= 0) cursor.getString(numIdx).orEmpty() else continue
+                if (name.isNotBlank() && number.isNotBlank()) {
+                    matches += ContactMatch(name.trim(), number.trim())
+                }
+            }
+        }
+        val distinct = matches.distinctBy { it.number.filter { c -> c.isDigit() || c == '+' } }
+        return when {
+            distinct.isEmpty() -> ContactLookupResult.NotFound
+            distinct.size == 1 -> ContactLookupResult.Exact(distinct.first())
+            else -> ContactLookupResult.Ambiguous(distinct.take(5))
+        }
+    }
+}

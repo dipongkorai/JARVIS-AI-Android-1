@@ -205,11 +205,7 @@ class PhoneAutomationManager(
             is AssistantIntent.AccessibilityTapText -> requestAccessibilityTapConfirmation(intent.target)
             is AssistantIntent.AccessibilityLongPressText -> requestAccessibilityLongPressConfirmation(intent.target)
             is AssistantIntent.AccessibilitySwipe -> runAccessibilityAction { it.swipe(intent.direction) }
-            is AssistantIntent.CallContactConfirm -> AutomationOutcome(
-                success = true,
-                message = "Confirmation required before placing a call to ${intent.target}.",
-                pendingConfirmation = PendingSensitiveAction.Call(intent.target)
-            )
+            is AssistantIntent.CallContactConfirm -> requestCallConfirmation(intent.target)
             is AssistantIntent.SendSmsConfirm -> AutomationOutcome(
                 success = true,
                 message = "Confirmation required before composing SMS to ${intent.recipient}.",
@@ -563,6 +559,32 @@ class PhoneAutomationManager(
             message = "Confirmation required before long-pressing \"$clean\".",
             pendingConfirmation = pending
         )
+    }
+
+    private fun requestCallConfirmation(target: String): AutomationOutcome {
+        val raw = target.trim()
+        if (raw.isBlank()) return AutomationOutcome(false, "No contact or number was provided.")
+        val looksLikeNumber = raw.any { it.isDigit() }
+        val resolved = if (looksLikeNumber) {
+            ContactLookupResult.Exact(ContactMatch(raw, raw))
+        } else {
+            ContactResolver.lookupByName(context, raw)
+        }
+        return when (resolved) {
+            is ContactLookupResult.Exact -> AutomationOutcome(
+                success = true,
+                message = "Confirmation required before placing a call to ${resolved.match.displayName} (${resolved.match.number}).",
+                pendingConfirmation = PendingSensitiveAction.Call(resolved.match.number)
+            )
+            is ContactLookupResult.Ambiguous -> {
+                val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
+                AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
+            }
+            ContactLookupResult.PermissionMissing ->
+                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission in Permission Center.")
+            ContactLookupResult.NotFound ->
+                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+        }
     }
 
     fun executeConfirmedAccessibilityLongPress(target: String): AutomationOutcome {

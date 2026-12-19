@@ -18,6 +18,7 @@ data class PermissionStatusSnapshot(
     val cameraGranted: Boolean,
     val notificationsGranted: Boolean,
     val callPhoneGranted: Boolean,
+    val contactsGranted: Boolean,
     val overlayGranted: Boolean,
     val writeSettingsGranted: Boolean,
     val accessibilityEnabled: Boolean,
@@ -36,6 +37,7 @@ object PermissionDashboardHelper {
             true
         }
         val call = hasPermission(context, Manifest.permission.CALL_PHONE)
+        val contacts = hasPermission(context, Manifest.permission.READ_CONTACTS)
         val overlay = Settings.canDrawOverlays(context)
         val writeSettings = Settings.System.canWrite(context)
         val accessibility = isAccessibilityEnabled(context)
@@ -48,6 +50,7 @@ object PermissionDashboardHelper {
             cameraGranted = cam,
             notificationsGranted = notif,
             callPhoneGranted = call,
+            contactsGranted = contacts,
             overlayGranted = overlay,
             writeSettingsGranted = writeSettings,
             accessibilityEnabled = accessibility,

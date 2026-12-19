@@ -100,15 +100,15 @@ object PermissionCenterCatalog {
             ),
             PermissionEntry(
                 category = "7. Contacts & Phone Calls",
-                permission = Manifest.permission.CALL_PHONE,
-                title = "Phone calls",
-                why = "Place calls only after explicit confirmation.",
-                feature = "Call confirmation flow",
+                permission = Manifest.permission.CALL_PHONE + " / " + Manifest.permission.READ_CONTACTS,
+                title = "Phone calls & contacts",
+                why = "Look up contacts and place calls only after explicit confirmation.",
+                feature = "Contact lookup + call confirmation flow",
                 accessType = PermissionAccessType.RUNTIME,
-                state = if (snap.callPhoneGranted) PermissionGrantState.GRANTED else PermissionGrantState.DENIED,
-                actionLabel = "Grant phone permission",
-                runtimePermissions = listOf(Manifest.permission.CALL_PHONE),
-                notes = "Contact lookup (READ_CONTACTS) is not fully implemented/declared in this build."
+                state = if (snap.callPhoneGranted && snap.contactsGranted) PermissionGrantState.GRANTED else PermissionGrantState.DENIED,
+                actionLabel = "Grant phone/contact permissions",
+                runtimePermissions = listOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS),
+                notes = "Calls/messages are never sent without explicit confirmation."
             ),
             PermissionEntry(
                 category = "8. SMS & WhatsApp",
