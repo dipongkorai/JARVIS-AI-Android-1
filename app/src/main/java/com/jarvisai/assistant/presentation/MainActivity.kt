@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
                             launchIntent.removeExtra(EXTRA_PENDING_ACTION_KIND)
                             launchIntent.removeExtra(EXTRA_PENDING_ACTION_TARGET)
                             launchIntent.removeExtra(EXTRA_PENDING_ACTION_BODY)
-                            navController.navigate(route)
+                            navController.navigate(route) { launchSingleTop = true }
                             externalNavigation.value = null
                         }
                     }
@@ -162,8 +162,8 @@ class MainActivity : ComponentActivity() {
                                 chatViewModel = chatVm,
                                 productivityViewModel = productivityVm,
                                 activityViewModel = activityVm,
-                                onNavigate = { navController.navigate(it) },
-                                onOpenModuleLauncher = { navController.navigate(JarvisRoutes.MODULE_LAUNCHER) },
+                                onNavigate = { navController.navigate(it) { launchSingleTop = true } },
+                                onOpenModuleLauncher = { navController.navigate(JarvisRoutes.MODULE_LAUNCHER) { launchSingleTop = true } },
                                 onAvatarModeSelected = { mode -> settingsVm.setAvatarMode(mode) }
                             )
                         }
@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
                             SkillCenterScreen(
                                 viewModel = koinViewModel(),
                                 onBack = { navController.popBackStack() },
-                                onOpenPermissions = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) }
+                                onOpenPermissions = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) { launchSingleTop = true } }
                             )
                         }
 
@@ -222,10 +222,10 @@ class MainActivity : ComponentActivity() {
                             PrivacyCenterScreen(
                                 viewModel = koinViewModel(),
                                 onBack = { navController.popBackStack() },
-                                onOpenProviderSettings = { navController.navigate(JarvisRoutes.PROVIDER_SETTINGS) },
-                                onOpenVoiceSettings = { navController.navigate(JarvisRoutes.ELEVENLABS_SETTINGS) },
-                                onOpenPermissionSettings = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) },
-                                onOpenActivityTimeline = { navController.navigate(JarvisRoutes.ACTIVITY_TIMELINE) }
+                                onOpenProviderSettings = { navController.navigate(JarvisRoutes.PROVIDER_SETTINGS) { launchSingleTop = true } },
+                                onOpenVoiceSettings = { navController.navigate(JarvisRoutes.ELEVENLABS_SETTINGS) { launchSingleTop = true } },
+                                onOpenPermissionSettings = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) { launchSingleTop = true } },
+                                onOpenActivityTimeline = { navController.navigate(JarvisRoutes.ACTIVITY_TIMELINE) { launchSingleTop = true } }
                             )
                         }
 
@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
                             PhoneAutomationDashboardScreen(
                                 automationViewModel = automationVm,
                                 onBack = { navController.popBackStack() },
-                                onOpenPermissions = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) }
+                                onOpenPermissions = { navController.navigate(JarvisRoutes.PERMISSION_DASHBOARD) { launchSingleTop = true } }
                             )
                         }
 
@@ -317,7 +317,7 @@ class MainActivity : ComponentActivity() {
                         composable(JarvisRoutes.CONVERSATION_HISTORY) {
                             ConversationHistoryScreen(
                                 chatViewModel = chatVm,
-                                onOpenConversation = { navController.navigate(JarvisRoutes.CHAT) },
+                                onOpenConversation = { navController.navigate(JarvisRoutes.CHAT) { launchSingleTop = true } },
                                 onBack = { navController.popBackStack() }
                             )
                         }
