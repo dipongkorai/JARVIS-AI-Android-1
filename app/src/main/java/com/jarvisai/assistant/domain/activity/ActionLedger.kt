@@ -220,8 +220,9 @@ object ActionLedgerPolicy {
     }
 
     private fun sanitizeDetail(detail: String?): String? {
-        val clean = detail?.trim()?.take(64)?.filter { it.code >= 0x20 && it.code != 0x7F }
-        return clean?.takeIf { it.isNotBlank() && isSafeDetail(it) }
+        if (detail == null) return null
+        val clean = detail.trim().take(64).filter { it.code >= 0x20 && it.code != 0x7F }
+        return clean.takeIf { it.isNotBlank() && isSafeDetail(it) }
     }
 
     fun newId(): String = UUID.randomUUID().toString()
@@ -406,6 +407,7 @@ object ActionLedgerPolicy {
         id: String = newId()
     ): LedgerEvent? {
         val label = PROVIDER_LABELS[action] ?: return null
+        if (detail != null && sanitizeDetail(detail) == null) return null
         val safe = sanitizeDetail(detail)
         val event = LedgerEvent(id, timestampMillis, LedgerCategory.PROVIDER, action, label, outcome, detail = safe)
         return event.takeIf(::isValid)
@@ -419,6 +421,7 @@ object ActionLedgerPolicy {
         id: String = newId()
     ): LedgerEvent? {
         val label = WEB_RESEARCH_LABELS[action] ?: return null
+        if (detail != null && sanitizeDetail(detail) == null) return null
         val safe = sanitizeDetail(detail)
         val event = LedgerEvent(id, timestampMillis, LedgerCategory.WEB_RESEARCH, action, label, outcome, detail = safe)
         return event.takeIf(::isValid)
@@ -432,6 +435,7 @@ object ActionLedgerPolicy {
         id: String = newId()
     ): LedgerEvent? {
         val label = VOICE_LABELS[action] ?: return null
+        if (detail != null && sanitizeDetail(detail) == null) return null
         val safe = sanitizeDetail(detail)
         val event = LedgerEvent(id, timestampMillis, LedgerCategory.VOICE, action, label, outcome, detail = safe)
         return event.takeIf(::isValid)
@@ -445,6 +449,7 @@ object ActionLedgerPolicy {
         id: String = newId()
     ): LedgerEvent? {
         val label = PRIVACY_LABELS[action] ?: return null
+        if (detail != null && sanitizeDetail(detail) == null) return null
         val safe = sanitizeDetail(detail)
         val event = LedgerEvent(id, timestampMillis, LedgerCategory.PRIVACY, action, label, outcome, detail = safe)
         return event.takeIf(::isValid)
