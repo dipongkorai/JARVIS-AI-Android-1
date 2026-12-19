@@ -221,7 +221,7 @@ class ActionLedgerTest {
 
         assertEquals(5, ActionLedgerPolicy.filterEvents(events, LedgerFilter.ALL).size)
         assertEquals(
-            listOf("a", "d"),
+            listOf("d", "a"),
             ActionLedgerPolicy.filterEvents(ActionLedgerPolicy.sortNewestFirst(events), LedgerFilter.ACTIONS)
                 .map { it.id }
         )
