@@ -301,6 +301,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        composable(JarvisRoutes.ACCESSIBILITY_CONTROL) {
+                            AccessibilityControlScreen(
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
                         composable(JarvisRoutes.PERMISSION_DASHBOARD) {
                             PermissionDashboardScreen(
                                 onBack = { navController.popBackStack() }

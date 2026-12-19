@@ -2,6 +2,7 @@ package com.jarvisai.assistant.automation
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
@@ -35,8 +36,11 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val pkg = event?.packageName?.toString().orEmpty()
+        if (pkg.isNotBlank()) _foregroundPackage.value = pkg
+
         val draft = whatsappDraft ?: return
-        if (event?.packageName?.toString() !in WHATSAPP_PACKAGES) return
+        if (pkg !in WHATSAPP_PACKAGES) return
         if (System.currentTimeMillis() - draft.startedAt > DRAFT_TIMEOUT_MS) {
             whatsappDraft = null
             Toast.makeText(this, "JARVIS stopped: WhatsApp draft setup timed out.", Toast.LENGTH_LONG).show()
@@ -160,6 +164,86 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     fun navigateBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
+    fun readVisibleText(maxItems: Int = 40): AccessibilityActionResult {
+        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available to read.")
+        val texts = LinkedHashSet<String>()
+        fun visit(node: AccessibilityNodeInfo) {
+            if (texts.size >= maxItems) return
+            val isSensitive = node.isPassword || (node.isEditable && looksSensitive(node))
+            if (!isSensitive) {
+                val t = node.text?.toString()?.trim().orEmpty()
+                val d = node.contentDescription?.toString()?.trim().orEmpty()
+                listOf(t, d).forEach { value ->
+                    if (value.isNotBlank() && value.length <= 120 && !looksSensitiveText(value)) texts.add(value)
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(::visit)
+                if (texts.size >= maxItems) return
+            }
+        }
+        visit(root)
+        if (texts.isEmpty()) return AccessibilityActionResult(false, "No visible non-sensitive text was found.")
+        val joined = texts.take(maxItems).joinToString(" • ")
+        return AccessibilityActionResult(true, joined)
+    }
+
+    fun scroll(forward: Boolean): AccessibilityActionResult {
+        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available to scroll.")
+        val nodes = findNodes(root) { it.isScrollable }
+        val target = nodes.lastOrNull() ?: return AccessibilityActionResult(false, "No scrollable element found on screen.")
+        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        val ok = target.performAction(action)
+        return AccessibilityActionResult(ok, if (ok) "Scrolled ${if (forward) "down/forward" else "up/backward"}." else "Scroll action was not accepted.")
+    }
+
+    fun tapByText(query: String): AccessibilityActionResult {
+        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available.")
+        val q = query.trim().lowercase()
+        if (q.isBlank()) return AccessibilityActionResult(false, "No target text was provided.")
+        val matches = findNodes(root) { node ->
+            val label = "${node.text ?: ""} ${node.contentDescription ?: ""}".trim().lowercase()
+            label.isNotBlank() && q in label && !looksSensitive(node)
+        }
+        if (matches.isEmpty()) return AccessibilityActionResult(false, "No matching visible element found for \"$query\".")
+        if (matches.size > 5) return AccessibilityActionResult(false, "Multiple possible targets matched \"$query\". Please be more specific.")
+        val node = matches.first()
+        val ok = clickNodeOrParent(node)
+        return AccessibilityActionResult(ok, if (ok) "Tapped \"$query\"." else "Found \"$query\" but tap action was not accepted.")
+    }
+
+    fun typeIntoFocusedField(text: String): AccessibilityActionResult {
+        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available.")
+        val field = findNodes(root) { it.isFocused && it.isEditable }.firstOrNull()
+            ?: findNodes(root) { it.isEditable }.firstOrNull()
+            ?: return AccessibilityActionResult(false, "No editable field is available.")
+        if (field.isPassword || looksSensitive(field)) {
+            return AccessibilityActionResult(false, "Blocked: cannot type into a sensitive/password field.")
+        }
+        val ok = setText(field, text)
+        return AccessibilityActionResult(ok, if (ok) "Typed text into the focused field." else "Could not type into the field.")
+    }
+
+    fun foregroundAppLabel(): String {
+        val pkg = _foregroundPackage.value
+        if (pkg.isBlank()) return "Unknown"
+        return runCatching {
+            val pm = packageManager
+            val appInfo = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(appInfo).toString()
+        }.getOrDefault(pkg)
+    }
+
+    private fun looksSensitive(node: AccessibilityNodeInfo): Boolean {
+        val label = "${node.viewIdResourceName ?: ""} ${node.hintText ?: ""} ${node.contentDescription ?: ""} ${node.text ?: ""}".lowercase()
+        return looksSensitiveText(label)
+    }
+
+    private fun looksSensitiveText(text: String): Boolean {
+        val l = text.lowercase()
+        return listOf("password", "passcode", "otp", "one-time", "verification code", "cvv", "card number", "pin").any { it in l }
+    }
+
     companion object {
         private val WHATSAPP_PACKAGES = listOf("com.whatsapp", "com.whatsapp.w4b")
         private const val DRAFT_TIMEOUT_MS = 45_000L
@@ -169,5 +253,10 @@ class JarvisAccessibilityService : AccessibilityService() {
 
         private val _connected = MutableStateFlow(false)
         val connected: StateFlow<Boolean> = _connected.asStateFlow()
+
+        private val _foregroundPackage = MutableStateFlow("")
+        val foregroundPackage: StateFlow<String> = _foregroundPackage.asStateFlow()
     }
 }
+
+data class AccessibilityActionResult(val success: Boolean, val message: String)

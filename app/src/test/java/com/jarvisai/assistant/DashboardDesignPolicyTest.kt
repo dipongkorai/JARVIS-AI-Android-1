@@ -37,7 +37,7 @@ class DashboardDesignPolicyTest {
     @Test
     fun launcherCoversEverySecondaryFeatureExactlyOnce() {
         val specs = jarvisLauncherTileSpecs()
-        assertEquals(23, specs.size)
+        assertEquals(24, specs.size)
         assertEquals(specs.size, specs.map { it.route }.distinct().size)
         val expectedRoutes = listOf(
             JarvisRoutes.ACTIVITY_TIMELINE,
@@ -47,6 +47,7 @@ class DashboardDesignPolicyTest {
             JarvisRoutes.HOLOGRAPHIC_ORB,
             JarvisRoutes.PHONE_AUTOMATION,
             JarvisRoutes.PHONE_CONTROL_CENTER,
+            JarvisRoutes.ACCESSIBILITY_CONTROL,
             JarvisRoutes.AUTOMATION_HISTORY,
             JarvisRoutes.PROVIDER_SETTINGS,
             JarvisRoutes.API_KEY_MANAGEMENT,
