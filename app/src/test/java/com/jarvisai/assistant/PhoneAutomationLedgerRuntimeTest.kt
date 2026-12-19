@@ -1,0 +1,270 @@
+package com.jarvisai.assistant
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.jarvisai.assistant.automation.PendingSensitiveAction
+import com.jarvisai.assistant.automation.PhoneAutomationManager
+import com.jarvisai.assistant.data.preferences.AppSettingsStore
+import com.jarvisai.assistant.domain.AssistantIntent
+import com.jarvisai.assistant.domain.activity.ActionLedger
+import com.jarvisai.assistant.domain.activity.ActionLedgerJson
+import com.jarvisai.assistant.domain.activity.LedgerCategory
+import com.jarvisai.assistant.domain.activity.LedgerEvent
+import com.jarvisai.assistant.domain.activity.LedgerOutcome
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Runtime verification that the real [PhoneAutomationManager] records every
+ * covered real action and sensitive-confirmation transition into the ledger,
+ * never duplicates records, never stores sensitive payloads, and stays
+ * unaffected when the ledger is failing.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class PhoneAutomationLedgerRuntimeTest {
+
+    private class RecordingLedger : ActionLedger {
+        private val _events = MutableStateFlow<List<LedgerEvent>>(emptyList())
+        override val events: StateFlow<List<LedgerEvent>> = _events.asStateFlow()
+        val recorded = mutableListOf<LedgerEvent>()
+
+        override fun record(event: LedgerEvent) {
+            recorded += event
+            _events.value = _events.value + event
+        }
+
+        override suspend fun clear(): Boolean {
+            recorded.clear()
+            _events.value = emptyList()
+            return true
+        }
+    }
+
+    private class FailingLedger : ActionLedger {
+        override val events: StateFlow<List<LedgerEvent>> = MutableStateFlow(emptyList())
+        override fun record(event: LedgerEvent) {
+            throw IllegalStateException("simulated ledger write failure")
+        }
+
+        override suspend fun clear(): Boolean {
+            throw IllegalStateException("simulated ledger clear failure")
+        }
+    }
+
+    private lateinit var context: Context
+    private lateinit var ledger: RecordingLedger
+    private lateinit var manager: PhoneAutomationManager
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        ledger = RecordingLedger()
+        manager = PhoneAutomationManager(context, AppSettingsStore(context), ledger)
+    }
+
+    private fun expectedOutcome(success: Boolean): LedgerOutcome =
+        if (success) LedgerOutcome.SUCCEEDED else LedgerOutcome.FAILED
+
+    @Test
+    fun executeRecordsOneEventForFlashlightAndBatteryWithoutDoubleWriting() {
+        val torchOutcome = manager.execute(AssistantIntent.Flashlight(true))
+        assertEquals(1, ledger.recorded.size)
+        val torchEvent = ledger.recorded.single()
+        assertEquals(LedgerCategory.ACTION, torchEvent.category)
+        assertEquals("flashlight_on", torchEvent.action)
+        assertEquals("Flashlight on", torchEvent.label)
+        assertEquals(expectedOutcome(torchOutcome.success), torchEvent.outcome)
+
+        val batteryOutcome = manager.execute(AssistantIntent.BatteryStatus)
+        assertEquals(2, ledger.recorded.size)
+        val batteryEvent = ledger.recorded.last()
+        assertEquals(LedgerCategory.ACTION, batteryEvent.category)
+        assertEquals("battery_status", batteryEvent.action)
+        assertEquals("Check battery", batteryEvent.label)
+        assertEquals(expectedOutcome(batteryOutcome.success), batteryEvent.outcome)
+    }
+
+    @Test
+    fun directUiControlsRecordExactlyOneAllowlistedEventEach() {
+        val volume = manager.setVolumePercent(35)
+        val brightness = manager.setBrightnessPercent(55)
+        val torch = manager.setFlashlight(true)
+        val battery = manager.readBatteryStatus()
+
+        assertEquals(4, ledger.recorded.size)
+        assertEquals(
+            listOf("set_volume", "set_brightness", "flashlight_on", "battery_status"),
+            ledger.recorded.map { it.action }
+        )
+        assertEquals(
+            listOf("Set media volume", "Set brightness", "Flashlight on", "Check battery"),
+            ledger.recorded.map { it.label }
+        )
+        assertEquals(expectedOutcome(volume.success), ledger.recorded[0].outcome)
+        assertEquals(expectedOutcome(brightness.success), ledger.recorded[1].outcome)
+        assertEquals(expectedOutcome(torch.success), ledger.recorded[2].outcome)
+        assertEquals(expectedOutcome(battery.success), ledger.recorded[3].outcome)
+        assertTrue(ledger.recorded.all { it.category == LedgerCategory.ACTION })
+    }
+
+    @Test
+    fun pendingRequestsAndCancellationsCoverAllSensitiveActionsWithoutPayloads() {
+        val secrets = listOf(
+            "+15551234567",
+            "Secret Contact",
+            "secret sms body",
+            "secret whatsapp body"
+        )
+        val cases = listOf(
+            Triple(
+                AssistantIntent.CallContactConfirm("+15551234567"),
+                "call_request",
+                "cancelled_call"
+            ),
+            Triple(
+                AssistantIntent.SendSmsConfirm("+15551234567", "secret sms body"),
+                "sms_request",
+                "cancelled_sms"
+            ),
+            Triple(
+                AssistantIntent.WhatsAppVideoCallConfirm("Secret Contact"),
+                "whatsapp_video_call_request",
+                "cancelled_whatsapp_video_call"
+            ),
+            Triple(
+                AssistantIntent.WhatsAppMessageConfirm("Secret Contact", "secret whatsapp body"),
+                "whatsapp_message_request",
+                "cancelled_whatsapp_message"
+            )
+        )
+
+        cases.forEach { (intent, requestAction, cancelledAction) ->
+            val before = ledger.recorded.size
+            val outcome = manager.execute(intent)
+            val pending = outcome.pendingConfirmation
+            assertNotNull("Sensitive intent must produce pending confirmation: $intent", pending)
+            assertEquals(before + 1, ledger.recorded.size)
+            val awaiting = ledger.recorded.last()
+            assertEquals(LedgerCategory.CONFIRMATION, awaiting.category)
+            assertEquals(requestAction, awaiting.action)
+            assertEquals(LedgerOutcome.AWAITING_CONFIRMATION, awaiting.outcome)
+            secrets.forEach { secret ->
+                assertFalse(
+                    "Request event leaked payload: $secret",
+                    ActionLedgerJson.encodeEvent(awaiting).contains(secret)
+                )
+            }
+
+            manager.recordSensitiveCancellation(pending!!)
+            assertEquals(before + 2, ledger.recorded.size)
+            val cancelled = ledger.recorded.last()
+            assertEquals(LedgerCategory.CONFIRMATION, cancelled.category)
+            assertEquals(cancelledAction, cancelled.action)
+            assertEquals(LedgerOutcome.CANCELLED, cancelled.outcome)
+            secrets.forEach { secret ->
+                assertFalse(
+                    "Cancellation event leaked payload: $secret",
+                    ActionLedgerJson.encodeEvent(cancelled).contains(secret)
+                )
+            }
+        }
+
+        // External UI-arrival helper used by the background WhatsApp draft path.
+        val beforeExternal = ledger.recorded.size
+        manager.recordSensitiveRequest(
+            PendingSensitiveAction.WhatsAppMessage("Secret Contact", "secret whatsapp body")
+        )
+        assertEquals(beforeExternal + 1, ledger.recorded.size)
+        assertEquals("whatsapp_message_request", ledger.recorded.last().action)
+        assertEquals(LedgerOutcome.AWAITING_CONFIRMATION, ledger.recorded.last().outcome)
+    }
+
+    @Test
+    fun confirmedSensitiveExecutionsRecordOneConfirmedEventAndNoSecrets() {
+        val secrets = listOf(
+            "+15551234567",
+            "Secret Contact",
+            "secret sms body",
+            "secret whatsapp body"
+        )
+        data class ConfirmedCase(
+            val expectedAction: String,
+            val expectedLabel: String,
+            val outcome: com.jarvisai.assistant.automation.AutomationOutcome
+        )
+
+        val cases = listOf(
+            ConfirmedCase(
+                "confirmed_call",
+                "Confirmed call",
+                manager.executeConfirmedCall("+15551234567")
+            ),
+            ConfirmedCase(
+                "confirmed_sms",
+                "Confirmed SMS",
+                manager.executeConfirmedSms("+15551234567", "secret sms body")
+            ),
+            ConfirmedCase(
+                "confirmed_whatsapp_video_call",
+                "Confirmed WhatsApp video call",
+                manager.executeConfirmedWhatsAppVideoCall("+15551234567")
+            ),
+            ConfirmedCase(
+                "confirmed_whatsapp_message",
+                "Confirmed WhatsApp message",
+                manager.executeConfirmedWhatsAppMessage("Secret Contact", "secret whatsapp body")
+            )
+        )
+
+        assertEquals(4, ledger.recorded.size)
+        cases.forEachIndexed { index, case ->
+            val event = ledger.recorded[index]
+            assertEquals(LedgerCategory.CONFIRMATION, event.category)
+            assertEquals(case.expectedAction, event.action)
+            assertEquals(case.expectedLabel, event.label)
+            assertEquals(
+                if (case.outcome.success) LedgerOutcome.CONFIRMED else LedgerOutcome.FAILED,
+                event.outcome
+            )
+            secrets.forEach { secret ->
+                assertFalse(
+                    "Confirmed event leaked payload: $secret",
+                    ActionLedgerJson.encodeEvent(event).contains(secret)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
+        val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
+
+        val volume = failingManager.setVolumePercent(20)
+        assertTrue("Volume setter must still succeed", volume.success)
+        assertTrue(volume.message.contains("20%"))
+
+        val battery = failingManager.readBatteryStatus()
+        assertTrue("Battery read must still succeed", battery.success)
+
+        val torch = failingManager.execute(AssistantIntent.Flashlight(false))
+        assertNotNull(torch)
+        assertTrue(failingManager.auditLog.value.isNotEmpty())
+
+        // Neither pending recording nor cancellation may surface a ledger exception.
+        failingManager.recordSensitiveRequest(PendingSensitiveAction.Call("+15551234567"))
+        failingManager.recordSensitiveCancellation(PendingSensitiveAction.Call("+15551234567"))
+        failingManager.recordSensitiveCancellation(PendingSensitiveAction.WhatsAppMessage("Secret Contact", "secret"))
+    }
+}

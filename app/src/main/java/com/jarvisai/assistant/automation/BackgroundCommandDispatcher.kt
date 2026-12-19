@@ -69,13 +69,15 @@ class BackgroundCommandDispatcher(
             }
 
             if (intent is AssistantIntent.WhatsAppMessageConfirm) {
+                val pending = PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body)
+                automationManager.recordSensitiveRequest(pending)
                 speak(
                     "I found a WhatsApp message request. Please review the contact and exact message in JARVIS before I prepare it.",
                     personalization,
                     settings.language.code
                 )
-                openUi(PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body))
-                notifyActionReview(PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body))
+                openUi(pending)
+                notifyActionReview(pending)
                 return
             }
 

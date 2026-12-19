@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
                     val settingsVm: SettingsViewModel = koinViewModel()
                     val productivityVm: ProductivityViewModel = koinViewModel()
                     val automationVm: AutomationViewModel = koinViewModel()
+                    val activityVm: ActivityTimelineViewModel = koinViewModel()
 
                     val settings by settingsVm.settings.collectAsState()
                     val providerConfigs by settingsVm.providerConfigs.collectAsState()
@@ -147,6 +148,7 @@ class MainActivity : ComponentActivity() {
                                 providerModel = activeProviderModel,
                                 chatViewModel = chatVm,
                                 productivityViewModel = productivityVm,
+                                activityViewModel = activityVm,
                                 onNavigate = { navController.navigate(it) },
                                 onOpenModuleLauncher = { navController.navigate(JarvisRoutes.MODULE_LAUNCHER) },
                                 onAvatarModeSelected = { mode -> settingsVm.setAvatarMode(mode) }
@@ -191,6 +193,13 @@ class MainActivity : ComponentActivity() {
                         composable(JarvisRoutes.SKILLS_CENTER) {
                             SkillCenterScreen(
                                 viewModel = koinViewModel(),
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable(JarvisRoutes.ACTIVITY_TIMELINE) {
+                            ActivityTimelineScreen(
+                                viewModel = activityVm,
                                 onBack = { navController.popBackStack() }
                             )
                         }

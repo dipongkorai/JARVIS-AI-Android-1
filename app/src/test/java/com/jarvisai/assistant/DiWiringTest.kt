@@ -48,4 +48,19 @@ class DiWiringTest {
         assertTrue(database.contains("exportSchema = true"))
         assertTrue(database.contains("MIGRATION_2_3"))
     }
+
+    @Test
+    fun activityTimelineLedgerAndViewModelAreRegistered() {
+        listOf(
+            "FileActionLedger",
+            "ActionLedger",
+            "ActivityTimelineViewModel"
+        ).forEach { symbol ->
+            assertTrue("$symbol is not registered in AppModule", appModule.contains(symbol))
+        }
+        assertTrue(
+            "PhoneAutomationManager must receive the ledger dependency",
+            appModule.contains("PhoneAutomationManager(androidContext(), get(), get())")
+        )
+    }
 }

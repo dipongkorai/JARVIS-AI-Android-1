@@ -752,6 +752,7 @@ class ChatViewModel(
     }
 
     fun dismissSensitiveAction() {
+        _uiState.value.pendingSensitiveAction?.let { automationManager.recordSensitiveCancellation(it) }
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
             statusBanner = "Sensitive action cancelled by user."
@@ -759,6 +760,7 @@ class ChatViewModel(
     }
 
     fun requestWhatsAppMessageConfirmation(target: String, body: String) {
+        automationManager.recordSensitiveRequest(PendingSensitiveAction.WhatsAppMessage(target, body))
         _uiState.value = _uiState.value.copy(
             statusBanner = "Review the WhatsApp recipient and message.",
             pendingSensitiveAction = PendingSensitiveAction.WhatsAppMessage(target, body)
@@ -1484,6 +1486,9 @@ class AutomationViewModel(
     }
 
     fun dismissPending() {
+        _lastOutcome.value?.pendingConfirmation?.let {
+            automationManager.recordSensitiveCancellation(it)
+        }
         _lastOutcome.value = _lastOutcome.value?.copy(pendingConfirmation = null)
     }
 }

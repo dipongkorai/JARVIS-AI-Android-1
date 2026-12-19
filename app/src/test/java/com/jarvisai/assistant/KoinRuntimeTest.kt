@@ -3,6 +3,8 @@ package com.jarvisai.assistant
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.jarvisai.assistant.automation.PhoneAutomationManager
+import com.jarvisai.assistant.data.activity.FileActionLedger
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.repository.ChatRepository
 import com.jarvisai.assistant.data.repository.ProductivityRepository
@@ -11,18 +13,28 @@ import com.jarvisai.assistant.data.skills.GitHubSkillUpdater
 import com.jarvisai.assistant.data.skills.RoomSkillRegistry
 import com.jarvisai.assistant.database.SkillDao
 import com.jarvisai.assistant.di.appModule
+import com.jarvisai.assistant.domain.AssistantIntent
 import com.jarvisai.assistant.domain.CognitiveBrain
+import com.jarvisai.assistant.domain.activity.ActionLedger
+import com.jarvisai.assistant.domain.activity.ActionLedgerJson
+import com.jarvisai.assistant.domain.activity.LedgerCategory
+import com.jarvisai.assistant.domain.activity.LedgerOutcome
 import com.jarvisai.assistant.domain.cognitive.SkillExecutionAdapter
 import com.jarvisai.assistant.domain.skills.SkillCreator
 import com.jarvisai.assistant.domain.skills.SkillRegistry
 import com.jarvisai.assistant.network.NetworkAvailability
 import com.jarvisai.assistant.network.WebResearchClient
+import com.jarvisai.assistant.presentation.ActivityTimelineViewModel
+import com.jarvisai.assistant.presentation.AutomationViewModel
 import com.jarvisai.assistant.presentation.ChatViewModel
 import com.jarvisai.assistant.presentation.SkillCenterViewModel
 import com.jarvisai.assistant.security.PersonalizationStore
 import com.jarvisai.assistant.voice.VoiceOutputEngine
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
+import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -101,21 +113,109 @@ class KoinRuntimeTest : KoinComponent {
     }
 
     @Test
-    fun chatViewModelResolvesWithRealDependencies() {
-        val viewModel = ChatViewModel(
-            chatRepository = get<ChatRepository>(),
-            productivityRepository = get<ProductivityRepository>(),
-            settingsStore = get<AppSettingsStore>(),
-            automationManager = get(),
-            voiceRecognizer = get<VoiceRecognizerManager>(),
-            voiceOutput = get<VoiceOutputEngine>(),
-            webResearchClient = get<WebResearchClient>(),
-            personalizationStore = get<PersonalizationStore>(),
-            cognitiveBrain = get<CognitiveBrain>(),
-            networkAvailability = get<NetworkAvailability>(),
-            skillRegistry = get<SkillRegistry>(),
-            skillExecution = get<SkillExecutionAdapter>()
-        )
+    fun activityLedgerResolvesAsSingletonAndViewModelBuilds() {
+        val byInterface = get<ActionLedger>()
+        val byConcrete = get<FileActionLedger>()
+        assertSame("ActionLedger must be backed by FileActionLedger", byInterface, byConcrete)
+        assertSame("ActionLedger must be a singleton", byInterface, get<ActionLedger>())
+
+        val viewModel = ActivityTimelineViewModel(get<ActionLedger>(), get<SkillDao>())
         assertNotNull(viewModel)
     }
+
+    @Test
+    fun chatViewModelResolvesWithRealDependencies() {
+        assertNotNull(newChatViewModel())
+    }
+
+    @Test
+    fun confirmationHooksRecordSafePendingConfirmedAndCancelledEvents() = runBlocking {
+        val ledger = get<ActionLedger>() as FileActionLedger
+        val automationVm = AutomationViewModel(get<PhoneAutomationManager>())
+
+        val pendingCall = automationVm.runIntent(
+            AssistantIntent.CallContactConfirm("+15551234567")
+        ).pendingConfirmation
+        assertNotNull(pendingCall)
+        ledger.awaitIdle()
+        val requestEvent = ledger.events.value.last()
+        assertEquals(LedgerCategory.CONFIRMATION, requestEvent.category)
+        assertEquals("call_request", requestEvent.action)
+        assertEquals(LedgerOutcome.AWAITING_CONFIRMATION, requestEvent.outcome)
+        assertFalse(ActionLedgerJson.encodeEvent(requestEvent).contains("+15551234567"))
+
+        automationVm.dismissPending()
+        ledger.awaitIdle()
+        val cancelledEvent = ledger.events.value.last()
+        assertEquals("cancelled_call", cancelledEvent.action)
+        assertEquals(LedgerOutcome.CANCELLED, cancelledEvent.outcome)
+        assertFalse(ActionLedgerJson.encodeEvent(cancelledEvent).contains("+15551234567"))
+
+        val pendingWhatsApp = automationVm.runIntent(
+            AssistantIntent.WhatsAppMessageConfirm("Secret Contact", "secret body")
+        ).pendingConfirmation
+        assertNotNull(pendingWhatsApp)
+        ledger.awaitIdle()
+        assertEquals("whatsapp_message_request", ledger.events.value.last().action)
+
+        automationVm.confirmAction(pendingWhatsApp!!)
+        ledger.awaitIdle()
+        val confirmedEvent = ledger.events.value.last()
+        assertEquals("confirmed_whatsapp_message", confirmedEvent.action)
+        assertTrue(
+            confirmedEvent.outcome == LedgerOutcome.CONFIRMED ||
+                confirmedEvent.outcome == LedgerOutcome.FAILED
+        )
+        listOf("Secret Contact", "secret body").forEach { secret ->
+            assertFalse(ActionLedgerJson.encodeEvent(confirmedEvent).contains(secret))
+        }
+
+        val chatVm = newChatViewModel()
+        val beforeChat = ledger.events.value.size
+        chatVm.requestWhatsAppMessageConfirmation("Secret Contact", "secret body")
+        ledger.awaitIdle()
+        val chatPending = ledger.events.value.last()
+        assertEquals(beforeChat + 1, ledger.events.value.size)
+        assertEquals("whatsapp_message_request", chatPending.action)
+        assertEquals(LedgerOutcome.AWAITING_CONFIRMATION, chatPending.outcome)
+
+        chatVm.dismissSensitiveAction()
+        ledger.awaitIdle()
+        val chatCancelled = ledger.events.value.last()
+        assertEquals(beforeChat + 2, ledger.events.value.size)
+        assertEquals("cancelled_whatsapp_message", chatCancelled.action)
+        assertEquals(LedgerOutcome.CANCELLED, chatCancelled.outcome)
+
+        chatVm.requestWhatsAppMessageConfirmation("Secret Contact", "secret body")
+        ledger.awaitIdle()
+        chatVm.confirmSensitiveAction()
+        ledger.awaitIdle()
+        val chatConfirmed = ledger.events.value.last()
+        assertEquals(beforeChat + 4, ledger.events.value.size)
+        assertEquals("confirmed_whatsapp_message", chatConfirmed.action)
+        assertTrue(
+            chatConfirmed.outcome == LedgerOutcome.CONFIRMED ||
+                chatConfirmed.outcome == LedgerOutcome.FAILED
+        )
+        listOf("Secret Contact", "secret body").forEach { secret ->
+            ledger.events.value.takeLast(4).forEach { event ->
+                assertFalse("Leaked secret in chat flow", ActionLedgerJson.encodeEvent(event).contains(secret))
+            }
+        }
+    }
+
+    private fun newChatViewModel(): ChatViewModel = ChatViewModel(
+        chatRepository = get<ChatRepository>(),
+        productivityRepository = get<ProductivityRepository>(),
+        settingsStore = get<AppSettingsStore>(),
+        automationManager = get<PhoneAutomationManager>(),
+        voiceRecognizer = get<VoiceRecognizerManager>(),
+        voiceOutput = get<VoiceOutputEngine>(),
+        webResearchClient = get<WebResearchClient>(),
+        personalizationStore = get<PersonalizationStore>(),
+        cognitiveBrain = get<CognitiveBrain>(),
+        networkAvailability = get<NetworkAvailability>(),
+        skillRegistry = get<SkillRegistry>(),
+        skillExecution = get<SkillExecutionAdapter>()
+    )
 }

@@ -21,6 +21,9 @@ import com.jarvisai.assistant.domain.AssistantIntent
 import com.jarvisai.assistant.domain.CallLaunchMode
 import com.jarvisai.assistant.domain.DeviceActionDisposition
 import com.jarvisai.assistant.domain.DeviceActionPolicy
+import com.jarvisai.assistant.domain.activity.ActionLedger
+import com.jarvisai.assistant.domain.activity.ActionLedgerPolicy
+import com.jarvisai.assistant.domain.activity.LedgerEvent
 import com.jarvisai.assistant.services.AlarmScheduler
 import com.jarvisai.assistant.services.JarvisServiceController
 import com.jarvisai.assistant.utils.VisionScannerHelper
@@ -60,7 +63,8 @@ sealed interface PendingSensitiveAction {
 
 class PhoneAutomationManager(
     private val context: Context,
-    private val settingsStore: AppSettingsStore
+    private val settingsStore: AppSettingsStore,
+    private val actionLedger: ActionLedger
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -90,6 +94,39 @@ class PhoneAutomationManager(
             pendingConfirmation = outcome.pendingConfirmation != null
         )
         _auditLog.value = (_auditLog.value + record).takeLast(50)
+        recordLedger(
+            ActionLedgerPolicy.eventForIntent(
+                intent = intent,
+                success = outcome.success,
+                pending = outcome.pendingConfirmation
+            )
+        )
+    }
+
+    /** Ledger failures are isolated and can never alter the real device action outcome. */
+    private fun recordLedger(event: LedgerEvent) {
+        runCatching { actionLedger.record(event) }
+    }
+
+    private fun recorded(event: LedgerEvent, outcome: AutomationOutcome): AutomationOutcome {
+        recordLedger(event)
+        return outcome
+    }
+
+    /** Records a pending sensitive request that arrived through an external UI intent. */
+    fun recordSensitiveRequest(action: PendingSensitiveAction) {
+        recordLedger(
+            ActionLedgerPolicy.eventForIntent(
+                intent = AssistantIntent.None,
+                success = true,
+                pending = action
+            )
+        )
+    }
+
+    /** Records an explicit user cancellation of a pending sensitive action. */
+    fun recordSensitiveCancellation(action: PendingSensitiveAction) {
+        recordLedger(ActionLedgerPolicy.eventForCancelledAction(action))
     }
 
     fun execute(intent: AssistantIntent): AutomationOutcome {
@@ -99,8 +136,8 @@ class PhoneAutomationManager(
             AssistantIntent.MuteMedia -> adjustVolume(AudioManager.ADJUST_MUTE, "Muted media volume.")
             AssistantIntent.IncreaseBrightness -> adjustBrightness(delta = 45)
             AssistantIntent.DecreaseBrightness -> adjustBrightness(delta = -45)
-            is AssistantIntent.Flashlight -> setFlashlight(intent.enabled)
-            AssistantIntent.BatteryStatus -> readBatteryStatus()
+            is AssistantIntent.Flashlight -> setFlashlightCore(intent.enabled)
+            AssistantIntent.BatteryStatus -> readBatteryStatusCore()
             AssistantIntent.ReadNotifications -> readRecentNotifications()
             AssistantIntent.OpenWifiSettings -> openWifiPanel()
             AssistantIntent.OpenBluetoothSettings -> openBluetoothSettings()
@@ -183,7 +220,10 @@ class PhoneAutomationManager(
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val target = ((percent.coerceIn(0, 100) / 100f) * max).toInt()
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
-        return AutomationOutcome(true, "Media volume set to $percent%.")
+        return recorded(
+            ActionLedgerPolicy.eventForVolumeSet(true),
+            AutomationOutcome(true, "Media volume set to $percent%.")
+        )
     }
 
     private fun adjustVolume(direction: Int, msg: String): AutomationOutcome {
@@ -202,7 +242,10 @@ class PhoneAutomationManager(
     fun setBrightnessPercent(percent: Int): AutomationOutcome {
         if (!Settings.System.canWrite(context)) {
             openWriteSettingsPermission()
-            return AutomationOutcome(false, "Allow 'Modify system settings' permission to adjust brightness.")
+            return recorded(
+                ActionLedgerPolicy.eventForBrightnessSet(false),
+                AutomationOutcome(false, "Allow 'Modify system settings' permission to adjust brightness.")
+            )
         }
         val clamped = ((percent.coerceIn(5, 100) / 100f) * 255).toInt()
         Settings.System.putInt(
@@ -211,7 +254,10 @@ class PhoneAutomationManager(
             Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
         )
         Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, clamped)
-        return AutomationOutcome(true, "Screen brightness set to $percent%.")
+        return recorded(
+            ActionLedgerPolicy.eventForBrightnessSet(true),
+            AutomationOutcome(true, "Screen brightness set to $percent%.")
+        )
     }
 
     private fun adjustBrightness(delta: Int): AutomationOutcome {
@@ -227,12 +273,20 @@ class PhoneAutomationManager(
     }
 
     fun setFlashlight(enabled: Boolean): AutomationOutcome {
+        val outcome = setFlashlightCore(enabled)
+        return recorded(
+            ActionLedgerPolicy.eventForFlashlight(enabled, outcome.success),
+            outcome
+        )
+    }
+
+    private fun setFlashlightCore(enabled: Boolean): AutomationOutcome {
         return runCatching {
             val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
                 cameraManager.getCameraCharacteristics(id)
                     .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            } ?: return AutomationOutcome(false, "No camera flash hardware found on this device.")
+            } ?: return@runCatching AutomationOutcome(false, "No camera flash hardware found on this device.")
 
             cameraManager.setTorchMode(cameraId, enabled)
             _flashlightOn.value = enabled
@@ -243,6 +297,14 @@ class PhoneAutomationManager(
     }
 
     fun readBatteryStatus(): AutomationOutcome {
+        val outcome = readBatteryStatusCore()
+        return recorded(
+            ActionLedgerPolicy.eventForBatteryCheck(outcome.success),
+            outcome
+        )
+    }
+
+    private fun readBatteryStatusCore(): AutomationOutcome {
         val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -359,6 +421,14 @@ class PhoneAutomationManager(
     }
 
     fun executeConfirmedCall(target: String): AutomationOutcome {
+        val outcome = executeConfirmedCallCore(target)
+        return recorded(
+            ActionLedgerPolicy.eventForConfirmedAction(PendingSensitiveAction.Call(target), outcome.success),
+            outcome
+        )
+    }
+
+    private fun executeConfirmedCallCore(target: String): AutomationOutcome {
         val sanitized = DeviceActionPolicy.sanitizedPhoneTarget(target)
         val hasCallPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
@@ -376,6 +446,17 @@ class PhoneAutomationManager(
     }
 
     fun executeConfirmedSms(recipient: String, body: String): AutomationOutcome {
+        val outcome = executeConfirmedSmsCore(recipient, body)
+        return recorded(
+            ActionLedgerPolicy.eventForConfirmedAction(
+                PendingSensitiveAction.Sms(recipient, body),
+                outcome.success
+            ),
+            outcome
+        )
+    }
+
+    private fun executeConfirmedSmsCore(recipient: String, body: String): AutomationOutcome {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(recipient)}")).apply {
             putExtra("sms_body", body)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -389,6 +470,17 @@ class PhoneAutomationManager(
     }
 
     fun executeConfirmedWhatsAppVideoCall(target: String): AutomationOutcome {
+        val outcome = executeConfirmedWhatsAppVideoCallCore(target)
+        return recorded(
+            ActionLedgerPolicy.eventForConfirmedAction(
+                PendingSensitiveAction.WhatsAppVideoCall(target),
+                outcome.success
+            ),
+            outcome
+        )
+    }
+
+    private fun executeConfirmedWhatsAppVideoCallCore(target: String): AutomationOutcome {
         val digits = DeviceActionPolicy.sanitizedPhoneTarget(target)
         if (digits.replace("+", "").length >= 7) {
             val chatUri = Uri.parse("https://wa.me/${digits.trimStart('+')}")
@@ -426,6 +518,17 @@ class PhoneAutomationManager(
     /** Opens WhatsApp and fills a draft after the user has reviewed the exact recipient and text.
      * JARVIS deliberately leaves the final Send action to the user inside WhatsApp. */
     fun executeConfirmedWhatsAppMessage(target: String, body: String): AutomationOutcome {
+        val outcome = executeConfirmedWhatsAppMessageCore(target, body)
+        return recorded(
+            ActionLedgerPolicy.eventForConfirmedAction(
+                PendingSensitiveAction.WhatsAppMessage(target, body),
+                outcome.success
+            ),
+            outcome
+        )
+    }
+
+    private fun executeConfirmedWhatsAppMessageCore(target: String, body: String): AutomationOutcome {
         val cleanTarget = target.trim().take(100)
         val cleanBody = body.trim().take(4000)
         if (cleanTarget.isBlank() || cleanBody.isBlank()) {

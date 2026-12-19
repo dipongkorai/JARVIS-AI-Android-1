@@ -5,6 +5,7 @@ object JarvisRoutes {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val SKILLS_CENTER = "skills_center"
+    const val ACTIVITY_TIMELINE = "activity_timeline"
     const val MODULE_LAUNCHER = "module_launcher"
     const val CHAT = "chat"
     const val VOICE_ASSISTANT = "voice_assistant"

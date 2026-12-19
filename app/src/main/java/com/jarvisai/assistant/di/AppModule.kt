@@ -4,15 +4,18 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.jarvisai.assistant.automation.BackgroundCommandDispatcher
 import com.jarvisai.assistant.automation.PhoneAutomationManager
+import com.jarvisai.assistant.data.activity.FileActionLedger
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.data.repository.ChatRepository
 import com.jarvisai.assistant.data.repository.ProductivityRepository
 import com.jarvisai.assistant.database.JarvisDatabase
 import com.jarvisai.assistant.domain.CognitiveBrain
+import com.jarvisai.assistant.domain.activity.ActionLedger
 import com.jarvisai.assistant.network.ElevenLabsClient
 import com.jarvisai.assistant.network.LlmChatClient
 import com.jarvisai.assistant.network.NetworkAvailability
 import com.jarvisai.assistant.network.WebResearchClient
+import com.jarvisai.assistant.presentation.ActivityTimelineViewModel
 import com.jarvisai.assistant.presentation.AutomationViewModel
 import com.jarvisai.assistant.presentation.ChatViewModel
 import com.jarvisai.assistant.presentation.ProductivityViewModel
@@ -113,9 +116,17 @@ val appModule = module {
     single { NetworkAvailability(androidContext()) }
     single { CognitiveBrain() }
 
+    // S11: local, bounded, privacy-safe action ledger (app-private JSONL).
+    single {
+        FileActionLedger(
+            java.io.File(androidContext().filesDir, "activity/action_ledger.jsonl")
+        )
+    }
+    single<ActionLedger> { get<FileActionLedger>() }
+
     single { ChatRepository(get(), get(), get(), get(), get(), get()) }
     single { ProductivityRepository(get(), get(), get(), get()) }
-    single { PhoneAutomationManager(androidContext(), get()) }
+    single { PhoneAutomationManager(androidContext(), get(), get()) }
     single { BackgroundCommandDispatcher(androidContext(), get(), get(), get(), get(), get()) }
     single { VoiceSessionCoordinator() }
     single { VoiceRecognizerManager(androidContext(), get()) }
@@ -135,6 +146,7 @@ val appModule = module {
             get(), get(), get(), get(), get(), get()
         )
     }
+    viewModel { ActivityTimelineViewModel(get(), get()) }
     viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProductivityViewModel(get(), get(), get()) }

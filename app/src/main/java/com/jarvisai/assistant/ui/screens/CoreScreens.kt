@@ -55,9 +55,11 @@ import com.jarvisai.assistant.R
 import com.jarvisai.assistant.data.preferences.AssistantAvatarMode
 import com.jarvisai.assistant.data.preferences.JarvisSettings
 import com.jarvisai.assistant.domain.AssistantAgent
+import com.jarvisai.assistant.domain.activity.LedgerCategory
 import com.jarvisai.assistant.navigation.JarvisRoutes
 import com.jarvisai.assistant.network.NetworkAvailability
 import com.jarvisai.assistant.permissions.PermissionDashboardHelper
+import com.jarvisai.assistant.presentation.ActivityTimelineViewModel
 import com.jarvisai.assistant.presentation.ChatViewModel
 import com.jarvisai.assistant.presentation.ProductivityViewModel
 import com.jarvisai.assistant.presentation.SettingsViewModel
@@ -202,6 +204,7 @@ fun HomeDashboardScreen(
     onAvatarModeSelected: (AssistantAvatarMode) -> Unit,
     chatViewModel: ChatViewModel,
     productivityViewModel: ProductivityViewModel,
+    activityViewModel: ActivityTimelineViewModel,
     onNavigate: (String) -> Unit,
     onOpenModuleLauncher: () -> Unit
 ) {
@@ -224,7 +227,12 @@ fun HomeDashboardScreen(
 
     val notes by productivityViewModel.notes.collectAsState()
     val reminders by productivityViewModel.reminders.collectAsState()
+    val timelineEvents by activityViewModel.allEvents.collectAsState()
     val termuxConnection by TermuxConnectionBus.state.collectAsState()
+
+    LaunchedEffect(activityViewModel) {
+        activityViewModel.refreshSkillActivity()
+    }
 
     // Real battery reading from the sticky battery broadcast; never simulated.
     val batteryLabel = remember(context) {
@@ -365,15 +373,22 @@ fun HomeDashboardScreen(
     val openReminders = reminders.filter { !it.isCompleted }.take(3)
     val completedCount = reminders.count { it.isCompleted }
 
-    data class ActivityItem(val title: String, val timeMillis: Long, val route: String, val conversationId: Long?)
-    val activities = remember(notes, conversations) {
+    data class ActivityItem(
+        val title: String,
+        val timeMillis: Long,
+        val route: String,
+        val conversationId: Long?,
+        val subtitle: String? = null
+    )
+    val activities = remember(notes, conversations, timelineEvents) {
         val items = mutableListOf<ActivityItem>()
         notes.forEach { note ->
             items += ActivityItem(
                 title = note.title.ifBlank { "Untitled note" },
                 timeMillis = note.updatedAt,
                 route = JarvisRoutes.NOTES_REMINDERS,
-                conversationId = null
+                conversationId = null,
+                subtitle = "Note"
             )
         }
         conversations.firstOrNull()?.let { conversation ->
@@ -381,7 +396,17 @@ fun HomeDashboardScreen(
                 title = conversation.title.ifBlank { "Conversation" },
                 timeMillis = conversation.updatedAt,
                 route = JarvisRoutes.CHAT,
-                conversationId = conversation.id
+                conversationId = conversation.id,
+                subtitle = "Conversation"
+            )
+        }
+        timelineEvents.take(3).forEach { event ->
+            items += ActivityItem(
+                title = event.label,
+                timeMillis = event.timestampMillis,
+                route = JarvisRoutes.ACTIVITY_TIMELINE,
+                conversationId = null,
+                subtitle = if (event.category == LedgerCategory.SKILL) "Skill audit" else "Action audit"
             )
         }
         items.sortedByDescending { it.timeMillis }.take(3)
@@ -834,17 +859,30 @@ fun HomeDashboardScreen(
                         modifier = Modifier.weight(1f).height(bottomHeight)
                     ) {
                         Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                            Text(
-                                text = "RECENT ACTIVITY",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = JarvisColors.ModuleVision,
-                                maxLines = 1
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "RECENT ACTIVITY",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = JarvisColors.ModuleVision,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "VIEW ALL",
+                                    color = JarvisColors.NeonCyan,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier.clickable {
+                                        onNavigate(JarvisRoutes.ACTIVITY_TIMELINE)
+                                    }
+                                )
+                            }
                             Spacer(Modifier.height(8.dp))
                             if (activities.isEmpty()) {
                                 EmptyState(
                                     title = "No recent activity yet",
-                                    hint = "Notes and conversations will appear here."
+                                    hint = "Confirmed actions, Skills, notes and conversations appear here."
                                 )
                             } else {
                                 activities.forEach { activity ->
@@ -874,10 +912,14 @@ fun HomeDashboardScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = dayFormat.format(Date(activity.timeMillis)),
+                                                text = listOfNotNull(
+                                                    activity.subtitle,
+                                                    dayFormat.format(Date(activity.timeMillis))
+                                                ).joinToString(" · "),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = JarvisColors.TextSecondary,
-                                                maxLines = 1
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -905,6 +947,8 @@ fun ModuleLauncherScreen(
 ) {
     val tiles = remember {
         val iconsByRoute = mapOf(
+            JarvisRoutes.SKILLS_CENTER to Icons.Default.Extension,
+            JarvisRoutes.ACTIVITY_TIMELINE to Icons.Default.History,
             JarvisRoutes.CHAT to Icons.Default.Chat,
             JarvisRoutes.VOICE_ASSISTANT to Icons.Default.Mic,
             JarvisRoutes.HOLOGRAPHIC_ORB to Icons.Default.BlurCircular,
