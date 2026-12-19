@@ -965,6 +965,10 @@ class ChatViewModel(
                 automationManager.executeConfirmedWhatsAppVideoCall(pending.target)
             is PendingSensitiveAction.WhatsAppMessage ->
                 automationManager.executeConfirmedWhatsAppMessage(pending.target, pending.body)
+            is PendingSensitiveAction.AccessibilityTap ->
+                automationManager.executeConfirmedAccessibilityTap(pending.target)
+            is PendingSensitiveAction.AccessibilityType ->
+                automationManager.executeConfirmedAccessibilityType(pending.text)
         }
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
