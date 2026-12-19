@@ -7,6 +7,7 @@ import com.jarvisai.assistant.domain.provider.ProviderHealthMonitor
 import com.jarvisai.assistant.domain.provider.ProviderHealthState
 import com.jarvisai.assistant.domain.provider.ProviderHealthStatus
 import com.jarvisai.assistant.domain.provider.ProviderRoutingPolicy
+import com.jarvisai.assistant.domain.provider.StreamTimeoutPolicy
 import com.jarvisai.assistant.network.EndpointSecurity
 import com.jarvisai.assistant.providers.AiProviderType
 import org.junit.Assert.assertEquals
