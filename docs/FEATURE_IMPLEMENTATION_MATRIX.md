@@ -30,7 +30,7 @@ Legend: **IMPLEMENTED** (source-verified), **PARTIAL** (bounded form exists), **
 | Groq | PARTIAL | Enum entry in `providers/AiProviderConfig.kt`; OpenAI-compatible client. |
 | OpenRouter | IMPLEMENTED | Enum entry + OpenRouter headers in `network/LlmChatClient.kt`. |
 | Hugging Face models | MISSING | No HF models/clients. |
-| Automatic provider fallback | IMPLEMENTED | Pre-token failover to other explicitly configured providers only (`ProviderRoutingPolicy`, `ChatRepository`); never after the first token; bounded cooldowns via `ProviderHealthMonitor`. |
+| Automatic provider fallback | IMPLEMENTED | Consent-gated pre-token failover to other explicitly configured providers only (`ProviderRoutingPolicy`, `ChatRepository`); default DISABLED; consented cloud failover explicit; never after the first token; bounded cooldowns via `ProviderHealthMonitor`; actual responding provider attributed. |
 | Model health monitoring | IMPLEMENTED | `ProviderHealthMonitor` bounded cooldown/recovery (`domain/provider/ProviderHealth.kt`); tests `ProviderRoutingPolicyTest`, `ProviderHealthMonitor` usage in runtime tests. |
 | Network-aware routing | IMPLEMENTED | `NetworkAvailability` gates research/provider/voice routing (`CognitiveBrain.plan`, `VoiceRouting.choose`). |
 | Provider selection settings | IMPLEMENTED | `AppSettingsStore.activeProvider`, per-provider model/endpoint, settings screens/ViewModels; `ProviderConfigTest`. |
@@ -156,3 +156,11 @@ Legend: **IMPLEMENTED** (source-verified), **PARTIAL** (bounded form exists), **
 | Online TTS endpoint template expansion + `EndpointSecurity` validation (HTTPS always, loopback cleartext only) | IMPLEMENTED | `OnlineTtsClient.buildValidatedEndpointUrl`; tests `VoiceSecurityS12Test` |
 | ProactiveEngine / SpeechDeliveryPlanner remain unwired; diagnostics report inactive honestly | IMPLEMENTED (honest non-claim) | `ServiceDiagnosticsScreen`; tests `VoiceSecurityS12Test` |
 | S11 privacy ledger, Skills Center and secure execution preserved | IMPLEMENTED | unchanged; tests `ActionLedgerTest`, `FileActionLedgerTest`, `KoinRuntimeTest`, skill tests |
+
+## Section 12 — Provider Consent, Attribution & Failover Corrective Hardening (S12.6)
+
+| Capability | Status | Evidence (file:test) |
+|---|---|---|
+| Explicit failover policy (DISABLED default, LOCAL_ONLY, CONSENTED_CLOUD_FAILOVER); API key/availability/connectivity not consent | IMPLEMENTED | `data/preferences/AppSettingsStore.kt`, `domain/provider/ProviderRoutingPolicy.kt`; `S126CorrectiveHardeningTest` |
+| Failover only for explicitly retryable failures (408/429/5xx/timeout/connection) before first token; unknown/auth/400/config/unsupported/cancel never failover | IMPLEMENTED | `domain/provider/ProviderHealth.kt`; `ProviderRoutingPolicyTest`, `S126CorrectiveHardeningTest` |
+| Actual responding provider attributed (no configured-active-provider substitution); no fabricated metadata | IMPLEMENTED | `data/repository/JarvisRepositories.kt`, `presentation/JarvisViewModels.kt`; `S126CorrectiveHardeningTest`, `S12EndToEndIntegrationTest` |

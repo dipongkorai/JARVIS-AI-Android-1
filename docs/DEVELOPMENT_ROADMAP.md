@@ -71,6 +71,10 @@ Remaining in this phase:
 
 S12.1–S12.5 are implemented on branch `s12-complete-intelligence`: provider routing policy, health monitor and pre-token failover; stop-generation control, bounded streaming timeouts and partial-response recovery; the shared cognitive orchestrator with conversation recovery and shared memory eligibility; Bengali-aware language handling for chat, speech and diagnostics; online TTS endpoint validation via `EndpointSecurity`; plus end-to-end integration tests for the complete provider streaming path, pre-token failover and Termux offline loopback. S11 behavior (privacy ledger, Skills Center, secure execution) is preserved. See `docs/S12_IMPLEMENTATION_REPORT.md`.
 
+## S12.6 corrective hardening (2026-12-19)
+
+S12.6 (branch `s12.6-provider-corrective-hardening`) corrects three review findings: provider failover is now explicit-consent-gated (privacy-safe `DISABLED` default; `LOCAL_ONLY`; `CONSENTED_CLOUD_FAILOVER`), assistant messages record the actual responding provider (not configured active provider), and cross-provider failover is restricted to explicitly retryable failures (408/429/5xx/timeout/connection) before the first token. See `docs/S12.6_CORRECTIVE_REPORT.md`.
+
 ### Phase 6 — Privacy, observability and release readiness
 
 - extend the implemented local action/confirmation/Skill-audit ledger to provider, web and microphone events, excluding raw credentials and defaulting to minimal content retention (S11 covers real device actions, sensitive confirmations and merged read-only Skill audit rows only);
