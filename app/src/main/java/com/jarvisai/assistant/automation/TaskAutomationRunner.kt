@@ -2,6 +2,7 @@ package com.jarvisai.assistant.automation
 
 import com.jarvisai.assistant.domain.AssistantIntent
 import com.jarvisai.assistant.domain.DeviceActionPolicy
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,6 +94,8 @@ class TaskAutomationRunner(
         var result = TaskRunResult(results, completed = false, stoppedForConfirmation = false, stoppedForFailure = false)
 
         for ((index, intent) in intents.withIndex()) {
+            // A paused task genuinely waits: no step executes until resume or cancel.
+            while (mutex.withLock { state } == State.PAUSED) delay(PAUSE_POLL_MS)
             // Respect cancellation/pause/timeout before each step.
             val snapshot = mutex.withLock {
                 if (clock() - startedAt > timeoutMillis && state == State.RUNNING) state = State.FINISHED
@@ -163,6 +166,10 @@ class TaskAutomationRunner(
         }
 
         return finish(result, results)
+    }
+
+    private companion object {
+        const val PAUSE_POLL_MS = 25L
     }
 
     private suspend fun finish(result: TaskRunResult, results: List<TaskStepResult>): TaskRunResult {

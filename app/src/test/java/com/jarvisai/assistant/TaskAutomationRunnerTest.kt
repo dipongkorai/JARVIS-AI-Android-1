@@ -6,6 +6,9 @@ import com.jarvisai.assistant.automation.ScreenSnapshot
 import com.jarvisai.assistant.automation.StepVerification
 import com.jarvisai.assistant.automation.TaskAutomationRunner
 import com.jarvisai.assistant.domain.AssistantIntent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,6 +188,26 @@ class TaskAutomationRunnerTest {
         assertEquals(1, executed)
         assertEquals(2, result.steps.size)
         assertNotNull(runner.progress.value)
+    }
+
+    @Test
+    fun pauseStopsExecutionUntilResume() = runBlocking {
+        val executed = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val runner = TaskAutomationRunner(timeoutMillis = 60_000) { intent ->
+            executed += intent::class.simpleName.orEmpty()
+            AutomationOutcome(true, "ok")
+        }
+        val job = launch(Dispatchers.Default) {
+            runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.OpenYouTube, AssistantIntent.OpenInstagram))
+        }
+        runner.pause()
+        delay(200)
+        val whilePaused = executed.size
+        delay(200)
+        assertEquals("No step may run while paused", whilePaused, executed.size)
+        runner.resume()
+        job.join()
+        assertEquals(3, executed.size)
     }
 
     @Test
