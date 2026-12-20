@@ -24,6 +24,9 @@ class ActivityTimelineWiringTest {
     private val timelineScreen: String by lazy {
         File("src/main/java/com/jarvisai/assistant/ui/screens/ActivityTimelineScreen.kt").readText()
     }
+    private val launcherIcons: String by lazy {
+        File("src/main/java/com/jarvisai/assistant/ui/components/LauncherIcons.kt").readText()
+    }
 
     @Test
     fun launcherTileAndIconMapBothCoverActivityTimeline() {
@@ -34,8 +37,8 @@ class ActivityTimelineWiringTest {
             )
         )
         assertTrue(
-            "Module Launcher icon map must cover the new route to avoid getValue crash",
-            coreScreens.contains("JarvisRoutes.ACTIVITY_TIMELINE to Icons.Default.History")
+            "Module Launcher icon map must cover the new route to avoid a missing-icon crash",
+            launcherIcons.contains("JarvisRoutes.ACTIVITY_TIMELINE to Icons.Default.History")
         )
     }
 
