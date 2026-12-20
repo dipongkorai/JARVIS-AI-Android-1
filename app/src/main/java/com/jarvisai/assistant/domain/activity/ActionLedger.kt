@@ -346,7 +346,7 @@ object ActionLedgerPolicy {
                 timestampMillis = timestampMillis,
                 category = LedgerCategory.CONFIRMATION,
                 action = action,
-                label = REQUEST_LABELS.getValue(action),
+                label = REQUEST_LABELS[action] ?: action.replace('_', ' ').replaceFirstChar { c -> c.uppercase() },
                 outcome = LedgerOutcome.AWAITING_CONFIRMATION
             )
         }
@@ -366,7 +366,7 @@ object ActionLedgerPolicy {
             timestampMillis = timestampMillis,
             category = LedgerCategory.ACTION,
             action = action,
-            label = ACTION_LABELS.getValue(action),
+            label = ACTION_LABELS[action] ?: action.replace('_', ' ').replaceFirstChar { c -> c.uppercase() },
             outcome = if (success) LedgerOutcome.SUCCEEDED else LedgerOutcome.FAILED
         )
     }
@@ -411,7 +411,7 @@ object ActionLedgerPolicy {
         timestampMillis = timestampMillis,
         category = LedgerCategory.ACTION,
         action = action,
-        label = ACTION_LABELS.getValue(action),
+        label = ACTION_LABELS[action] ?: action.replace('_', ' ').replaceFirstChar { c -> c.uppercase() },
         outcome = if (success) LedgerOutcome.SUCCEEDED else LedgerOutcome.FAILED
     )
 
@@ -427,7 +427,7 @@ object ActionLedgerPolicy {
             timestampMillis = timestampMillis,
             category = LedgerCategory.CONFIRMATION,
             action = actionId,
-            label = CONFIRMED_LABELS.getValue(actionId),
+            label = CONFIRMED_LABELS[actionId] ?: actionId.replace('_', ' ').replaceFirstChar { c -> c.uppercase() },
             outcome = if (success) LedgerOutcome.CONFIRMED else LedgerOutcome.FAILED
         )
     }
@@ -443,7 +443,7 @@ object ActionLedgerPolicy {
             timestampMillis = timestampMillis,
             category = LedgerCategory.CONFIRMATION,
             action = actionId,
-            label = CANCELLED_LABELS.getValue(actionId),
+            label = CANCELLED_LABELS[actionId] ?: actionId.replace('_', ' ').replaceFirstChar { c -> c.uppercase() },
             outcome = LedgerOutcome.CANCELLED
         )
     }

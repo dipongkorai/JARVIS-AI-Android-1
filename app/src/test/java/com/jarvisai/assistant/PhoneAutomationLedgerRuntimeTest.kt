@@ -361,6 +361,50 @@ class PhoneAutomationLedgerRuntimeTest {
     }
 
     @Test
+    fun expiredConfirmationCannotExecute() {
+        val action = PendingSensitiveAction.AccessibilityTap("Settings")
+        val oldNow = 1_000_000L
+        manager.registerPendingConfirmation(action, now = oldNow)
+        val outcome = manager.confirmPendingAction(action, nowMillis = oldNow + 6 * 60 * 1000L)
+        assertFalse(outcome.success)
+        assertTrue(outcome.message.contains("expired", ignoreCase = true) || outcome.message.contains("not found", ignoreCase = true))
+    }
+
+    @Test
+    fun cancelVsConfirmRaceDoesNotDoubleExecute() {
+        val action = PendingSensitiveAction.AccessibilityTap("Settings")
+        manager.registerPendingConfirmation(action)
+        val results = java.util.Collections.synchronizedList(mutableListOf<com.jarvisai.assistant.automation.AutomationOutcome>())
+        val confirmThread = Thread { results += manager.confirmPendingAction(action) }
+        val cancelThread = Thread {
+            manager.recordSensitiveCancellation(action)
+            results += com.jarvisai.assistant.automation.AutomationOutcome(false, "cancelled")
+        }
+        confirmThread.start(); cancelThread.start()
+        confirmThread.join(); cancelThread.join()
+        // At most one real execution may succeed; cancellation/confirmation must not both execute action.
+        val realOutcomes = results.filter { it.message != "cancelled" }
+        assertTrue(realOutcomes.size == 1)
+        val successCount = realOutcomes.count { it.success }
+        assertTrue(successCount <= 1)
+    }
+
+    @Test
+    fun invalidEmailAndBlankSmsAreRejectedSafely() {
+        val email = manager.executeConfirmedEmail("not-an-email", "sub", "body")
+        assertFalse(email.success)
+        assertTrue(email.message.contains("Invalid email", ignoreCase = true))
+
+        val sms = manager.executeConfirmedSms("", "hello")
+        assertFalse(sms.success)
+        assertTrue(sms.message.contains("recipient", ignoreCase = true))
+
+        val smsBody = manager.executeConfirmedSms("+15551234567", "   ")
+        assertFalse(smsBody.success)
+        assertTrue(smsBody.message.contains("message", ignoreCase = true))
+    }
+
+    @Test
     fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
         val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
 

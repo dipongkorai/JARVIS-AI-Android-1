@@ -823,8 +823,8 @@ class PhoneAutomationManager(
         )
     }
 
-    fun confirmPendingAction(action: PendingSensitiveAction): AutomationOutcome {
-        val claimError = claimConfirmation(action)
+    fun confirmPendingAction(action: PendingSensitiveAction, nowMillis: Long = System.currentTimeMillis()): AutomationOutcome {
+        val claimError = claimConfirmation(action, nowMillis)
         if (claimError != null) return claimError
         val outcome = when (action) {
             is PendingSensitiveAction.Call -> executeConfirmedCall(action.target)
