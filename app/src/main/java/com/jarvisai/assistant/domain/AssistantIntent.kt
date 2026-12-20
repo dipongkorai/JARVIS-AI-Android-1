@@ -243,8 +243,12 @@ object IntentParser {
             lower == "weather" || lower == "what's the weather" || lower == "whats the weather" || lower == "আবহাওয়া" || lower == "आज का मौसम" ->
                 AssistantIntent.WeatherQuery()
             lower.startsWith("weather in ") || lower.startsWith("weather at ") -> {
-                val loc = raw.substringAfter(" weather ", missingDelimiterValue = "").substringAfter(" in ", missingDelimiterValue = "").substringAfter(" at ", missingDelimiterValue = "").trim()
-                AssistantIntent.WeatherQuery(loc)
+                val loc = when {
+                    lower.startsWith("weather in ") -> raw.substringAfter("weather in ", missingDelimiterValue = "").trim()
+                    lower.startsWith("weather at ") -> raw.substringAfter("weather at ", missingDelimiterValue = "").trim()
+                    else -> ""
+                }
+                if (loc.isNotBlank()) AssistantIntent.WeatherQuery(loc) else AssistantIntent.None
             }
 
             // Scanners & Notes
