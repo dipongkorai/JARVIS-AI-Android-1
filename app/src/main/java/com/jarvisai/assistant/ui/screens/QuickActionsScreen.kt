@@ -21,8 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jarvisai.assistant.automation.ScreenCaptureCoordinator
+import com.jarvisai.assistant.automation.ScreenCaptureState
 import com.jarvisai.assistant.navigation.JarvisRoutes
 import com.jarvisai.assistant.services.AssistantServiceState
+import com.jarvisai.assistant.services.ScreenCaptureBus
 import com.jarvisai.assistant.services.JarvisServiceController
 import com.jarvisai.assistant.services.ServiceStatusBus
 import com.jarvisai.assistant.ui.components.GlassCard
@@ -86,6 +89,36 @@ fun QuickActionsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                 OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { JarvisServiceController.stopOrb(context) }) {
                     Text("Hide floating orb")
                 }
+            }
+
+            GlassCard {
+                Text("SCREEN AGENT", style = MaterialTheme.typography.labelMedium, color = JarvisColors.NeonCyan)
+                Spacer(Modifier.height(8.dp))
+                val captureState by ScreenCaptureBus.state.collectAsState()
+                val protectedScreen by ScreenCaptureBus.protectedScreen.collectAsState()
+                Text(
+                    "Observation: ${captureState.name}" + if (protectedScreen) " · protected screen" else "",
+                    fontSize = 12.sp,
+                    color = JarvisColors.TextSecondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = { onNavigate(JarvisRoutes.ACCESSIBILITY_CONTROL) }) {
+                        Text(if (captureState == ScreenCaptureState.CAPTURING) "Open" else "Start")
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (captureState == ScreenCaptureState.PAUSED) ScreenCaptureCoordinator.resume(context)
+                            else ScreenCaptureCoordinator.pause(context)
+                        }
+                    ) { Text(if (captureState == ScreenCaptureState.PAUSED) "Resume" else "Pause") }
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = { ScreenCaptureCoordinator.stop(context) }) {
+                        Text("Stop")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Starting needs your approval in the Android screen-capture dialog.", fontSize = 10.sp, color = JarvisColors.TextSecondary)
             }
         }
     }

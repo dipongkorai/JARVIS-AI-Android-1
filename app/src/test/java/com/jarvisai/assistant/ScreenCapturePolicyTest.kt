@@ -35,6 +35,14 @@ class ScreenCapturePolicyTest {
     }
 
     @Test
+    fun pauseResumeRespectsProtection() {
+        assertEquals(ScreenCaptureState.PAUSED, ScreenCapturePolicy.onPause(ScreenCaptureState.CAPTURING))
+        assertEquals(ScreenCaptureState.CAPTURING, ScreenCapturePolicy.onResume(ScreenCaptureState.PAUSED, screenProtected = false))
+        assertEquals(ScreenCaptureState.PAUSED, ScreenCapturePolicy.onResume(ScreenCaptureState.PAUSED, screenProtected = true))
+        assertEquals(ScreenCaptureState.STOPPED, ScreenCapturePolicy.onPause(ScreenCaptureState.STOPPED))
+    }
+
+    @Test
     fun pausedSessionIsNotActive() {
         assertFalse(ScreenCapturePolicy.isActive(ScreenCaptureState.PAUSED))
         assertTrue(ScreenCapturePolicy.isActive(ScreenCaptureState.CAPTURING))

@@ -78,6 +78,14 @@ class ScreenCaptureService : Service() {
                 }
                 startCapture(resultCode, data)
             }
+            ACTION_PAUSE -> {
+                ScreenCaptureBus.setState(ScreenCapturePolicy.onPause(ScreenCaptureBus.state.value))
+            }
+            ACTION_RESUME -> {
+                ScreenCaptureBus.setState(
+                    ScreenCapturePolicy.onResume(ScreenCaptureBus.state.value, ScreenCaptureBus.protectedScreen.value)
+                )
+            }
             ACTION_STOP -> {
                 releaseCapture()
                 ScreenCaptureBus.setState(ScreenCaptureState.STOPPED)
@@ -228,6 +236,8 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_START = "com.jarvisai.assistant.action.START_SCREEN_CAPTURE"
         const val ACTION_STOP = "com.jarvisai.assistant.action.STOP_SCREEN_CAPTURE"
+        const val ACTION_PAUSE = "com.jarvisai.assistant.action.PAUSE_SCREEN_CAPTURE"
+        const val ACTION_RESUME = "com.jarvisai.assistant.action.RESUME_SCREEN_CAPTURE"
         const val EXTRA_RESULT_CODE = "screen_capture_result_code"
         const val EXTRA_DATA = "screen_capture_data"
         const val NOTIFICATION_ID = 4212

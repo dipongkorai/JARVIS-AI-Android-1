@@ -27,6 +27,22 @@ object ScreenCaptureCoordinator {
         ContextCompat.startForegroundService(context, intent)
     }
 
+    fun pause(context: Context) {
+        runCatching {
+            context.startService(
+                Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_PAUSE)
+            )
+        }
+    }
+
+    fun resume(context: Context) {
+        runCatching {
+            context.startService(
+                Intent(context, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_RESUME)
+            )
+        }
+    }
+
     fun stop(context: Context) {
         val intent = Intent(context, ScreenCaptureService::class.java)
             .setAction(ScreenCaptureService.ACTION_STOP)

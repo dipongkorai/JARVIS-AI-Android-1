@@ -34,4 +34,11 @@ object ScreenCapturePolicy {
 
     fun isActive(state: ScreenCaptureState): Boolean =
         state == ScreenCaptureState.CAPTURING
+
+    /** User-requested pause. A protected screen always wins over resume. */
+    fun onPause(state: ScreenCaptureState): ScreenCaptureState =
+        if (state == ScreenCaptureState.CAPTURING) ScreenCaptureState.PAUSED else state
+
+    fun onResume(state: ScreenCaptureState, screenProtected: Boolean): ScreenCaptureState =
+        if (state == ScreenCaptureState.PAUSED && !screenProtected) ScreenCaptureState.CAPTURING else state
 }
