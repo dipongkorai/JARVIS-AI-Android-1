@@ -288,6 +288,7 @@ object ActionLedgerPolicy {
         AssistantIntent.OpenOcrScanner -> "open_ocr_scanner"
         AssistantIntent.OpenQrScanner -> "open_qr_scanner"
         is AssistantIntent.NavigateTo -> "navigate_to"
+        is AssistantIntent.OpenCalendarCreate -> "open_calendar_create"
         is AssistantIntent.CallContactConfirm -> "call_request"
         is AssistantIntent.SendSmsConfirm -> "sms_request"
         is AssistantIntent.WhatsAppVideoCallConfirm -> "whatsapp_video_call_request"

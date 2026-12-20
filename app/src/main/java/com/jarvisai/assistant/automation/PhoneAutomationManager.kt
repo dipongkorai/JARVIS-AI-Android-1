@@ -277,6 +277,7 @@ class PhoneAutomationManager(
             AssistantIntent.DisableBackgroundMode -> disableBackgroundMode()
             is AssistantIntent.SetAlarm -> setAlarm(intent)
             is AssistantIntent.NavigateTo -> openMapsDestination(intent.destination)
+            is AssistantIntent.OpenCalendarCreate -> openCalendarCreate(intent.title)
             is AssistantIntent.WhatsAppVideoCallConfirm -> requestWhatsAppCallConfirmation(intent.target)
             is AssistantIntent.WhatsAppMessageConfirm -> requestWhatsAppMessageConfirmation(intent.target, intent.body)
             is AssistantIntent.EmailConfirm -> AutomationOutcome(
@@ -1024,6 +1025,22 @@ class PhoneAutomationManager(
         scope.launch { settingsStore.setBackgroundCommandMode(false) }
         JarvisServiceController.stopWake(context)
         return AutomationOutcome(true, "Background command mode is off.")
+    }
+
+    private fun openCalendarCreate(title: String): AutomationOutcome {
+        val clean = title.trim().take(120)
+        if (clean.isBlank()) return AutomationOutcome(false, "Event title is required.")
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = android.provider.CalendarContract.Events.CONTENT_URI
+            putExtra(android.provider.CalendarContract.Events.TITLE, clean)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            AutomationOutcome(true, "Opened calendar to create event \"$clean\". JARVIS did not create or save the event.")
+        }.getOrElse { err ->
+            AutomationOutcome(false, "Could not open calendar app: ${err.message ?: "no calendar app available"}")
+        }
     }
 
     private fun openMapsDestination(destination: String): AutomationOutcome {

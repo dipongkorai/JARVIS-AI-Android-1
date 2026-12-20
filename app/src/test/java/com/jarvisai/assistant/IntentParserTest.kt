@@ -141,6 +141,7 @@ class IntentParserTest {
         assertEquals(AssistantIntent.WhatsAppMessageConfirm("Rahul", "আমি আসছি"), IntentParser.parse("হোয়াটসঅ্যাপে Rahul কে মেসেজ পাঠাও: আমি আসছি"))
         assertEquals(AssistantIntent.EmailConfirm("test@example.com", "Hello", "Body"), IntentParser.parse("send mail to test@example.com subject Hello body Body"))
         assertEquals(AssistantIntent.NavigateTo("Dhaka University"), IntentParser.parse("navigate to Dhaka University"))
+        assertEquals(AssistantIntent.OpenCalendarCreate("team meeting"), IntentParser.parse("create calendar event team meeting"))
     }
 
     @Test

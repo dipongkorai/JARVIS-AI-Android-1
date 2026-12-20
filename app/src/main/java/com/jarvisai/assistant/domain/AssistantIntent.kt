@@ -44,6 +44,7 @@ sealed interface AssistantIntent {
     data object OpenOcrScanner : AssistantIntent
     data object OpenQrScanner : AssistantIntent
     data class NavigateTo(val destination: String) : AssistantIntent
+    data class OpenCalendarCreate(val title: String) : AssistantIntent
     data object OpenInstagramReels : AssistantIntent
     data class WhatsAppVideoCallConfirm(val target: String) : AssistantIntent
     data class WhatsAppMessageConfirm(val target: String, val body: String) : AssistantIntent
@@ -229,6 +230,12 @@ object IntentParser {
             lower.startsWith("नेविगेट करो ") || lower.startsWith("रास्ता दिखाओ ") -> {
                 val dest = raw.substringAfter(" ", missingDelimiterValue = "").substringAfter(" ", missingDelimiterValue = "").trim()
                 if (dest.isNotBlank()) AssistantIntent.NavigateTo(dest) else AssistantIntent.None
+            }
+
+            // Calendar (opens calendar insert UI; does not silently create event)
+            lower.startsWith("create calendar event ") || lower.startsWith("add calendar event ") || lower.startsWith("create event ") -> {
+                val title = raw.substringAfter(" event ", missingDelimiterValue = "").trim()
+                if (title.isNotBlank()) AssistantIntent.OpenCalendarCreate(title) else AssistantIntent.None
             }
 
             // Scanners & Notes
