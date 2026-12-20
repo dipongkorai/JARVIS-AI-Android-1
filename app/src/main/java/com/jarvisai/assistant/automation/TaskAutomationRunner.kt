@@ -86,6 +86,7 @@ class TaskAutomationRunner(
             startedAt = clock()
         }
         _isRunning.value = true
+        ScreenAgentBus.update(null, running = true)
         onLifecycle("task_started", true)
 
         val results = mutableListOf<TaskStepResult>()
@@ -150,6 +151,7 @@ class TaskAutomationRunner(
                 break
             }
             _progress.value = result.copy(steps = results.toList())
+            ScreenAgentBus.update(_progress.value, running = true)
             if (index == intents.lastIndex) {
                 // An unverified screen outcome is never reported as success.
                 result = if (verification == StepVerification.UNVERIFIED) {
@@ -174,6 +176,7 @@ class TaskAutomationRunner(
             result.completed
         )
         _isRunning.value = false
+        ScreenAgentBus.update(result, running = false)
         mutex.withLock {
             state = State.FINISHED
             _progress.value = result

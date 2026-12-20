@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -29,6 +30,11 @@ import com.jarvisai.assistant.JarvisApplication
 import com.jarvisai.assistant.R
 import com.jarvisai.assistant.data.preferences.AppSettingsStore
 import com.jarvisai.assistant.presentation.MainActivity
+import com.jarvisai.assistant.automation.ScreenAgentBus
+import com.jarvisai.assistant.automation.ScreenAgentOrbMapper
+import com.jarvisai.assistant.automation.ScreenAgentState
+import com.jarvisai.assistant.automation.ScreenAgentStateInput
+import com.jarvisai.assistant.automation.ScreenAgentStateReducer
 import com.jarvisai.assistant.ui.components.OrbStateBus
 import com.jarvisai.assistant.ui.components.OrbVisualState
 import com.jarvisai.assistant.ui.components.JarvisReactorOrb
@@ -223,12 +229,29 @@ class FloatingOrbService : Service(),
             elevation = 16f
             setContent {
                 JarvisTheme {
-                    val state by OrbStateBus.state.collectAsState()
+                    val voiceState by OrbStateBus.state.collectAsState()
                     val lowPower by OrbStateBus.lowPower.collectAsState()
                     val waveform by OrbStateBus.waveform.collectAsState()
+                    val captureState by ScreenCaptureBus.state.collectAsState()
+                    val protectedScreen by ScreenCaptureBus.protectedScreen.collectAsState()
+                    val taskProgress by ScreenAgentBus.task.collectAsState()
+                    val taskRunning by ScreenAgentBus.running.collectAsState()
+                    val agentState = ScreenAgentStateReducer.reduce(
+                        ScreenAgentStateInput(
+                            captureState = captureState,
+                            protectedScreen = protectedScreen,
+                            task = taskProgress,
+                            taskRunning = taskRunning,
+                            hasError = taskProgress?.timedOut == true
+                        )
+                    )
+                    val agentPresentation = ScreenAgentOrbMapper.map(agentState)
+                    // Automation state is shown only when it is real and active;
+                    // otherwise the voice/orb state stays authoritative.
+                    val shownState = if (agentState == ScreenAgentState.IDLE) voiceState else agentPresentation.visual
                     JarvisReactorOrb(
                         size = 92.dp,
-                        state = state,
+                        state = shownState,
                         lowPower = lowPower,
                         rmsLevel = waveform
                     )
@@ -254,6 +277,28 @@ class FloatingOrbService : Service(),
             }
         orbView = view
         layoutParams = params
+        // Accessible label follows the real agent state (no invented transitions).
+        serviceScope.launch {
+            kotlinx.coroutines.flow.combine(
+                ScreenCaptureBus.state,
+                ScreenCaptureBus.protectedScreen,
+                ScreenAgentBus.task,
+                ScreenAgentBus.running
+            ) { capture, protected, task, running ->
+                ScreenAgentStateReducer.reduce(
+                    ScreenAgentStateInput(
+                        captureState = capture,
+                        protectedScreen = protected,
+                        task = task,
+                        taskRunning = running,
+                        hasError = task?.timedOut == true
+                    )
+                )
+            }.collect { state ->
+                val label = ScreenAgentOrbMapper.map(state).label
+                orbView?.contentDescription = "JARVIS Floating Holographic Orb. $label"
+            }
+        }
         return true
     }
 
