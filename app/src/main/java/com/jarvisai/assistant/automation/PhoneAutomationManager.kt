@@ -263,16 +263,8 @@ class PhoneAutomationManager(
             AssistantIntent.EnableBackgroundMode -> enableBackgroundMode()
             AssistantIntent.DisableBackgroundMode -> disableBackgroundMode()
             is AssistantIntent.SetAlarm -> setAlarm(intent)
-            is AssistantIntent.WhatsAppVideoCallConfirm -> AutomationOutcome(
-                success = true,
-                message = "Confirmation required before opening a WhatsApp video call to ${intent.target}.",
-                pendingConfirmation = PendingSensitiveAction.WhatsAppVideoCall(intent.target)
-            )
-            is AssistantIntent.WhatsAppMessageConfirm -> AutomationOutcome(
-                success = true,
-                message = "Review the recipient and message before preparing the WhatsApp draft.",
-                pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body)
-            )
+            is AssistantIntent.WhatsAppVideoCallConfirm -> requestWhatsAppCallConfirmation(intent.target)
+            is AssistantIntent.WhatsAppMessageConfirm -> requestWhatsAppMessageConfirmation(intent.target, intent.body)
             is AssistantIntent.EmailConfirm -> AutomationOutcome(
                 success = true,
                 message = "Confirmation required before opening email composer to ${intent.to}.",
@@ -658,6 +650,58 @@ class PhoneAutomationManager(
                 success = true,
                 message = "Confirmation required before opening SMS composer to ${resolved.match.displayName} (${resolved.match.number}).",
                 pendingConfirmation = PendingSensitiveAction.Sms(resolved.match.number, cleanBody)
+            )
+            is ContactLookupResult.Ambiguous -> {
+                val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
+                AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
+            }
+            ContactLookupResult.PermissionMissing ->
+                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission or provide a phone number.")
+            ContactLookupResult.NotFound ->
+                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+        }
+    }
+
+    private fun resolveContactTarget(rawInput: String): ContactLookupResult {
+        val raw = rawInput.trim()
+        val looksLikeNumber = raw.any { it.isDigit() }
+        return if (looksLikeNumber) {
+            ContactLookupResult.Exact(ContactMatch(raw, ContactResolver.normalizeNumber(raw).ifBlank { raw }))
+        } else {
+            ContactResolver.lookupByName(context, raw)
+        }
+    }
+
+    private fun requestWhatsAppCallConfirmation(target: String): AutomationOutcome {
+        val raw = target.trim()
+        if (raw.isBlank()) return AutomationOutcome(false, "WhatsApp call target is required.")
+        return when (val resolved = resolveContactTarget(raw)) {
+            is ContactLookupResult.Exact -> AutomationOutcome(
+                success = true,
+                message = "Confirmation required before opening a WhatsApp video call to ${resolved.match.displayName.ifBlank { resolved.match.number }}.",
+                pendingConfirmation = PendingSensitiveAction.WhatsAppVideoCall(resolved.match.number)
+            )
+            is ContactLookupResult.Ambiguous -> {
+                val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
+                AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
+            }
+            ContactLookupResult.PermissionMissing ->
+                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission or provide a phone number.")
+            ContactLookupResult.NotFound ->
+                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+        }
+    }
+
+    private fun requestWhatsAppMessageConfirmation(target: String, body: String): AutomationOutcome {
+        val raw = target.trim()
+        val cleanBody = body.trim()
+        if (raw.isBlank()) return AutomationOutcome(false, "WhatsApp recipient is required.")
+        if (cleanBody.isBlank()) return AutomationOutcome(false, "WhatsApp message is required.")
+        return when (val resolved = resolveContactTarget(raw)) {
+            is ContactLookupResult.Exact -> AutomationOutcome(
+                success = true,
+                message = "Confirmation required before opening WhatsApp for ${resolved.match.displayName.ifBlank { resolved.match.number }}.",
+                pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(resolved.match.number, cleanBody)
             )
             is ContactLookupResult.Ambiguous -> {
                 val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
