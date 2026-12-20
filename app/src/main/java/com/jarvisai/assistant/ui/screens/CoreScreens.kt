@@ -333,7 +333,7 @@ fun HomeDashboardScreen(
             "SETTING" to Icons.Default.Settings
         )
         jarvisCoreModuleSpecs().map { spec ->
-            DashboardModule(spec.id, spec.title, iconsById.getValue(spec.id), spec.route, spec.accent)
+            DashboardModule(spec.id, spec.title, iconsById[spec.id] ?: Icons.Default.Apps, spec.route, spec.accent)
         }
     }
     var selectedModule by remember { mutableStateOf<String?>(null) }
@@ -966,36 +966,11 @@ fun ModuleLauncherScreen(
     onNavigate: (String) -> Unit
 ) {
     val tiles = remember {
-        val iconsByRoute = mapOf(
-            JarvisRoutes.SKILLS_CENTER to Icons.Default.Extension,
-            JarvisRoutes.ACTIVITY_TIMELINE to Icons.Default.History,
-            JarvisRoutes.PRIVACY_CENTER to Icons.Default.Security,
-            JarvisRoutes.CHAT to Icons.Default.Chat,
-            JarvisRoutes.VOICE_ASSISTANT to Icons.Default.Mic,
-            JarvisRoutes.HOLOGRAPHIC_ORB to Icons.Default.BlurCircular,
-            JarvisRoutes.PHONE_AUTOMATION to Icons.Default.Tune,
-            JarvisRoutes.PHONE_CONTROL_CENTER to Icons.Default.Tune,
-            JarvisRoutes.AUTOMATION_HISTORY to Icons.Default.History,
-            JarvisRoutes.PROVIDER_SETTINGS to Icons.Default.Hub,
-            JarvisRoutes.API_KEY_MANAGEMENT to Icons.Default.VpnKey,
-            JarvisRoutes.ELEVENLABS_SETTINGS to Icons.Default.GraphicEq,
-            JarvisRoutes.VOICE_PROFILE_MANAGER to Icons.Default.RecordVoiceOver,
-            JarvisRoutes.LANGUAGE_SETTINGS to Icons.Default.Translate,
-            JarvisRoutes.PERSONALIZATION to Icons.Default.Person,
-            JarvisRoutes.VISION_CAMERA to Icons.Default.QrCodeScanner,
-            JarvisRoutes.WEB_RESEARCH to Icons.Default.TravelExplore,
-            JarvisRoutes.NOTES_REMINDERS to Icons.Default.EditNote,
-            JarvisRoutes.CONVERSATION_HISTORY to Icons.Default.History,
-            JarvisRoutes.USER_MEMORY to Icons.Default.Psychology,
-            JarvisRoutes.PERMISSION_DASHBOARD to Icons.Default.Security,
-            JarvisRoutes.SERVICE_DIAGNOSTICS to Icons.Default.Build,
-            JarvisRoutes.ABOUT to Icons.Default.Info
-        )
         jarvisLauncherTileSpecs().map { spec ->
             DashboardTile(
                 title = spec.title,
                 subtitle = spec.subtitle,
-                icon = iconsByRoute.getValue(spec.route),
+                icon = launcherIconFor(spec.route),
                 route = spec.route,
                 accent = spec.accent
             )
