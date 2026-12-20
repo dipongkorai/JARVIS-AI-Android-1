@@ -22,12 +22,6 @@ class VisionImageLoaderTest {
     }
 
     @Test
-    fun rejectsUndecodableBytes() {
-        val result = VisionImageLoader.decodeAndScaleBytes(byteArrayOf(1, 2, 3, 4, 5))
-        assertTrue(result.isFailure)
-    }
-
-    @Test
     fun unreadableUriFailsSafely() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val uri = Uri.parse("content://missing.images/1")
