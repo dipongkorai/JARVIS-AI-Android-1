@@ -280,7 +280,7 @@ class PhoneAutomationManager(
             is AssistantIntent.NavigateTo -> openMapsDestination(intent.destination)
             is AssistantIntent.OpenCalendarCreate -> AutomationOutcome(
                 success = true,
-                message = "Confirmation required before opening calendar for event "${intent.title.trim()}".",
+                message = "Confirmation required before opening calendar for event \"${intent.title.trim()}\".",
                 pendingConfirmation = PendingSensitiveAction.CalendarCreate(intent.title.trim())
             )
             is AssistantIntent.WeatherQuery -> weatherStatus(intent.location)
