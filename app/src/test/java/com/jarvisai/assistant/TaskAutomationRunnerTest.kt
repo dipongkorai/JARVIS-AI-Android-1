@@ -82,7 +82,7 @@ class TaskAutomationRunnerTest {
         val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
         val after = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 2L)
         var calls = 0
-        val runner = TaskAutomationRunner(captureSnapshot = { if (calls++ == 0) before else after }) {
+        val runner = TaskAutomationRunner(stopBeforeSensitive = false, captureSnapshot = { if (calls++ == 0) before else after }) {
             AutomationOutcome(true, "dispatched")
         }
 
@@ -98,7 +98,7 @@ class TaskAutomationRunnerTest {
         val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
         val after = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Message opened")), 2L)
         var calls = 0
-        val runner = TaskAutomationRunner(captureSnapshot = { if (calls++ == 0) before else after }) {
+        val runner = TaskAutomationRunner(stopBeforeSensitive = false, captureSnapshot = { if (calls++ == 0) before else after }) {
             AutomationOutcome(true, "dispatched")
         }
 
@@ -115,7 +115,7 @@ class TaskAutomationRunnerTest {
             "com.bank.app", "Bank",
             listOf(ScreenElement(text = "Enter OTP")), 1L
         )
-        val runner = TaskAutomationRunner(captureSnapshot = { protectedSnapshot }) {
+        val runner = TaskAutomationRunner(stopBeforeSensitive = false, captureSnapshot = { protectedSnapshot }) {
             executed++
             AutomationOutcome(true, "should not run")
         }
