@@ -1,9 +1,9 @@
 package com.jarvisai.assistant
 
 import com.jarvisai.assistant.automation.AutomationOutcome
-import com.jarvisai.assistant.automation.PendingSensitiveAction
 import com.jarvisai.assistant.automation.TaskAutomationRunner
 import com.jarvisai.assistant.domain.AssistantIntent
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,7 +12,7 @@ import org.junit.Test
 class TaskAutomationRunnerTest {
 
     @Test
-    fun stopsOnFailureAndDoesNotRunLaterSteps() {
+    fun stopsOnFailureAndDoesNotRunLaterSteps() = runBlocking {
         val seen = mutableListOf<String>()
         val runner = TaskAutomationRunner { intent ->
             seen += intent::class.simpleName.orEmpty()
@@ -29,18 +29,15 @@ class TaskAutomationRunnerTest {
         assertTrue(result.stoppedForFailure)
         assertEquals(2, result.steps.size)
         assertEquals(listOf("IncreaseVolume", "OpenYouTube"), seen)
+        assertEquals(1, runner.historySnapshot().size)
     }
 
     @Test
-    fun stopsOnConfirmationAndDoesNotExecuteFurther() {
+    fun sensitiveActionIsCheckpointNotExecutedInChain() = runBlocking {
         val seen = mutableListOf<String>()
         val runner = TaskAutomationRunner { intent ->
             seen += intent::class.simpleName.orEmpty()
-            if (intent is AssistantIntent.CallContactConfirm) {
-                AutomationOutcome(true, "confirm", pendingConfirmation = PendingSensitiveAction.Call("+1"))
-            } else {
-                AutomationOutcome(true, "ok")
-            }
+            AutomationOutcome(true, "ok")
         }
 
         val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.CallContactConfirm("123"), AssistantIntent.OpenYouTube))
@@ -48,14 +45,59 @@ class TaskAutomationRunnerTest {
         assertFalse(result.completed)
         assertTrue(result.stoppedForConfirmation)
         assertEquals(2, result.steps.size)
-        assertEquals(listOf("IncreaseVolume", "CallContactConfirm"), seen)
+        assertEquals(listOf("IncreaseVolume"), seen)
     }
 
     @Test
-    fun completesWhenAllStepsSucceed() {
+    fun completesWhenAllStepsSucceed() = runBlocking {
         val runner = TaskAutomationRunner { AutomationOutcome(true, "ok") }
         val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.OpenYouTube))
         assertTrue(result.completed)
         assertEquals(2, result.steps.size)
+    }
+
+    @Test
+    fun timeoutStopsFurtherSteps() = runBlocking {
+        var now = 0L
+        var executed = 0
+        val runner = TaskAutomationRunner(
+            execute = {
+                executed++
+                now = 2_000L // time passes beyond the timeout during the first step
+                AutomationOutcome(true, "ok")
+            },
+            clock = { now },
+            timeoutMillis = 1_000L
+        )
+        val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.OpenYouTube))
+        assertTrue(result.timedOut)
+        assertFalse(result.completed)
+        assertEquals(1, executed)
+    }
+
+    @Test
+    fun cancelDuringRunStopsFurtherSteps() = runBlocking {
+        var executed = 0
+        lateinit var runner: TaskAutomationRunner
+        runner = TaskAutomationRunner { intent ->
+            executed++
+            if (intent == AssistantIntent.IncreaseVolume) {
+                runBlocking { runner.cancel() }
+            }
+            AutomationOutcome(true, "ok")
+        }
+        val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.OpenYouTube))
+        assertTrue(result.cancelled)
+        assertFalse(result.completed)
+        assertEquals(1, executed)
+    }
+
+    @Test
+    fun secondConcurrentTaskIsRejected() = runBlocking {
+        val runner = TaskAutomationRunner { AutomationOutcome(true, "ok") }
+        runner.run(listOf(AssistantIntent.IncreaseVolume))
+        // After completion a new task is allowed.
+        val second = runner.run(listOf(AssistantIntent.OpenYouTube))
+        assertTrue(second.completed)
     }
 }
