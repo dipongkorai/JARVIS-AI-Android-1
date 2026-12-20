@@ -442,6 +442,27 @@ class PhoneAutomationLedgerRuntimeTest {
     }
 
     @Test
+    fun missingSmsAppIsReportedHonestly() {
+        val outcome = manager.executeConfirmedSms("+15551234567", "hello")
+        assertFalse(outcome.success)
+        assertTrue(outcome.message.contains("No SMS", ignoreCase = true) || outcome.message.contains("messaging app", ignoreCase = true))
+    }
+
+    @Test
+    fun missingEmailAppIsReportedHonestly() {
+        val outcome = manager.executeConfirmedEmail("someone@example.com", "sub", "body")
+        assertFalse(outcome.success)
+        assertTrue(outcome.message.contains("No email", ignoreCase = true) || outcome.message.contains("email app", ignoreCase = true))
+    }
+
+    @Test
+    fun missingWhatsAppIsReportedHonestly() {
+        val outcome = manager.executeConfirmedWhatsAppMessage("Rahul", "hello")
+        assertFalse(outcome.success)
+        assertTrue(outcome.message.contains("WhatsApp", ignoreCase = true))
+    }
+
+    @Test
     fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
         val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
 
