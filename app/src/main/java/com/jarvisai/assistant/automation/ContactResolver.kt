@@ -16,9 +16,22 @@ sealed interface ContactLookupResult {
 }
 
 object ContactResolver {
-    fun normalizeNumber(number: String): String = buildString {
-        number.trim().forEachIndexed { index, c ->
-            if (c.isDigit() || (c == '+' && index == 0)) append(c)
+    fun normalizeDigits(input: String): String = buildString(input.length) {
+        input.forEach { c ->
+            when (c) {
+                in '০'..'৯' -> append('0' + (c - '০'))
+                in '०'..'९' -> append('0' + (c - '०'))
+                else -> append(c)
+            }
+        }
+    }
+
+    fun normalizeNumber(number: String): String {
+        val normalized = normalizeDigits(number).trim()
+        return buildString {
+            normalized.forEachIndexed { index, c ->
+                if (c.isDigit() || (c == '+' && index == 0 && isEmpty())) append(c)
+            }
         }
     }
 
@@ -27,7 +40,7 @@ object ContactResolver {
 
     fun lookupByName(context: Context, query: String): ContactLookupResult {
         if (!hasPermission(context)) return ContactLookupResult.PermissionMissing
-        val q = query.trim()
+        val q = normalizeDigits(query).trim()
         if (q.isBlank()) return ContactLookupResult.NotFound
         val matches = mutableListOf<ContactMatch>()
         val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
@@ -37,16 +50,22 @@ object ContactResolver {
         )
         val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY} LIKE ?"
         val args = arrayOf("%$q%")
-        context.contentResolver.query(uri, projection, selection, args, null)?.use { cursor ->
-            val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
-            val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (cursor.moveToNext() && matches.size < 10) {
-                val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else continue
-                val number = if (numIdx >= 0) cursor.getString(numIdx).orEmpty() else continue
-                if (name.isNotBlank() && number.isNotBlank()) {
-                    matches += ContactMatch(name.trim(), number.trim())
+        try {
+            context.contentResolver.query(uri, projection, selection, args, null)?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
+                val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && matches.size < 10) {
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else continue
+                    val number = if (numIdx >= 0) cursor.getString(numIdx).orEmpty() else continue
+                    if (name.isNotBlank() && number.isNotBlank()) {
+                        matches += ContactMatch(name.trim(), number.trim())
+                    }
                 }
             }
+        } catch (_: SecurityException) {
+            return ContactLookupResult.PermissionMissing
+        } catch (_: Exception) {
+            return ContactLookupResult.NotFound
         }
         val distinct = matches
             .map { it.copy(number = normalizeNumber(it.number).ifBlank { it.number.trim() }) }
