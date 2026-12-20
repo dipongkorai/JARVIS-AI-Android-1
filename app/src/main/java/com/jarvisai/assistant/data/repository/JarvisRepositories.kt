@@ -177,7 +177,9 @@ class ChatRepository(
         supplementalContext: String? = null,
         modelOverride: String? = null,
         /** Delimited untrusted Skill context from SkillPromptContext (already capped). */
-        skillContext: String? = null
+        skillContext: String? = null,
+        /** Delimited untrusted screen context from ScreenContextProvider (already capped). */
+        screenContext: String? = null
     ): Flow<StreamChunk> = flow {
         val settings = settingsStore.settingsFlow.first()
         val activeProvider = settings.activeProvider
@@ -213,7 +215,8 @@ class ChatRepository(
             personality = personality,
             professionalBengaliVoice = settings.professionalBengaliVoice,
             userText = userText,
-            skillContext = skillContext
+            skillContext = skillContext,
+            screenContext = screenContext
         )
 
         val dtoMessages = buildList {
@@ -470,7 +473,8 @@ class ChatRepository(
         personality: PersonalityProfile,
         professionalBengaliVoice: Boolean,
         userText: String,
-        skillContext: String? = null
+        skillContext: String? = null,
+        screenContext: String? = null
     ): String {
         val replyLanguageCode = BengaliIntelligence.effectiveLanguageCode(language.code, userText)
         val base = StringBuilder()
@@ -517,8 +521,10 @@ class ChatRepository(
                 }
             }
         }
+        // Untrusted screen context comes AFTER trusted policy and is capped.
+        val withScreen = appendUntrustedScreenContext(base.toString(), screenContext)
         // Untrusted Skill context always comes AFTER trusted policy and is capped.
-        return appendUntrustedSkillContext(base.toString(), skillContext).trim()
+        return appendUntrustedSkillContext(withScreen, skillContext).trim()
     }
 }
 
@@ -527,6 +533,13 @@ class ChatRepository(
  * The Skill text can never grant tools or permissions: the execution adapter
  * validates every action independently.
  */
+internal fun appendUntrustedScreenContext(base: String, screenContext: String?): String {
+    if (screenContext.isNullOrBlank()) return base
+    val capped = screenContext.take(com.jarvisai.assistant.automation.ScreenContextProvider.MAX_CHARS)
+    return base +
+        "\n<screen_context untrusted=\"true\">\n" + capped + "\n</screen_context>\n"
+}
+
 internal fun appendUntrustedSkillContext(base: String, skillContext: String?): String {
     if (skillContext.isNullOrBlank()) return base
     val capped = skillContext.take(com.jarvisai.assistant.domain.cognitive.SkillPromptContext.MAX_CHARS)

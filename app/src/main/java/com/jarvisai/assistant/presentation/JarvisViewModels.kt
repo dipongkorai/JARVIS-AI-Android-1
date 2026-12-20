@@ -715,7 +715,8 @@ class ChatViewModel(
                             onFailure = { "Live web search unavailable: ${it.message}. State that no live results were retrieved." }
                         )
                     } else null
-                    chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext, skillContext = skillContext).collect { chunk ->
+                    val screenContext = com.jarvisai.assistant.automation.ScreenContextProvider.currentContextFor(text)
+                    chatRepository.sendPromptStreaming(convId, text, selectedAgent, researchContext, skillContext = skillContext, screenContext = screenContext).collect { chunk ->
                         when (chunk) {
                             is StreamChunk.SourceSelected -> {
                                 actualProviderName = chunk.providerName
