@@ -276,6 +276,7 @@ class PhoneAutomationManager(
             AssistantIntent.EnableBackgroundMode -> enableBackgroundMode()
             AssistantIntent.DisableBackgroundMode -> disableBackgroundMode()
             is AssistantIntent.SetAlarm -> setAlarm(intent)
+            is AssistantIntent.NavigateTo -> openMapsDestination(intent.destination)
             is AssistantIntent.WhatsAppVideoCallConfirm -> requestWhatsAppCallConfirmation(intent.target)
             is AssistantIntent.WhatsAppMessageConfirm -> requestWhatsAppMessageConfirmation(intent.target, intent.body)
             is AssistantIntent.EmailConfirm -> AutomationOutcome(
@@ -1023,6 +1024,19 @@ class PhoneAutomationManager(
         scope.launch { settingsStore.setBackgroundCommandMode(false) }
         JarvisServiceController.stopWake(context)
         return AutomationOutcome(true, "Background command mode is off.")
+    }
+
+    private fun openMapsDestination(destination: String): AutomationOutcome {
+        val clean = destination.trim().take(200)
+        if (clean.isBlank()) return AutomationOutcome(false, "Destination is required.")
+        val uri = Uri.parse("geo:0,0?q=${Uri.encode(clean)}")
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        return runCatching {
+            context.startActivity(intent)
+            AutomationOutcome(true, "Opened maps for \"$clean\". JARVIS did not start navigation automatically.")
+        }.getOrElse { err ->
+            AutomationOutcome(false, "Could not open a maps app: ${err.message ?: "no maps app available"}")
+        }
     }
 
     private fun openInstagramReels(): AutomationOutcome {

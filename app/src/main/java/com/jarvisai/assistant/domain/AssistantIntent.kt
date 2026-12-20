@@ -43,6 +43,7 @@ sealed interface AssistantIntent {
     data class SaveNote(val content: String) : AssistantIntent
     data object OpenOcrScanner : AssistantIntent
     data object OpenQrScanner : AssistantIntent
+    data class NavigateTo(val destination: String) : AssistantIntent
     data object OpenInstagramReels : AssistantIntent
     data class WhatsAppVideoCallConfirm(val target: String) : AssistantIntent
     data class WhatsAppMessageConfirm(val target: String, val body: String) : AssistantIntent
@@ -214,6 +215,20 @@ object IntentParser {
                 val subject = if (" विषय " in raw) raw.substringAfter(" विषय ", missingDelimiterValue = "").substringBefore(" संदेश ", missingDelimiterValue = raw.substringAfter(" विषय ", missingDelimiterValue = "")).trim() else ""
                 val body = if (" संदेश " in raw) raw.substringAfter(" संदेश ", missingDelimiterValue = "").trim() else raw.substringAfter(":", missingDelimiterValue = "").trim()
                 if (to.isNotBlank() && (subject.isNotBlank() || body.isNotBlank() || to.contains("@"))) AssistantIntent.EmailConfirm(to = to, subject = subject, body = body) else AssistantIntent.None
+            }
+
+            // Maps / navigation (opens maps app; does not claim navigation started)
+            lower.startsWith("navigate to ") || lower.startsWith("directions to ") || lower.startsWith("take me to ") -> {
+                val dest = raw.substringAfter(" to ", missingDelimiterValue = "").trim()
+                if (dest.isNotBlank()) AssistantIntent.NavigateTo(dest) else AssistantIntent.None
+            }
+            lower.startsWith("নেভিগেট করো ") || lower.startsWith("রাস্তা দেখাও ") -> {
+                val dest = raw.substringAfter(" ", missingDelimiterValue = "").substringAfter(" ", missingDelimiterValue = "").trim()
+                if (dest.isNotBlank()) AssistantIntent.NavigateTo(dest) else AssistantIntent.None
+            }
+            lower.startsWith("नेविगेट करो ") || lower.startsWith("रास्ता दिखाओ ") -> {
+                val dest = raw.substringAfter(" ", missingDelimiterValue = "").substringAfter(" ", missingDelimiterValue = "").trim()
+                if (dest.isNotBlank()) AssistantIntent.NavigateTo(dest) else AssistantIntent.None
             }
 
             // Scanners & Notes
