@@ -33,9 +33,9 @@ data class TaskRunResult(
  * - Per-step results are kept for progress/history.
  */
 class TaskAutomationRunner(
-    private val execute: (AssistantIntent) -> AutomationOutcome,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val timeoutMillis: Long = 60_000L
+    private val timeoutMillis: Long = 60_000L,
+    private val execute: (AssistantIntent) -> AutomationOutcome
 ) {
     private enum class State { IDLE, RUNNING, PAUSED, CANCELLED, FINISHED }
     private val mutex = Mutex()
