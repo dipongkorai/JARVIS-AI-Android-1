@@ -1,6 +1,9 @@
 package com.jarvisai.assistant
 
 import com.jarvisai.assistant.automation.AutomationOutcome
+import com.jarvisai.assistant.automation.ScreenElement
+import com.jarvisai.assistant.automation.ScreenSnapshot
+import com.jarvisai.assistant.automation.StepVerification
 import com.jarvisai.assistant.automation.TaskAutomationRunner
 import com.jarvisai.assistant.domain.AssistantIntent
 import kotlinx.coroutines.runBlocking
@@ -72,6 +75,56 @@ class TaskAutomationRunnerTest {
         runner.run(listOf(AssistantIntent.IncreaseVolume))
         assertEquals(listOf("task_started", "task_step", "task_failed"), events.map { it.first })
         assertFalse(events.last().second)
+    }
+
+    @Test
+    fun unverifiedScreenOutcomeIsNeverReportedAsCompleted() = runBlocking {
+        val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
+        val after = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 2L)
+        var calls = 0
+        val runner = TaskAutomationRunner(captureSnapshot = { if (calls++ == 0) before else after }) {
+            AutomationOutcome(true, "dispatched")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.AccessibilityTapText("Inbox")))
+
+        assertFalse(result.completed)
+        assertEquals(StepVerification.UNVERIFIED, result.steps.single().verification)
+        assertTrue(result.statusMessage.contains("not verified", ignoreCase = true))
+    }
+
+    @Test
+    fun verifiedScreenChangeCompletes() = runBlocking {
+        val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
+        val after = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Message opened")), 2L)
+        var calls = 0
+        val runner = TaskAutomationRunner(captureSnapshot = { if (calls++ == 0) before else after }) {
+            AutomationOutcome(true, "dispatched")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.AccessibilityTapText("Inbox")))
+
+        assertTrue(result.completed)
+        assertEquals(StepVerification.VERIFIED, result.steps.single().verification)
+    }
+
+    @Test
+    fun protectedScreenBlocksBeforeAnyExecution() = runBlocking {
+        var executed = 0
+        val protectedSnapshot = ScreenSnapshot(
+            "com.bank.app", "Bank",
+            listOf(ScreenElement(text = "Enter OTP")), 1L
+        )
+        val runner = TaskAutomationRunner(captureSnapshot = { protectedSnapshot }) {
+            executed++
+            AutomationOutcome(true, "should not run")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.AccessibilityTapText("Continue")))
+
+        assertEquals(0, executed)
+        assertFalse(result.completed)
+        assertTrue(result.statusMessage.contains("Blocked", ignoreCase = true))
     }
 
     @Test

@@ -1742,6 +1742,7 @@ class AutomationViewModel(
         timeoutMillis = 10 * 60_000L,
         stopBeforeSensitive = false,
         onLifecycle = { action, success -> automationManager.recordTaskLifecycle(action, success) },
+        captureSnapshot = { com.jarvisai.assistant.automation.JarvisAccessibilityService.instance?.captureScreenModel() },
         execute = { automationManager.execute(it) }
     )
     /** Live multi-step task progress (real execution state, not a fake animation). */

@@ -8,11 +8,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** How trustworthy the result of one step is. Only VERIFIED is a proven success. */
+enum class StepVerification { VERIFIED, UNVERIFIED, NOT_APPLICABLE }
+
 data class TaskStepResult(
     val index: Int,
     val intent: AssistantIntent,
     val outcome: AutomationOutcome,
-    val retryable: Boolean = false
+    val retryable: Boolean = false,
+    val verification: StepVerification = StepVerification.NOT_APPLICABLE
 )
 
 data class TaskRunResult(
@@ -40,6 +44,8 @@ class TaskAutomationRunner(
     private val timeoutMillis: Long = 60_000L,
     private val stopBeforeSensitive: Boolean = true,
     private val onLifecycle: (String, Boolean) -> Unit = { _, _ -> },
+    /** Optional live screen reader; when present every step is revalidated and verified. */
+    private val captureSnapshot: (() -> ScreenSnapshot?)? = null,
     private val execute: (AssistantIntent) -> AutomationOutcome
 ) {
     private enum class State { IDLE, RUNNING, PAUSED, CANCELLED, FINISHED }
@@ -106,8 +112,30 @@ class TaskAutomationRunner(
                 break
             }
 
+            // Observe before acting: never touch a protected screen, and keep the
+            // pre-action state so the outcome can be verified afterwards.
+            val before = captureSnapshot?.invoke()
+            if (before != null) {
+                SensitiveScreenPolicy.protectionReason(before)?.let { reason ->
+                    val blocked = AutomationOutcome(false, "Blocked: $reason")
+                    results += TaskStepResult(index, intent, blocked, verification = StepVerification.NOT_APPLICABLE)
+                    result = result.copy(stoppedForFailure = true, statusMessage = blocked.message)
+                    return finish(result, results)
+                }
+            }
+
             val outcome = execute(intent)
-            results += TaskStepResult(index, intent, outcome)
+            val verification = if (before == null) {
+                StepVerification.NOT_APPLICABLE
+            } else {
+                val after = captureSnapshot?.invoke()
+                if (after != null && ScreenTargetResolver.changedSince(before, after)) {
+                    StepVerification.VERIFIED
+                } else {
+                    StepVerification.UNVERIFIED
+                }
+            }
+            results += TaskStepResult(index, intent, outcome, verification = verification)
             onLifecycle("task_step", outcome.success)
             if (outcome.pendingConfirmation != null || outcome.disambiguation != null) {
                 result = result.copy(stoppedForConfirmation = true, statusMessage = outcome.message)
@@ -118,10 +146,19 @@ class TaskAutomationRunner(
                 break
             }
             if (index == intents.lastIndex) {
-                result = result.copy(completed = true, statusMessage = "Task completed.")
+                // An unverified screen outcome is never reported as success.
+                result = if (verification == StepVerification.UNVERIFIED) {
+                    result.copy(completed = false, statusMessage = "Task executed but the final outcome was not verified.")
+                } else {
+                    result.copy(completed = true, statusMessage = "Task completed.")
+                }
             }
         }
 
+        return finish(result, results)
+    }
+
+    private suspend fun finish(result: TaskRunResult, results: List<TaskStepResult>): TaskRunResult {
         onLifecycle(
             when {
                 result.cancelled -> "task_cancelled"
