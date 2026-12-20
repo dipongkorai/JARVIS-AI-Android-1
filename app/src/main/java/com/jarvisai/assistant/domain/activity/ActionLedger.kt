@@ -127,28 +127,52 @@ object ActionLedgerPolicy {
         "open_power_menu" to "Open power menu",
         "unsupported_command" to "Unsupported command",
         "set_volume" to "Set media volume",
-        "set_brightness" to "Set brightness"
+        "set_brightness" to "Set brightness",
+        "accessibility_scroll_down" to "Accessibility scroll down",
+        "accessibility_scroll_up" to "Accessibility scroll up",
+        "accessibility_back" to "Accessibility back",
+        "accessibility_home" to "Accessibility home",
+        "accessibility_read_screen" to "Accessibility read screen",
+        "accessibility_type_text" to "Accessibility type text",
+        "accessibility_tap_text" to "Accessibility tap text",
+        "accessibility_long_press_text" to "Accessibility long press text",
+        "accessibility_swipe_up" to "Accessibility swipe up",
+        "accessibility_swipe_down" to "Accessibility swipe down",
+        "accessibility_swipe_left" to "Accessibility swipe left",
+        "accessibility_swipe_right" to "Accessibility swipe right"
     )
 
     private val REQUEST_LABELS: Map<String, String> = mapOf(
         "call_request" to "Sensitive call",
         "sms_request" to "Sensitive SMS",
         "whatsapp_video_call_request" to "Sensitive WhatsApp video call",
-        "whatsapp_message_request" to "Sensitive WhatsApp message"
+        "whatsapp_message_request" to "Sensitive WhatsApp message",
+        "accessibility_tap_request" to "Sensitive accessibility tap",
+        "accessibility_type_request" to "Sensitive accessibility type",
+        "accessibility_long_press_request" to "Sensitive accessibility long press",
+        "email_request" to "Sensitive email compose"
     )
 
     private val CONFIRMED_LABELS: Map<String, String> = mapOf(
         "confirmed_call" to "Confirmed call",
         "confirmed_sms" to "Confirmed SMS",
         "confirmed_whatsapp_video_call" to "Confirmed WhatsApp video call",
-        "confirmed_whatsapp_message" to "Confirmed WhatsApp message"
+        "confirmed_whatsapp_message" to "Confirmed WhatsApp message",
+        "confirmed_accessibility_tap" to "Confirmed accessibility tap",
+        "confirmed_accessibility_type" to "Confirmed accessibility type",
+        "confirmed_accessibility_long_press" to "Confirmed accessibility long press",
+        "confirmed_email" to "Confirmed email compose"
     )
 
     private val CANCELLED_LABELS: Map<String, String> = mapOf(
         "cancelled_call" to "Cancelled call",
         "cancelled_sms" to "Cancelled SMS",
         "cancelled_whatsapp_video_call" to "Cancelled WhatsApp video call",
-        "cancelled_whatsapp_message" to "Cancelled WhatsApp message"
+        "cancelled_whatsapp_message" to "Cancelled WhatsApp message",
+        "cancelled_accessibility_tap" to "Cancelled accessibility tap",
+        "cancelled_accessibility_type" to "Cancelled accessibility type",
+        "cancelled_accessibility_long_press" to "Cancelled accessibility long press",
+        "cancelled_email" to "Cancelled email compose"
     )
 
     private val SKILL_LABELS: Set<String> = setOf(
