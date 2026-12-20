@@ -146,6 +146,33 @@ class IntentParserTest {
     }
 
     @Test
+    fun communicationParserEdgeCasesInThreeLanguages() {
+        // Bengali / Hindi recipients and bodies
+        assertEquals(AssistantIntent.SendSmsConfirm("রাহুল", "আমি আসছি"), IntentParser.parse("রাহুল কে মেসেজ পাঠাও: আমি আসছি"))
+        assertEquals(AssistantIntent.SendSmsConfirm("राहुल", "मैं आ रहा हूँ"), IntentParser.parse("राहुल को संदेश भेजो: मैं आ रहा हूँ"))
+        // Bengali / Devanagari digits are normalized in call targets
+        assertEquals(AssistantIntent.CallContactConfirm("+8801712345678"), IntentParser.parse("call +৮৮০১৭১২৩৪৫৬৭৮"))
+        assertEquals(AssistantIntent.CallContactConfirm("01712345678"), IntentParser.parse("फोन करो ०१७१२३४५६७८"))
+        // WhatsApp keeps its own path (not mistaken for SMS)
+        assertEquals(
+            AssistantIntent.WhatsAppMessageConfirm("রাহুল", "আমি আসছি"),
+            IntentParser.parse("হোয়াটসঅ্যাপে রাহুল কে মেসেজ পাঠাও: আমি আসছি")
+        )
+        // Bengali / Hindi email with subject and body
+        assertEquals(
+            AssistantIntent.EmailConfirm("rahim@example.com", "Hello", "Body"),
+            IntentParser.parse("ইমেইল rahim@example.com কে বিষয় Hello বার্তা Body")
+        )
+        assertEquals(
+            AssistantIntent.EmailConfirm("rahim@example.com", "Hello", "Body"),
+            IntentParser.parse("ईमेल rahim@example.com को विषय Hello संदेश Body")
+        )
+        // Malformed / incomplete commands are rejected instead of guessing
+        assertEquals(AssistantIntent.None, IntentParser.parse("send sms to : hello"))
+        assertEquals(AssistantIntent.None, IntentParser.parse("email to : subject nothing"))
+    }
+
+    @Test
     fun bengaliAndHindiVariationsAreUnderstood() {
         assertEquals(AssistantIntent.IncreaseVolume, IntentParser.parse("দয়া করে আওয়াজ বাড়াও"))
         assertEquals(AssistantIntent.DecreaseVolume, IntentParser.parse("ভলিউম কমাও"))

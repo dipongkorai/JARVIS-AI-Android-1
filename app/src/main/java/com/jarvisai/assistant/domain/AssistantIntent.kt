@@ -308,7 +308,9 @@ object IntentParser {
             lower.startsWith("send sms to ") && ":" in raw -> {
                 val target = raw.substringAfter("to ").substringBefore(":").trim()
                 val body = raw.substringAfter(":").trim()
-                AssistantIntent.SendSmsConfirm(normalizeDigitsForTarget(target), body)
+                if (target.isNotBlank() && body.isNotBlank() && !target.contains("@")) {
+                    AssistantIntent.SendSmsConfirm(normalizeDigitsForTarget(target), body)
+                } else AssistantIntent.None
             }
             lower.startsWith("sms to ") && ":" in raw -> {
                 val target = raw.substringAfter("to ").substringBefore(":").trim()
