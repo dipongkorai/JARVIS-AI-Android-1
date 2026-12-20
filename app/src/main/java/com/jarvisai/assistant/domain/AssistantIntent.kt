@@ -194,10 +194,13 @@ object IntentParser {
 
             // Email (explicit compose intent only; never claims sent)
             lower.startsWith("email to ") || lower.startsWith("send email to ") || lower.startsWith("compose email to ") -> {
-                val rest = raw.substringAfter(" to ", "").trim()
-                val to = rest.substringBefore(" subject ").substringBefore(" body ").trim()
-                val subject = if (" subject " in lower) raw.substringAfter(" subject ", "", ignoreCase = true).substringBefore(" body ", "", ignoreCase = true).trim() else ""
-                val body = if (" body " in lower) raw.substringAfter(" body ", "", ignoreCase = true).trim() else ""
+                val rest = raw.substringAfter(" to ", missingDelimiterValue = "").trim()
+                val to = rest.substringBefore(" subject ", missingDelimiterValue = rest).substringBefore(" body ", missingDelimiterValue = rest.substringBefore(" subject ", missingDelimiterValue = rest)).trim()
+                val subject = if (" subject " in lower) {
+                    val afterSubject = raw.substringAfter(" subject ", missingDelimiterValue = "")
+                    if (" body " in lower) afterSubject.substringBefore(" body ", missingDelimiterValue = afterSubject).trim() else afterSubject.trim()
+                } else ""
+                val body = if (" body " in lower) raw.substringAfter(" body ", missingDelimiterValue = "").trim() else ""
                 if (to.isNotBlank()) AssistantIntent.EmailConfirm(to = to, subject = subject, body = body) else AssistantIntent.None
             }
 
