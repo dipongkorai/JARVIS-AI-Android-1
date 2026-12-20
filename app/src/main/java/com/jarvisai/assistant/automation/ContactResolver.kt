@@ -16,6 +16,12 @@ sealed interface ContactLookupResult {
 }
 
 object ContactResolver {
+    fun normalizeNumber(number: String): String = buildString {
+        number.trim().forEachIndexed { index, c ->
+            if (c.isDigit() || (c == '+' && index == 0)) append(c)
+        }
+    }
+
     fun hasPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
@@ -42,7 +48,10 @@ object ContactResolver {
                 }
             }
         }
-        val distinct = matches.distinctBy { it.number.filter { c -> c.isDigit() || c == '+' } }
+        val distinct = matches
+            .map { it.copy(number = normalizeNumber(it.number).ifBlank { it.number.trim() }) }
+            .filter { it.number.isNotBlank() }
+            .distinctBy { normalizeNumber(it.number) }
         return when {
             distinct.isEmpty() -> ContactLookupResult.NotFound
             distinct.size == 1 -> ContactLookupResult.Exact(distinct.first())

@@ -256,8 +256,12 @@ class JarvisAccessibilityService : AccessibilityService() {
         val gesture = android.accessibilityservice.GestureDescription.Builder()
             .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 300))
             .build()
-        val ok = dispatchGesture(gesture, null, null)
-        return AccessibilityActionResult(ok, if (ok) "Swipe $direction requested." else "Swipe gesture was not accepted.")
+        val accepted = dispatchGesture(gesture, null, null)
+        return AccessibilityActionResult(
+            accepted,
+            if (accepted) "Swipe $direction dispatch accepted (gesture completion depends on the foreground app)."
+            else "Swipe gesture was not accepted."
+        )
     }
 
     fun typeIntoFocusedField(text: String): AccessibilityActionResult {
