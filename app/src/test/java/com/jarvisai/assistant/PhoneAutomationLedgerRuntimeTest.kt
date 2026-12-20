@@ -248,6 +248,87 @@ class PhoneAutomationLedgerRuntimeTest {
     }
 
     @Test
+    fun identicalPayloadsProduceDistinctConfirmationIds() {
+        val a = PendingSensitiveAction.WhatsAppMessage("target", "same body")
+        val b = PendingSensitiveAction.WhatsAppMessage("target", "same body")
+        assertTrue(a.confirmationId.isNotBlank())
+        assertTrue(b.confirmationId.isNotBlank())
+        assertTrue(a.confirmationId != b.confirmationId)
+    }
+
+    @Test
+    fun differentIdsWithIdenticalPayloadCanBothBeConfirmedIndependently() {
+        val a = PendingSensitiveAction.AccessibilityTap("Settings")
+        val b = PendingSensitiveAction.AccessibilityTap("Settings")
+        manager.registerPendingConfirmation(a)
+        manager.registerPendingConfirmation(b)
+
+        val first = manager.confirmPendingAction(a)
+        val second = manager.confirmPendingAction(b)
+
+        assertFalse(first.message.contains("already used", ignoreCase = true))
+        assertFalse(first.message.contains("not found", ignoreCase = true))
+        assertFalse(second.message.contains("already used", ignoreCase = true))
+        assertFalse(second.message.contains("not found", ignoreCase = true))
+    }
+
+    @Test
+    fun sameConfirmationIdCannotExecuteTwice() {
+        val action = PendingSensitiveAction.AccessibilityTap("Settings")
+        manager.registerPendingConfirmation(action)
+
+        manager.confirmPendingAction(action)
+        val second = manager.confirmPendingAction(action)
+
+        assertFalse(second.success)
+        assertTrue(second.message.contains("already used", ignoreCase = true) || second.message.contains("already executing", ignoreCase = true) || second.message.contains("rejected", ignoreCase = true) || second.message.contains("cancelled", ignoreCase = true))
+    }
+
+    @Test
+    fun cancelledConfirmationCannotExecute() {
+        val action = PendingSensitiveAction.AccessibilityTap("Settings")
+        manager.registerPendingConfirmation(action)
+        manager.recordSensitiveCancellation(action)
+
+        val outcome = manager.confirmPendingAction(action)
+        assertTrue(outcome.message.contains("cancelled", ignoreCase = true))
+        assertFalse(outcome.success)
+    }
+
+    @Test
+    fun unknownOrStaleConfirmationIsRejected() {
+        val action = PendingSensitiveAction.AccessibilityTap("Settings")
+        val outcome = manager.confirmPendingAction(action)
+        assertTrue(outcome.message.contains("not found", ignoreCase = true) || outcome.message.contains("expired", ignoreCase = true))
+        assertFalse(outcome.success)
+    }
+
+    @Test
+    fun oldIdCannotExecuteAfterNewRequestWithSamePayload() {
+        val oldAction = PendingSensitiveAction.AccessibilityTap("Settings")
+        val newAction = PendingSensitiveAction.AccessibilityTap("Settings")
+        manager.registerPendingConfirmation(oldAction)
+        manager.registerPendingConfirmation(newAction)
+        manager.recordSensitiveCancellation(oldAction)
+        val oldOutcome = manager.confirmPendingAction(oldAction)
+        val newOutcome = manager.confirmPendingAction(newAction)
+
+        assertTrue(oldOutcome.message.contains("cancelled", ignoreCase = true))
+        assertFalse(newOutcome.message.contains("cancelled", ignoreCase = true))
+        assertFalse(newOutcome.message.contains("not found", ignoreCase = true))
+    }
+
+    @Test
+    fun mismatchedPayloadSameIdIsRejected() {
+        val real = PendingSensitiveAction.Sms("+15551234567", "hello")
+        manager.registerPendingConfirmation(real)
+        val tampered = PendingSensitiveAction.Sms("+19990000000", "changed", confirmationId = real.confirmationId)
+        val outcome = manager.confirmPendingAction(tampered)
+        assertFalse(outcome.success)
+        assertTrue(outcome.message.contains("mismatch", ignoreCase = true) || outcome.message.contains("rejected", ignoreCase = true))
+    }
+
+    @Test
     fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
         val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
 

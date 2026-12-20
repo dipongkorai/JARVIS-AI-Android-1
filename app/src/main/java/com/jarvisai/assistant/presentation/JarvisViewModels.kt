@@ -960,22 +960,7 @@ class ChatViewModel(
 
     fun confirmSensitiveAction() {
         val pending = _uiState.value.pendingSensitiveAction ?: return
-        val outcome = when (pending) {
-            is PendingSensitiveAction.Call -> automationManager.executeConfirmedCall(pending.target)
-            is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(pending.recipient, pending.body)
-            is PendingSensitiveAction.WhatsAppVideoCall ->
-                automationManager.executeConfirmedWhatsAppVideoCall(pending.target)
-            is PendingSensitiveAction.WhatsAppMessage ->
-                automationManager.executeConfirmedWhatsAppMessage(pending.target, pending.body)
-            is PendingSensitiveAction.AccessibilityTap ->
-                automationManager.executeConfirmedAccessibilityTap(pending.target)
-            is PendingSensitiveAction.AccessibilityType ->
-                automationManager.executeConfirmedAccessibilityType(pending.text)
-            is PendingSensitiveAction.AccessibilityLongPress ->
-                automationManager.executeConfirmedAccessibilityLongPress(pending.target)
-            is PendingSensitiveAction.Email ->
-                automationManager.executeConfirmedEmail(pending.to, pending.subject, pending.body)
-        }
+        val outcome = automationManager.confirmPendingAction(pending)
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
             statusBanner = outcome.message
@@ -995,6 +980,7 @@ class ChatViewModel(
         val safeBody = body.trim().take(1000)
         if (safeTarget.isBlank() || safeBody.isBlank()) return
         val action = PendingSensitiveAction.WhatsAppMessage(safeTarget, safeBody)
+        automationManager.registerPendingConfirmation(action)
         automationManager.recordSensitiveRequest(action)
         _uiState.value = _uiState.value.copy(
             statusBanner = "Review the WhatsApp recipient and message.",
@@ -1019,6 +1005,7 @@ class ChatViewModel(
             }
             else -> null
         } ?: return
+        automationManager.registerPendingConfirmation(action)
         automationManager.recordSensitiveRequest(action)
         _uiState.value = _uiState.value.copy(
             statusBanner = "Review and confirm the requested action.",
@@ -1748,22 +1735,7 @@ class AutomationViewModel(
     }
 
     fun confirmAction(action: PendingSensitiveAction) {
-        _lastOutcome.value = when (action) {
-            is PendingSensitiveAction.Call -> automationManager.executeConfirmedCall(action.target)
-            is PendingSensitiveAction.Sms -> automationManager.executeConfirmedSms(action.recipient, action.body)
-            is PendingSensitiveAction.WhatsAppVideoCall ->
-                automationManager.executeConfirmedWhatsAppVideoCall(action.target)
-            is PendingSensitiveAction.WhatsAppMessage ->
-                automationManager.executeConfirmedWhatsAppMessage(action.target, action.body)
-            is PendingSensitiveAction.AccessibilityTap ->
-                automationManager.executeConfirmedAccessibilityTap(action.target)
-            is PendingSensitiveAction.AccessibilityType ->
-                automationManager.executeConfirmedAccessibilityType(action.text)
-            is PendingSensitiveAction.AccessibilityLongPress ->
-                automationManager.executeConfirmedAccessibilityLongPress(action.target)
-            is PendingSensitiveAction.Email ->
-                automationManager.executeConfirmedEmail(action.to, action.subject, action.body)
-        }
+        _lastOutcome.value = automationManager.confirmPendingAction(action)
     }
 
     fun dismissPending() {

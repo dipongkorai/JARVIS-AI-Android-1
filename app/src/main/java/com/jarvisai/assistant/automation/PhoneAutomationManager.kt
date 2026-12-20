@@ -54,15 +54,18 @@ data class ActionAuditRecord(
     val pendingConfirmation: Boolean
 )
 
+fun newConfirmationId(): String = java.util.UUID.randomUUID().toString()
+
 sealed interface PendingSensitiveAction {
-    data class Call(val target: String) : PendingSensitiveAction
-    data class Sms(val recipient: String, val body: String) : PendingSensitiveAction
-    data class WhatsAppVideoCall(val target: String) : PendingSensitiveAction
-    data class WhatsAppMessage(val target: String, val body: String) : PendingSensitiveAction
-    data class AccessibilityTap(val target: String) : PendingSensitiveAction
-    data class AccessibilityType(val textPreview: String, val text: String) : PendingSensitiveAction
-    data class AccessibilityLongPress(val target: String) : PendingSensitiveAction
-    data class Email(val to: String, val subject: String, val body: String) : PendingSensitiveAction
+    val confirmationId: String
+    data class Call(val target: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class Sms(val recipient: String, val body: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class WhatsAppVideoCall(val target: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class WhatsAppMessage(val target: String, val body: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class AccessibilityTap(val target: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class AccessibilityType(val textPreview: String, val text: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class AccessibilityLongPress(val target: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class Email(val to: String, val subject: String, val body: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
 }
 
 class PhoneAutomationManager(
@@ -73,8 +76,78 @@ class PhoneAutomationManager(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastSettings = JarvisSettings()
-    @Volatile private var lastConfirmedActionKey: String? = null
-    @Volatile private var lastConfirmedActionAtMs: Long = 0L
+
+    private enum class ConfirmationState { PENDING, EXECUTING, CONSUMED, CANCELLED, REJECTED }
+    private data class ConfirmationRecord(val action: PendingSensitiveAction, var state: ConfirmationState, val createdAtMs: Long)
+    private val confirmations = LinkedHashMap<String, ConfirmationRecord>()
+    private val confirmationLock = Any()
+    private val confirmationTtlMs = 5 * 60 * 1000L
+
+    private fun pruneConfirmationsLocked(now: Long = System.currentTimeMillis()) {
+        val it = confirmations.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            val expired = now - entry.value.createdAtMs > confirmationTtlMs
+            val terminal = entry.value.state == ConfirmationState.CONSUMED || entry.value.state == ConfirmationState.CANCELLED || entry.value.state == ConfirmationState.REJECTED
+            if (expired && terminal) it.remove()
+        }
+        while (confirmations.size > 100) {
+            val firstKey = confirmations.entries.firstOrNull()?.key ?: break
+            confirmations.remove(firstKey)
+        }
+    }
+
+    internal fun registerPendingConfirmation(action: PendingSensitiveAction, now: Long = System.currentTimeMillis()) {
+        synchronized(confirmationLock) {
+            pruneConfirmationsLocked(now)
+            confirmations[action.confirmationId] = ConfirmationRecord(action, ConfirmationState.PENDING, now)
+        }
+    }
+
+    private fun claimConfirmation(action: PendingSensitiveAction, now: Long = System.currentTimeMillis()): AutomationOutcome? {
+        synchronized(confirmationLock) {
+            pruneConfirmationsLocked(now)
+            val record = confirmations[action.confirmationId]
+                ?: return AutomationOutcome(false, "This confirmation request was not found or has expired.")
+            if (record.action != action) {
+                record.state = ConfirmationState.REJECTED
+                return AutomationOutcome(false, "Confirmation payload mismatch. Action rejected for safety.")
+            }
+            if (now - record.createdAtMs > confirmationTtlMs) {
+                record.state = ConfirmationState.REJECTED
+                return AutomationOutcome(false, "This confirmation request expired. Please request the action again.")
+            }
+            return when (record.state) {
+                ConfirmationState.PENDING -> {
+                    record.state = ConfirmationState.EXECUTING
+                    null
+                }
+                ConfirmationState.EXECUTING -> AutomationOutcome(false, "This action is already executing.")
+                ConfirmationState.CONSUMED -> AutomationOutcome(false, "This confirmation was already used.")
+                ConfirmationState.CANCELLED -> AutomationOutcome(false, "This confirmation was cancelled.")
+                ConfirmationState.REJECTED -> AutomationOutcome(false, "This confirmation was rejected.")
+            }
+        }
+    }
+
+    private fun markConfirmationConsumed(id: String) {
+        synchronized(confirmationLock) { confirmations[id]?.let { if (it.state == ConfirmationState.EXECUTING) it.state = ConfirmationState.CONSUMED } }
+    }
+
+    private fun markConfirmationFailed(id: String) {
+        synchronized(confirmationLock) { confirmations[id]?.let { if (it.state == ConfirmationState.EXECUTING) it.state = ConfirmationState.REJECTED } }
+    }
+
+    private fun cancelConfirmation(id: String): Boolean {
+        synchronized(confirmationLock) {
+            val record = confirmations[id] ?: return false
+            if (record.state == ConfirmationState.PENDING) {
+                record.state = ConfirmationState.CANCELLED
+                return true
+            }
+            return false
+        }
+    }
 
     init {
         scope.launch {
@@ -132,7 +205,10 @@ class PhoneAutomationManager(
 
     /** Records an explicit user cancellation of a pending sensitive action. */
     fun recordSensitiveCancellation(action: PendingSensitiveAction) {
-        recordLedger(ActionLedgerPolicy.eventForCancelledAction(action))
+        val cancelled = cancelConfirmation(action.confirmationId)
+        if (cancelled) {
+            recordLedger(ActionLedgerPolicy.eventForCancelledAction(action))
+        }
     }
 
     fun execute(intent: AssistantIntent): AutomationOutcome {
@@ -227,6 +303,7 @@ class PhoneAutomationManager(
                     AutomationOutcome(false, "Action is not available in this automation layer.")
             }
         }
+        outcome.pendingConfirmation?.let { registerPendingConfirmation(it) }
         recordAudit(intent, outcome)
         return outcome
     }
@@ -632,6 +709,23 @@ class PhoneAutomationManager(
             ?: return AutomationOutcome(false, "Enable JARVIS Accessibility Service in Permissions to open the power menu.")
         val ok = service.openSystemPowerDialog()
         return AutomationOutcome(ok, if (ok) "Opened power dialog." else "Could not open power dialog.")
+    }
+
+    fun confirmPendingAction(action: PendingSensitiveAction): AutomationOutcome {
+        val claimError = claimConfirmation(action)
+        if (claimError != null) return claimError
+        val outcome = when (action) {
+            is PendingSensitiveAction.Call -> executeConfirmedCall(action.target)
+            is PendingSensitiveAction.Sms -> executeConfirmedSms(action.recipient, action.body)
+            is PendingSensitiveAction.WhatsAppVideoCall -> executeConfirmedWhatsAppVideoCall(action.target)
+            is PendingSensitiveAction.WhatsAppMessage -> executeConfirmedWhatsAppMessage(action.target, action.body)
+            is PendingSensitiveAction.AccessibilityTap -> executeConfirmedAccessibilityTap(action.target)
+            is PendingSensitiveAction.AccessibilityType -> executeConfirmedAccessibilityType(action.text)
+            is PendingSensitiveAction.AccessibilityLongPress -> executeConfirmedAccessibilityLongPress(action.target)
+            is PendingSensitiveAction.Email -> executeConfirmedEmail(action.to, action.subject, action.body)
+        }
+        if (outcome.success) markConfirmationConsumed(action.confirmationId) else markConfirmationFailed(action.confirmationId)
+        return outcome
     }
 
     fun executeConfirmedCall(target: String): AutomationOutcome {
