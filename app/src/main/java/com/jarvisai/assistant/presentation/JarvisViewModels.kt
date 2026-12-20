@@ -618,7 +618,8 @@ class ChatViewModel(
                 recordOutcome(TurnOutcomeKind.AUTOMATION, effectiveLanguageCode)
                 _uiState.value = _uiState.value.copy(
                     statusBanner = outcome.message,
-                    pendingSensitiveAction = outcome.pendingConfirmation
+                    pendingSensitiveAction = outcome.pendingConfirmation,
+                    pendingDisambiguation = outcome.disambiguation
                 )
                 if (speakReply) voiceOutput.speak(reply)
                 return@launch
