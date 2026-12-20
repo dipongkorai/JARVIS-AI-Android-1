@@ -1239,6 +1239,39 @@ fun ChatScreen(
                     }
                 }
 
+                item {
+                    val taskRunning by com.jarvisai.assistant.automation.ScreenAgentBus.running.collectAsState()
+                    val taskProgress by com.jarvisai.assistant.automation.ScreenAgentBus.task.collectAsState()
+                    val taskController by com.jarvisai.assistant.automation.ScreenAgentBus.controller.collectAsState()
+                    if (taskRunning) {
+                        GlassCard(borderColor = JarvisColors.ElectricPurple) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("SCREEN TASK", style = MaterialTheme.typography.labelMedium, color = JarvisColors.ElectricPurple, modifier = Modifier.weight(1f))
+                                PremiumStatusChip(label = "RUNNING", accent = JarvisColors.ElectricPurple)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                taskProgress?.statusMessage?.ifBlank { "Executing steps…" } ?: "Executing steps…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JarvisColors.TextPrimary
+                            )
+                            taskProgress?.steps?.lastOrNull()?.let { step ->
+                                Text(
+                                    "Step ${step.index + 1} · ${step.verification.name} · ${step.outcome.message}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = JarvisColors.TextSecondary
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(modifier = Modifier.weight(1f), onClick = { taskController?.pause() }) { Text("Pause") }
+                                OutlinedButton(modifier = Modifier.weight(1f), onClick = { taskController?.resume() }) { Text("Resume") }
+                                OutlinedButton(modifier = Modifier.weight(1f), onClick = { taskController?.cancel() }) { Text("Cancel") }
+                            }
+                        }
+                    }
+                }
+
                 if (uiState.isGenerating) {
                     item {
                         GlassCard(borderColor = JarvisColors.NeonCyan) {
