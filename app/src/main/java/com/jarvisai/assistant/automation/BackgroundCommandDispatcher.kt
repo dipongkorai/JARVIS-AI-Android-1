@@ -213,6 +213,7 @@ class BackgroundCommandDispatcher(
         is AssistantIntent.SetBrightnessPercent -> "set brightness to ${intent.percent}%"
         AssistantIntent.OpenYouTube -> "open YouTube"
         is AssistantIntent.SearchYouTube -> "search YouTube"
+        is AssistantIntent.NavigateTo -> "open maps for ${intent.destination}"
         AssistantIntent.OpenWifiSettings -> "open Wi-Fi settings"
         AssistantIntent.OpenBluetoothSettings -> "open Bluetooth settings"
         AssistantIntent.BatteryStatus -> "check battery"
