@@ -1137,6 +1137,7 @@ class ChatViewModel(
                             PendingSensitiveAction.WhatsAppMessage(recipient, result.pending.body.orEmpty())
                         }
                     com.jarvisai.assistant.domain.cognitive.PendingCommandKind.OPEN_APP -> null
+                    com.jarvisai.assistant.domain.cognitive.PendingCommandKind.NAVIGATE -> null
                 }
                 // Hand off to the confirmation dialog; the engine must not keep
                 // the completed command as if it were still waiting for an answer.
