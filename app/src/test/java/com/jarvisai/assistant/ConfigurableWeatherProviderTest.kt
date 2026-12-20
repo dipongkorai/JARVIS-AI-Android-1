@@ -40,7 +40,7 @@ class ConfigurableWeatherProviderTest {
         server = MockWebServer()
         server.start()
         settingsStore = AppSettingsStore(context)
-        secretStore = SecretStore(context)
+        secretStore = mockk(relaxed = true)
         val network = mockk<NetworkAvailability>()
         every { network.hasValidatedInternet() } returns true
         val base = server.url("/v1").toString().trimEnd('/')
@@ -106,7 +106,7 @@ class ConfigurableWeatherProviderTest {
     @Test
     fun openWeatherMissingKeyDoesNotCallNetwork() = runBlocking {
         settingsStore.setWeatherProviderMode(WeatherProviderMode.OPENWEATHERMAP)
-        secretStore.deleteSecret(SecretStore.SLOT_WEATHER_API_KEY)
+        every { secretStore.readSecret(SecretStore.SLOT_WEATHER_API_KEY) } returns null
 
         val result = provider.getWeather("Dhaka")
 
@@ -118,7 +118,7 @@ class ConfigurableWeatherProviderTest {
     @Test
     fun openWeatherSuccessParsesTemperatureAndCondition() = runBlocking {
         settingsStore.setWeatherProviderMode(WeatherProviderMode.OPENWEATHERMAP)
-        secretStore.writeSecret(SecretStore.SLOT_WEATHER_API_KEY, "test-key")
+        every { secretStore.readSecret(SecretStore.SLOT_WEATHER_API_KEY) } returns "test-key"
         server.enqueue(
             MockResponse().setBody(
                 """{"main":{"temp":29.0,"feels_like":33.0,"humidity":70},"wind":{"speed":5.0},"weather":[{"description":"clear sky"}],"name":"Dhaka","sys":{"country":"BD"}}"""
