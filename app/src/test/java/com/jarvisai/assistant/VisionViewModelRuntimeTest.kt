@@ -15,7 +15,7 @@ import com.jarvisai.assistant.presentation.VisionViewModel
 import com.jarvisai.assistant.security.SecretStore
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
+import io.mockk.coVerify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -84,7 +84,7 @@ class VisionViewModelRuntimeTest {
         val state = viewModel.cloudState.value
         assertNotNull(state.errorMessage)
         assertTrue(state.errorMessage!!.contains("image", ignoreCase = true))
-        verify(exactly = 0) { llm.analyzeImageWithVisionModel(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { llm.analyzeImageWithVisionModel(any(), any(), any(), any()) }
     }
 
     @Test
@@ -93,7 +93,7 @@ class VisionViewModelRuntimeTest {
         val state = viewModel.cloudState.value
         assertTrue("Consent prompt must be shown", state.consentPromptVisible)
         assertFalse(state.isAnalyzing)
-        verify(exactly = 0) { llm.analyzeImageWithVisionModel(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { llm.analyzeImageWithVisionModel(any(), any(), any(), any()) }
     }
 
     @Test
