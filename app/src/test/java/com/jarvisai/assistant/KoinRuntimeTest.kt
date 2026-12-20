@@ -149,6 +149,22 @@ class KoinRuntimeTest : KoinComponent {
     }
 
     @Test
+    fun appBackgroundReleasesChatMicrophoneOwner() {
+        val vm = newChatViewModel()
+        val coordinator = get<VoiceSessionCoordinator>()
+        val recognizer = get<VoiceRecognizerManager>()
+        coordinator.reset()
+        val request = coordinator.requestListening(MicOwner.CHAT)
+        assertTrue(request is MicRequestResult.Granted)
+        assertEquals(MicOwner.CHAT, recognizer.session.value.owner)
+
+        vm.handleAppBackground()
+
+        assertTrue(recognizer.session.value.owner != MicOwner.CHAT)
+        coordinator.reset()
+    }
+
+    @Test
     fun confirmationHooksRecordSafePendingConfirmedAndCancelledEvents() = runBlocking {
         val ledger = get<ActionLedger>() as FileActionLedger
         val automationVm = AutomationViewModel(get<PhoneAutomationManager>())

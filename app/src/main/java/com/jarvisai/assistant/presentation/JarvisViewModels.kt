@@ -1119,7 +1119,7 @@ class ChatViewModel(
         speakReply: Boolean,
         languageCode: String
     ) {
-        val message: String
+        var message: String
         var pendingAction: PendingSensitiveAction? = null
         when (result) {
             is com.jarvisai.assistant.domain.cognitive.ClarificationResult.NeedsSlot ->
@@ -1139,6 +1139,21 @@ class ChatViewModel(
                         }
                     com.jarvisai.assistant.domain.cognitive.PendingCommandKind.OPEN_APP -> null
                     com.jarvisai.assistant.domain.cognitive.PendingCommandKind.NAVIGATE -> null
+                }
+                // The confirmation dialog's ID lifecycle must know this action,
+                // otherwise confirming it would be rejected as an unknown ID.
+                pendingAction?.let { pending ->
+                    automationManager.registerPendingConfirmation(pending)
+                    automationManager.recordSensitiveRequest(pending)
+                }
+                if (result.pending.kind == com.jarvisai.assistant.domain.cognitive.PendingCommandKind.NAVIGATE) {
+                    val destination = result.pending.recipient?.trim().orEmpty()
+                    if (destination.isNotBlank()) {
+                        val outcome = automationManager.execute(
+                            com.jarvisai.assistant.domain.AssistantIntent.NavigateTo(destination)
+                        )
+                        message = outcome.message
+                    }
                 }
                 // Hand off to the confirmation dialog; the engine must not keep
                 // the completed command as if it were still waiting for an answer.

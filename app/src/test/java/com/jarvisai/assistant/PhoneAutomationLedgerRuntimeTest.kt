@@ -463,6 +463,32 @@ class PhoneAutomationLedgerRuntimeTest {
     }
 
     @Test
+    fun confirmationIdIsFailClosedAfterProcessRestart() {
+        val action = PendingSensitiveAction.Sms("+15551234567", "hello")
+        manager.registerPendingConfirmation(action)
+
+        // New instance = new process: in-memory confirmations are gone, so the
+        // old ID must be rejected instead of executing twice.
+        val restarted = PhoneAutomationManager(context, AppSettingsStore(context), ledger)
+        val outcome = restarted.confirmPendingAction(action)
+
+        assertFalse(outcome.success)
+        assertTrue(outcome.message.contains("not found", true) || outcome.message.contains("expired", true))
+    }
+
+    @Test
+    fun taskRunnerStepsRecordOneLedgerEventPerExecutedStep() = kotlinx.coroutines.runBlocking {
+        val runner = com.jarvisai.assistant.automation.TaskAutomationRunner(
+            execute = { manager.execute(it) }
+        )
+        val before = ledger.recorded.size
+        val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.DecreaseVolume))
+
+        assertTrue(result.completed)
+        assertEquals(before + 2, ledger.recorded.size)
+    }
+
+    @Test
     fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
         val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
 
