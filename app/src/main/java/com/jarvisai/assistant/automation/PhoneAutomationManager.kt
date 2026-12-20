@@ -645,13 +645,17 @@ class PhoneAutomationManager(
     }
 
     private fun executeConfirmedSmsCore(recipient: String, body: String): AutomationOutcome {
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(recipient)}")).apply {
-            putExtra("sms_body", body)
+        val cleanRecipient = recipient.trim()
+        val cleanBody = body.trim().take(4000)
+        if (cleanRecipient.isBlank()) return AutomationOutcome(false, "SMS recipient is required.")
+        if (cleanBody.isBlank()) return AutomationOutcome(false, "SMS message is required.")
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleanRecipient)}")).apply {
+            putExtra("sms_body", cleanBody)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching {
             context.startActivity(intent)
-            AutomationOutcome(true, "Opened messaging composer for $recipient with your message pre-filled.")
+            AutomationOutcome(true, "Opened messaging composer for $cleanRecipient with your message pre-filled. JARVIS did not send it.")
         }.getOrElse { err ->
             AutomationOutcome(false, "Could not open a messaging composer: ${err.message ?: "no SMS app available"}")
         }
@@ -721,6 +725,9 @@ class PhoneAutomationManager(
         val cleanSubject = subject.trim().take(200)
         val cleanBody = body.trim().take(4000)
         if (cleanTo.isBlank()) return AutomationOutcome(false, "Email recipient is required.")
+        if (!cleanTo.contains("@") || cleanTo.contains(" ")) {
+            return AutomationOutcome(false, "Invalid email address. Please provide a valid recipient email.")
+        }
         val intent = Intent(Intent.ACTION_SENDTO).apply {
             data = Uri.parse("mailto:${Uri.encode(cleanTo)}")
             putExtra(Intent.EXTRA_EMAIL, arrayOf(cleanTo))

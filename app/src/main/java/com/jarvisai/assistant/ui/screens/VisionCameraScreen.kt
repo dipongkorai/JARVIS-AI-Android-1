@@ -170,20 +170,28 @@ fun VisionCameraScreen(onBack: () -> Unit) {
     }
     val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     var pickedImageText by remember { mutableStateOf<String?>(null) }
+    val pickedImageRequestId = remember { AtomicLong(0L) }
     val pickImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
+            val requestId = pickedImageRequestId.incrementAndGet()
             status = "Analyzing selected image..."
             runCatching {
                 val image = InputImage.fromFilePath(context, uri)
                 textRecognizer.process(image)
                     .addOnSuccessListener { result ->
+                        if (pickedImageRequestId.get() != requestId) return@addOnSuccessListener
                         pickedImageText = result.text.takeIf { it.isNotBlank() } ?: "(No text detected in selected image)"
                         status = "Selected image analyzed (on-device OCR)."
                     }
                     .addOnFailureListener { e ->
+                        if (pickedImageRequestId.get() != requestId) return@addOnFailureListener
                         status = "Image analysis failed: ${e.message ?: "unknown error"}"
                     }
-            }.onFailure { e -> status = "Could not read selected image: ${e.message ?: "unknown error"}" }
+            }.onFailure { e ->
+                if (pickedImageRequestId.get() == requestId) {
+                    status = "Could not read selected image: ${e.message ?: "unknown error"}"
+                }
+            }
         } else {
             status = "No image selected."
         }
