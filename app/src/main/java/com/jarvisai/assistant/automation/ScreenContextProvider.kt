@@ -22,6 +22,16 @@ object ScreenContextProvider {
         return screenWords.any { lower.contains(it) }
     }
 
+    /** Structured handoff for the reasoning layer; same relevance/protection rules. */
+    fun currentModelFor(
+        userText: String,
+        capture: () -> ScreenSnapshot? = { JarvisAccessibilityService.instance?.captureScreenModel() }
+    ): ScreenContext? {
+        if (!wantsScreenContext(userText)) return null
+        val snapshot = capture() ?: return null
+        return ScreenContext.from(snapshot)
+    }
+
     fun currentContextFor(
         userText: String,
         capture: () -> ScreenSnapshot? = { JarvisAccessibilityService.instance?.captureScreenModel() }

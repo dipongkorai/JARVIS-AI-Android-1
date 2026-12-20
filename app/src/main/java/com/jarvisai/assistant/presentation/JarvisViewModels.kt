@@ -338,11 +338,13 @@ class ChatViewModel(
                 settings.language.code,
                 text
             )
+            val screenContextModel = com.jarvisai.assistant.automation.ScreenContextProvider.currentModelFor(text)
             val plan = cognitiveBrain.plan(
                 input = text,
                 agent = selectedAgent,
                 internetAvailable = networkAvailability.hasValidatedInternet(),
-                languageCode = effectiveLanguageCode
+                languageCode = effectiveLanguageCode,
+                screenContext = screenContextModel
             )
             val model = settingsStore.providerModelFlow(settings.activeProvider).first()
             val convId = _uiState.value.activeConversationId ?: chatRepository.createConversation(

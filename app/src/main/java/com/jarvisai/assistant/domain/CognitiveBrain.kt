@@ -90,11 +90,17 @@ class CognitiveBrain {
         input: String,
         agent: AssistantAgent,
         internetAvailable: Boolean,
-        languageCode: String
+        languageCode: String,
+        screenContext: com.jarvisai.assistant.automation.ScreenContext? = null
     ): CognitivePlan {
         val text = input.trim()
         val actions = IntentParser.parseSequence(text)
         if (actions.any { it != AssistantIntent.None }) {
+            // Structured screen handoff: resolve targets before executing anything.
+            if (screenContext != null) {
+                val issue = com.jarvisai.assistant.automation.ScreenCommandPlanner.issueFor(actions, screenContext)
+                if (issue != null) return CognitivePlan.OfflineReply(issue)
+            }
             return CognitivePlan.LocalActions(actions)
         }
 
