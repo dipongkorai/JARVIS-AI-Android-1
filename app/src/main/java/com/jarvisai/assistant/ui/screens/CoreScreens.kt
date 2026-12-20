@@ -236,7 +236,9 @@ fun HomeDashboardScreen(
     }
 
     // Real battery reading from the sticky battery broadcast; never simulated.
-    val batteryLabel = remember(context) {
+    // Re-read on resume so the dashboard does not show a stale level.
+    var batteryTick by remember { mutableIntStateOf(0) }
+    val batteryLabel = remember(context, batteryTick) {
         runCatching {
             val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -264,6 +266,7 @@ fun HomeDashboardScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                     PackageManager.PERMISSION_GRANTED
+                batteryTick++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
