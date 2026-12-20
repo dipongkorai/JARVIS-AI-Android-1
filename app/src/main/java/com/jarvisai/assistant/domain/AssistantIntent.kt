@@ -193,7 +193,7 @@ object IntentParser {
             }
 
             // Email (explicit compose intent only; never claims sent)
-            lower.startsWith("email to ") || lower.startsWith("send email to ") || lower.startsWith("compose email to ") -> {
+            lower.startsWith("email to ") || lower.startsWith("send email to ") || lower.startsWith("compose email to ") || lower.startsWith("send mail to ") -> {
                 val rest = raw.substringAfter(" to ", missingDelimiterValue = "").trim()
                 val to = rest.substringBefore(" subject ", missingDelimiterValue = rest).substringBefore(" body ", missingDelimiterValue = rest.substringBefore(" subject ", missingDelimiterValue = rest)).trim()
                 val subject = if (" subject " in lower) {
@@ -202,6 +202,18 @@ object IntentParser {
                 } else ""
                 val body = if (" body " in lower) raw.substringAfter(" body ", missingDelimiterValue = "").trim() else ""
                 if (to.isNotBlank()) AssistantIntent.EmailConfirm(to = to, subject = subject, body = body) else AssistantIntent.None
+            }
+            (lower.startsWith("ইমেইল ") || lower.startsWith("ইমেল ")) && (lower.contains("কে") || ":" in raw) -> {
+                val to = raw.substringAfter(" ").substringBefore(" কে ").substringBefore(":").trim()
+                val subject = if (" বিষয় " in raw) raw.substringAfter(" বিষয় ", missingDelimiterValue = "").substringBefore(" বার্তা ", missingDelimiterValue = raw.substringAfter(" বিষয় ", missingDelimiterValue = "")).trim() else ""
+                val body = if (" বার্তা " in raw) raw.substringAfter(" বার্তা ", missingDelimiterValue = "").trim() else raw.substringAfter(":", missingDelimiterValue = "").trim()
+                if (to.isNotBlank() && (subject.isNotBlank() || body.isNotBlank() || to.contains("@"))) AssistantIntent.EmailConfirm(to = to, subject = subject, body = body) else AssistantIntent.None
+            }
+            (lower.startsWith("ईमेल ")) && (lower.contains("को") || ":" in raw) -> {
+                val to = raw.substringAfter(" ").substringBefore(" को ").substringBefore(":").trim()
+                val subject = if (" विषय " in raw) raw.substringAfter(" विषय ", missingDelimiterValue = "").substringBefore(" संदेश ", missingDelimiterValue = raw.substringAfter(" विषय ", missingDelimiterValue = "")).trim() else ""
+                val body = if (" संदेश " in raw) raw.substringAfter(" संदेश ", missingDelimiterValue = "").trim() else raw.substringAfter(":", missingDelimiterValue = "").trim()
+                if (to.isNotBlank() && (subject.isNotBlank() || body.isNotBlank() || to.contains("@"))) AssistantIntent.EmailConfirm(to = to, subject = subject, body = body) else AssistantIntent.None
             }
 
             // Scanners & Notes
@@ -231,38 +243,42 @@ object IntentParser {
 
             // Confirmed Calls & SMS
             lower.startsWith("call ") && raw.length > 5 ->
-                AssistantIntent.CallContactConfirm(raw.substringAfter("call ").trim())
+                AssistantIntent.CallContactConfirm(normalizeDigitsForTarget(raw.substringAfter("call ").trim()))
             lower.startsWith("dial ") && raw.length > 5 ->
-                AssistantIntent.CallContactConfirm(raw.substringAfter("dial ").trim())
+                AssistantIntent.CallContactConfirm(normalizeDigitsForTarget(raw.substringAfter("dial ").trim()))
             lower.startsWith("ফোন করো ") || lower.startsWith("কল করো ") -> {
                 val target = raw.substringAfter(" ").substringAfter(" ").trim()
-                if (target.isNotBlank()) AssistantIntent.CallContactConfirm(target) else AssistantIntent.None
+                if (target.isNotBlank()) AssistantIntent.CallContactConfirm(normalizeDigitsForTarget(target)) else AssistantIntent.None
             }
             lower.startsWith("कॉल करो ") || lower.startsWith("फोन करो ") -> {
                 val target = raw.substringAfter(" ").substringAfter(" ").trim()
-                if (target.isNotBlank()) AssistantIntent.CallContactConfirm(target) else AssistantIntent.None
+                if (target.isNotBlank()) AssistantIntent.CallContactConfirm(normalizeDigitsForTarget(target)) else AssistantIntent.None
             }
             lower.startsWith("send sms to ") && ":" in raw -> {
                 val target = raw.substringAfter("to ").substringBefore(":").trim()
                 val body = raw.substringAfter(":").trim()
-                AssistantIntent.SendSmsConfirm(target, body)
+                AssistantIntent.SendSmsConfirm(normalizeDigitsForTarget(target), body)
+            }
+            lower.startsWith("sms to ") && ":" in raw -> {
+                val target = raw.substringAfter("to ").substringBefore(":").trim()
+                val body = raw.substringAfter(":").trim()
+                if (target.isNotBlank() && body.isNotBlank() && !target.contains("@")) AssistantIntent.SendSmsConfirm(normalizeDigitsForTarget(target), body) else AssistantIntent.None
             }
             lower.startsWith("send a message to ") && (" saying " in lower || ":" in raw) -> {
-                val afterTo = raw.substringAfter(" to ").substringAfter("To ").let { if (it == raw) raw.substringAfter("to ", missingDelimiterValue = "") else it }
                 val target = if (" saying " in lower) raw.substringAfter(" to ", missingDelimiterValue = "").substringBefore(" saying ", missingDelimiterValue = "").trim()
                     else raw.substringAfter(" to ", missingDelimiterValue = "").substringBefore(":").trim()
                 val body = if (" saying " in lower) raw.substringAfter(" saying ", missingDelimiterValue = "").trim() else raw.substringAfter(":").trim()
-                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(target, body) else AssistantIntent.None
+                if (target.isNotBlank() && body.isNotBlank() && !target.contains("@")) AssistantIntent.SendSmsConfirm(normalizeDigitsForTarget(target), body) else AssistantIntent.None
             }
             (lower.contains("কে মেসেজ পাঠাও") || lower.contains("কে এসএমএস পাঠাও")) && ":" in raw -> {
                 val target = raw.substringBefore(" কে ").trim()
                 val body = raw.substringAfter(":").trim()
-                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(target, body) else AssistantIntent.None
+                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(normalizeDigitsForTarget(target), body) else AssistantIntent.None
             }
             (lower.contains("को संदेश भेजो") || lower.contains("को मैसेज भेजो")) && ":" in raw -> {
                 val target = raw.substringBefore(" को ").trim()
                 val body = raw.substringAfter(":").trim()
-                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(target, body) else AssistantIntent.None
+                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(normalizeDigitsForTarget(target), body) else AssistantIntent.None
             }
 
             // Generic app launching
@@ -362,18 +378,30 @@ object IntentParser {
         return result
     }
 
+    private fun normalizeDigitsForTarget(input: String): String = buildString(input.length) {
+        input.forEach { c ->
+            when (c) {
+                in '০'..'৯' -> append('0' + (c - '০'))
+                in '०'..'९' -> append('0' + (c - '०'))
+                else -> append(c)
+            }
+        }
+    }.trim()
+
     private fun parseWhatsAppMessage(raw: String): AssistantIntent.WhatsAppMessageConfirm? {
         val patterns = listOf(
             Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s*:\\s*(.+)$"),
             Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s+(?:saying|with text|message is)\\s+(.+)$"),
-            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও\\s*[:：]\\s*(.+)$"),
-            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(.+?)\\s*বলে\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও$"),
+            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে|হোয়াটসঅ্যাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও\\s*[:：]\\s*(.+)$"),
+            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে|হোয়াটসঅ্যাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(.+?)\\s*বলে\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও$"),
             Regex("(?i)^whatsapp\\s+(.+?)\\s*:\\s*(.+)$"),
-            Regex("(?i)^व्हाट्सएप\\s+पर\\s+(.+?)\\s+को\\s+(.+?)\\s+भेजो$")
+            Regex("(?i)^whatsapp\\s+message\\s+to\\s+(.+?)\\s*:\\s*(.+)$"),
+            Regex("^व्हाट्सएप\\s+पर\\s+(.+?)\\s+को\\s+(.+?)\\s+(?:भेजो|संदेश भेजो|मैसेज भेजो)$"),
+            Regex("^व्हाट्सएप\\s+(.+?)\\s+को\\s*[:：]\\s*(.+)$")
         )
         for (pattern in patterns) {
             val match = pattern.find(raw) ?: continue
-            val target = match.groupValues[1].trim()
+            val target = normalizeDigitsForTarget(match.groupValues[1].trim())
             val body = match.groupValues[2].trim()
             if (target.isNotBlank() && body.isNotBlank()) {
                 return AssistantIntent.WhatsAppMessageConfirm(target = target, body = body)

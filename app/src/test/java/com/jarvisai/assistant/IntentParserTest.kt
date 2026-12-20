@@ -136,6 +136,10 @@ class IntentParserTest {
         assertEquals(AssistantIntent.SendSmsConfirm("Rahul", "I will arrive soon"), IntentParser.parse("send a message to Rahul saying I will arrive soon"))
         assertEquals(AssistantIntent.WhatsAppMessageConfirm("Rahul", "I am coming"), IntentParser.parse("send a whatsapp message to Rahul saying I am coming"))
         assertEquals(AssistantIntent.CallContactConfirm("Rahul"), IntentParser.parse("কল করো Rahul"))
+        assertEquals(AssistantIntent.SendSmsConfirm("Rahul", "আমি আসছি"), IntentParser.parse("Rahul কে মেসেজ পাঠাও: আমি আসছি"))
+        assertEquals(AssistantIntent.CallContactConfirm("+8801712345678"), IntentParser.parse("call +৮৮০১৭১২৩৪৫৬৭৮"))
+        assertEquals(AssistantIntent.WhatsAppMessageConfirm("Rahul", "আমি আসছি"), IntentParser.parse("হোয়াটসঅ্যাপে Rahul কে মেসেজ পাঠাও: আমি আসছি"))
+        assertEquals(AssistantIntent.EmailConfirm("test@example.com", "Hello", "Body"), IntentParser.parse("send mail to test@example.com subject Hello body Body"))
     }
 
     @Test
