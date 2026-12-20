@@ -79,7 +79,7 @@ class VisionViewModelRuntimeTest {
     private fun bitmap(): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
 
     @Test
-    fun nullImageIsRejectedBeforeAnyProviderCall() {
+    fun nullImageIsRejectedBeforeAnyProviderCall() = runBlocking {
         viewModel.requestCloudAnalysis(null)
         val state = viewModel.cloudState.value
         assertNotNull(state.errorMessage)
@@ -88,7 +88,7 @@ class VisionViewModelRuntimeTest {
     }
 
     @Test
-    fun cloudAnalysisRequiresExplicitConsentByDefault() {
+    fun cloudAnalysisRequiresExplicitConsentByDefault() = runBlocking {
         viewModel.requestCloudAnalysis(bitmap())
         val state = viewModel.cloudState.value
         assertTrue("Consent prompt must be shown", state.consentPromptVisible)
