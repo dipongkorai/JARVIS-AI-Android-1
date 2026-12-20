@@ -231,6 +231,11 @@ class PhoneAutomationManager(
         )
     }
 
+    /** Records one task-runner lifecycle event (progress/history) into the ledger. */
+    fun recordTaskLifecycle(action: String, success: Boolean) {
+        ActionLedgerPolicy.eventForTask(action, success)?.let { recordLedger(it) }
+    }
+
     /** Records an explicit user cancellation of a pending sensitive action. */
     fun recordSensitiveCancellation(action: PendingSensitiveAction) {
         val cancelled = cancelConfirmation(action.confirmationId)

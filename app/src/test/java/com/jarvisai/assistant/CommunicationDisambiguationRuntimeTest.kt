@@ -22,6 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Robolectric
 import org.robolectric.Shadows
 import org.robolectric.fakes.RoboCursor
 import org.robolectric.annotation.Config
@@ -109,6 +110,30 @@ class CommunicationDisambiguationRuntimeTest {
     }
 
     @Test
+    fun contactsProviderFailureIsReportedWithoutRecipient() {
+        grantContacts()
+        Robolectric.setupContentProvider(ThrowingContactsProvider::class.java, ContactsContract.AUTHORITY)
+
+        val outcome = manager.execute(AssistantIntent.SendSmsConfirm("Rahul", "hello"))
+
+        assertNull(outcome.pendingConfirmation)
+        assertNull(outcome.disambiguation)
+        assertTrue(
+            "Provider failure must be surfaced honestly: ${outcome.message}",
+            outcome.message.contains("unavailable", ignoreCase = true) ||
+                outcome.message.contains("provider", ignoreCase = true) ||
+                outcome.message.contains("contacts", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun invalidSmsRecipientIsRejectedBeforeAnyHandoff() {
+        val outcome = manager.execute(AssistantIntent.SendSmsConfirm("", "hello"))
+        assertNull(outcome.pendingConfirmation)
+        assertTrue(outcome.message.contains("recipient", ignoreCase = true))
+    }
+
+    @Test
     fun missingContactsPermissionDoesNotFabricateRecipient() {
         Shadows.shadowOf(context as Application).denyPermissions(Manifest.permission.READ_CONTACTS)
         stubContacts("Rahul" to "+880 1711")
@@ -118,5 +143,21 @@ class CommunicationDisambiguationRuntimeTest {
         assertNull(outcome.pendingConfirmation)
         assertNull(outcome.disambiguation)
         assertTrue(outcome.message.contains("permission", ignoreCase = true))
+    }
+
+    /** Simulates a Contacts provider that fails hard (not a permission error). */
+    class ThrowingContactsProvider : android.content.ContentProvider() {
+        override fun onCreate(): Boolean = true
+        override fun query(
+            uri: android.net.Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?
+        ): android.database.Cursor? = throw RuntimeException("contacts provider boom")
+        override fun getType(uri: android.net.Uri): String? = null
+        override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+        override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
     }
 }

@@ -50,6 +50,31 @@ class TaskAutomationRunnerTest {
     }
 
     @Test
+    fun lifecycleCallbackReportsStartStepsAndCompletion() = runBlocking {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runner = TaskAutomationRunner(onLifecycle = { a, ok -> events += a to ok }) {
+            AutomationOutcome(true, "ok")
+        }
+        runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.OpenYouTube))
+        assertEquals(
+            listOf("task_started", "task_step", "task_step", "task_completed"),
+            events.map { it.first }
+        )
+        assertTrue(events.last().second)
+    }
+
+    @Test
+    fun lifecycleCallbackReportsFailure() = runBlocking {
+        val events = mutableListOf<Pair<String, Boolean>>()
+        val runner = TaskAutomationRunner(onLifecycle = { a, ok -> events += a to ok }) {
+            AutomationOutcome(false, "failed")
+        }
+        runner.run(listOf(AssistantIntent.IncreaseVolume))
+        assertEquals(listOf("task_started", "task_step", "task_failed"), events.map { it.first })
+        assertFalse(events.last().second)
+    }
+
+    @Test
     fun completesWhenAllStepsSucceed() = runBlocking {
         val runner = TaskAutomationRunner { AutomationOutcome(true, "ok") }
         val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.OpenYouTube))

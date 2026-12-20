@@ -39,6 +39,7 @@ class TaskAutomationRunner(
     private val clock: () -> Long = System::currentTimeMillis,
     private val timeoutMillis: Long = 60_000L,
     private val stopBeforeSensitive: Boolean = true,
+    private val onLifecycle: (String, Boolean) -> Unit = { _, _ -> },
     private val execute: (AssistantIntent) -> AutomationOutcome
 ) {
     private enum class State { IDLE, RUNNING, PAUSED, CANCELLED, FINISHED }
@@ -75,6 +76,7 @@ class TaskAutomationRunner(
             state = State.RUNNING
             startedAt = clock()
         }
+        onLifecycle("task_started", true)
 
         val results = mutableListOf<TaskStepResult>()
         var result = TaskRunResult(results, completed = false, stoppedForConfirmation = false, stoppedForFailure = false)
@@ -106,6 +108,7 @@ class TaskAutomationRunner(
 
             val outcome = execute(intent)
             results += TaskStepResult(index, intent, outcome)
+            onLifecycle("task_step", outcome.success)
             if (outcome.pendingConfirmation != null || outcome.disambiguation != null) {
                 result = result.copy(stoppedForConfirmation = true, statusMessage = outcome.message)
                 break
@@ -119,6 +122,15 @@ class TaskAutomationRunner(
             }
         }
 
+        onLifecycle(
+            when {
+                result.cancelled -> "task_cancelled"
+                result.timedOut -> "task_timed_out"
+                result.completed -> "task_completed"
+                else -> "task_failed"
+            },
+            result.completed
+        )
         mutex.withLock {
             state = State.FINISHED
             _progress.value = result

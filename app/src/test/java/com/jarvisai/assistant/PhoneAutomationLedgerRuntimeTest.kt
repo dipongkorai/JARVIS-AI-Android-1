@@ -489,6 +489,30 @@ class PhoneAutomationLedgerRuntimeTest {
     }
 
     @Test
+    fun taskLifecycleEventsAreRecordedInLedger() {
+        manager.recordTaskLifecycle("task_started", true)
+        manager.recordTaskLifecycle("task_completed", true)
+        val actions = ledger.recorded.map { it.action }
+        assertTrue(actions.contains("task_started"))
+        assertTrue(actions.contains("task_completed"))
+    }
+
+    @Test
+    fun calendarHandoffRequiresConfirmationAndNeverClaimsSavedEvent() {
+        val request = manager.execute(AssistantIntent.OpenCalendarCreate("team meeting"))
+        val pending = request.pendingConfirmation
+        assertNotNull(pending)
+        assertTrue(pending is PendingSensitiveAction.CalendarCreate)
+
+        val confirmed = manager.confirmPendingAction(pending!!)
+        assertTrue(
+            "JARVIS must not claim the event was saved",
+            !confirmed.message.contains("saved", ignoreCase = true) ||
+                confirmed.message.contains("did not", ignoreCase = true)
+        )
+    }
+
+    @Test
     fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
         val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
 

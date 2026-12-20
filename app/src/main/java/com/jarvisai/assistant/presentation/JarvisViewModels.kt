@@ -1741,6 +1741,7 @@ class AutomationViewModel(
     private val taskRunner = com.jarvisai.assistant.automation.TaskAutomationRunner(
         timeoutMillis = 10 * 60_000L,
         stopBeforeSensitive = false,
+        onLifecycle = { action, success -> automationManager.recordTaskLifecycle(action, success) },
         execute = { automationManager.execute(it) }
     )
     /** Live multi-step task progress (real execution state, not a fake animation). */
