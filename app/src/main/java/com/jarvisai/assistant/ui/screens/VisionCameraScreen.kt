@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Paint
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
@@ -149,6 +150,25 @@ fun VisionCameraScreen(onBack: () -> Unit) {
             voiceRecognizer, assistantSettings.language, cognitiveBrain, voiceOutput, frameStore,
             { micListening = it; voiceQuestionActive.set(it) }, { status = it }
         ) else status = "Microphone permission was not granted."
+    }
+    var pickedImageText by remember { mutableStateOf<String?>(null) }
+    val pickImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            status = "Analyzing selected image..."
+            runCatching {
+                val image = InputImage.fromFilePath(context, uri)
+                textRecognizer.process(image)
+                    .addOnSuccessListener { result ->
+                        pickedImageText = result.text.takeIf { it.isNotBlank() } ?: "(No text detected in selected image)"
+                        status = "Selected image analyzed (on-device OCR)."
+                    }
+                    .addOnFailureListener { e ->
+                        status = "Image analysis failed: ${e.message ?: "unknown error"}"
+                    }
+            }.onFailure { e -> status = "Could not read selected image: ${e.message ?: "unknown error"}" }
+        } else {
+            status = "No image selected."
+        }
     }
     val faceDetector = remember {
         FaceDetection.getClient(FaceDetectorOptions.Builder()
@@ -489,6 +509,17 @@ fun VisionCameraScreen(onBack: () -> Unit) {
                         } else microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }) { Icon(Icons.Default.Mic, if (micListening) "Stop voice question" else "Ask by voice", tint = if (micListening) Color(0xFFFFA454) else JarvisColors.NeonCyan) }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        pickImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) {
+                        Icon(Icons.Default.Image, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pick image (Photo Picker)")
+                    }
+                    Text("User-selected image only. No background upload.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                }
                 if (voiceEnabled && active) {
                     Spacer(Modifier.height(8.dp))
                     Text("Spoken cue interval: ${cueIntervalSeconds.toInt()} seconds", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
@@ -514,8 +545,12 @@ fun VisionCameraScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Text("OCR (on device): $ocrText", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
                 }
+                if (!pickedImageText.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Selected image OCR (on device): ${pickedImageText}", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                }
                 Spacer(Modifier.height(8.dp))
-                Text("Capabilities (actual): on-device face/object tracking, optional OCR on request, optional voice question about current frame, optional spoken cues. No identity/emotion recognition. Frames stay on device.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Text("Capabilities (actual): on-device face/object tracking, optional OCR on request, optional voice question about current frame, optional spoken cues, user-selected Photo Picker image OCR. No identity/emotion recognition. Frames stay on device unless you explicitly use a provider feature.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
             }
             Spacer(Modifier.height(20.dp))
         }
