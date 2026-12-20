@@ -209,7 +209,9 @@ object IntentParser {
                     if (" body " in lower) afterSubject.substringBefore(" body ", missingDelimiterValue = afterSubject).trim() else afterSubject.trim()
                 } else ""
                 val body = if (" body " in lower) raw.substringAfter(" body ", missingDelimiterValue = "").trim() else ""
-                if (to.isNotBlank()) AssistantIntent.EmailConfirm(to = to, subject = subject, body = body) else AssistantIntent.None
+                if (to.isNotBlank() && to.any { it.isLetterOrDigit() }) {
+                    AssistantIntent.EmailConfirm(to = to, subject = subject, body = body)
+                } else AssistantIntent.None
             }
             (lower.startsWith("ইমেইল ") || lower.startsWith("ইমেল ")) && (lower.contains("কে") || ":" in raw) -> {
                 val to = raw.substringAfter(" ").substringBefore(" কে ").substringBefore(":").trim()
