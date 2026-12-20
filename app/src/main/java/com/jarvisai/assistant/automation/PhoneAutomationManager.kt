@@ -668,14 +668,14 @@ class PhoneAutomationManager(
                 val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
                 AutomationOutcome(
                     success = false,
-                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    message = "Multiple contacts matched \"$raw\". Select the correct number.",
                     disambiguation = DisambiguationRequest(DisambiguationActionKind.SMS, raw, candidates, messageBody = cleanBody)
                 )
             }
             ContactLookupResult.PermissionMissing ->
-                AutomationOutcome(false, "Contacts permission is required to look up "$raw". Grant Contacts permission or provide a phone number.")
+                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission or provide a phone number.")
             ContactLookupResult.NotFound ->
-                AutomationOutcome(false, "No contact found for "$raw". Provide a phone number or grant/access contacts.")
+                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
         }
     }
 
@@ -707,7 +707,7 @@ class PhoneAutomationManager(
                 val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
                 AutomationOutcome(
                     success = false,
-                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    message = "Multiple contacts matched \"$raw\". Select the correct number.",
                     disambiguation = DisambiguationRequest(DisambiguationActionKind.WHATSAPP_CALL, raw, candidates)
                 )
             }
@@ -737,7 +737,7 @@ class PhoneAutomationManager(
                 val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
                 AutomationOutcome(
                     success = false,
-                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    message = "Multiple contacts matched \"$raw\". Select the correct number.",
                     disambiguation = DisambiguationRequest(DisambiguationActionKind.WHATSAPP_MESSAGE, raw, candidates, messageBody = cleanBody)
                 )
             }
@@ -771,14 +771,14 @@ class PhoneAutomationManager(
                 val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
                 AutomationOutcome(
                     success = false,
-                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    message = "Multiple contacts matched \"$raw\". Select the correct number.",
                     disambiguation = DisambiguationRequest(DisambiguationActionKind.CALL, raw, candidates)
                 )
             }
             ContactLookupResult.PermissionMissing ->
-                AutomationOutcome(false, "Contacts permission is required to look up "$raw". Grant Contacts permission in Permission Center.")
+                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission in Permission Center.")
             ContactLookupResult.NotFound ->
-                AutomationOutcome(false, "No contact found for "$raw". Provide a phone number or grant/access contacts.")
+                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
         }
     }
 
