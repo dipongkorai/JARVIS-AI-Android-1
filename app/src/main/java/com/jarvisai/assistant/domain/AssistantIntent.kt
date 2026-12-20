@@ -234,10 +234,35 @@ object IntentParser {
                 AssistantIntent.CallContactConfirm(raw.substringAfter("call ").trim())
             lower.startsWith("dial ") && raw.length > 5 ->
                 AssistantIntent.CallContactConfirm(raw.substringAfter("dial ").trim())
+            lower.startsWith("ফোন করো ") || lower.startsWith("কল করো ") -> {
+                val target = raw.substringAfter(" ").substringAfter(" ").trim()
+                if (target.isNotBlank()) AssistantIntent.CallContactConfirm(target) else AssistantIntent.None
+            }
+            lower.startsWith("कॉल करो ") || lower.startsWith("फोन करो ") -> {
+                val target = raw.substringAfter(" ").substringAfter(" ").trim()
+                if (target.isNotBlank()) AssistantIntent.CallContactConfirm(target) else AssistantIntent.None
+            }
             lower.startsWith("send sms to ") && ":" in raw -> {
                 val target = raw.substringAfter("to ").substringBefore(":").trim()
                 val body = raw.substringAfter(":").trim()
                 AssistantIntent.SendSmsConfirm(target, body)
+            }
+            lower.startsWith("send a message to ") && (" saying " in lower || ":" in raw) -> {
+                val afterTo = raw.substringAfter(" to ").substringAfter("To ").let { if (it == raw) raw.substringAfter("to ", missingDelimiterValue = "") else it }
+                val target = if (" saying " in lower) raw.substringAfter(" to ", missingDelimiterValue = "").substringBefore(" saying ", missingDelimiterValue = "").trim()
+                    else raw.substringAfter(" to ", missingDelimiterValue = "").substringBefore(":").trim()
+                val body = if (" saying " in lower) raw.substringAfter(" saying ", missingDelimiterValue = "").trim() else raw.substringAfter(":").trim()
+                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(target, body) else AssistantIntent.None
+            }
+            (lower.contains("কে মেসেজ পাঠাও") || lower.contains("কে এসএমএস পাঠাও")) && ":" in raw -> {
+                val target = raw.substringBefore(" কে ").trim()
+                val body = raw.substringAfter(":").trim()
+                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(target, body) else AssistantIntent.None
+            }
+            (lower.contains("को संदेश भेजो") || lower.contains("को मैसेज भेजो")) && ":" in raw -> {
+                val target = raw.substringBefore(" को ").trim()
+                val body = raw.substringAfter(":").trim()
+                if (target.isNotBlank() && body.isNotBlank()) AssistantIntent.SendSmsConfirm(target, body) else AssistantIntent.None
             }
 
             // Generic app launching
