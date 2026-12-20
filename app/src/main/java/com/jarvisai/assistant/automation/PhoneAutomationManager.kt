@@ -79,6 +79,7 @@ sealed interface PendingSensitiveAction {
     data class AccessibilityType(val textPreview: String, val text: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
     data class AccessibilityLongPress(val target: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
     data class Email(val to: String, val subject: String, val body: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class CalendarCreate(val title: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
 }
 
 class PhoneAutomationManager(
@@ -277,7 +278,11 @@ class PhoneAutomationManager(
             AssistantIntent.DisableBackgroundMode -> disableBackgroundMode()
             is AssistantIntent.SetAlarm -> setAlarm(intent)
             is AssistantIntent.NavigateTo -> openMapsDestination(intent.destination)
-            is AssistantIntent.OpenCalendarCreate -> openCalendarCreate(intent.title)
+            is AssistantIntent.OpenCalendarCreate -> AutomationOutcome(
+                success = true,
+                message = "Confirmation required before opening calendar for event "${intent.title.trim()}".",
+                pendingConfirmation = PendingSensitiveAction.CalendarCreate(intent.title.trim())
+            )
             is AssistantIntent.WeatherQuery -> weatherStatus(intent.location)
             is AssistantIntent.WhatsAppVideoCallConfirm -> requestWhatsAppCallConfirmation(intent.target)
             is AssistantIntent.WhatsAppMessageConfirm -> requestWhatsAppMessageConfirmation(intent.target, intent.body)
@@ -838,6 +843,7 @@ class PhoneAutomationManager(
             is PendingSensitiveAction.AccessibilityType -> executeConfirmedAccessibilityType(action.text)
             is PendingSensitiveAction.AccessibilityLongPress -> executeConfirmedAccessibilityLongPress(action.target)
             is PendingSensitiveAction.Email -> executeConfirmedEmail(action.to, action.subject, action.body)
+            is PendingSensitiveAction.CalendarCreate -> executeConfirmedCalendarCreate(action.title)
         }
         if (outcome.success) markConfirmationConsumed(action.confirmationId) else markConfirmationFailed(action.confirmationId)
         return outcome
@@ -944,6 +950,19 @@ class PhoneAutomationManager(
 
     /** Opens WhatsApp and fills a draft after the user has reviewed the exact recipient and text.
      * JARVIS deliberately leaves the final Send action to the user inside WhatsApp. */
+    fun executeConfirmedCalendarCreate(title: String): AutomationOutcome {
+        val clean = title.trim().take(120)
+        if (clean.isBlank()) return AutomationOutcome(false, "Event title is required.")
+        val outcome = openCalendarCreate(clean)
+        return recorded(
+            ActionLedgerPolicy.eventForConfirmedAction(
+                PendingSensitiveAction.CalendarCreate(clean),
+                outcome.success
+            ),
+            outcome
+        )
+    }
+
     fun executeConfirmedEmail(to: String, subject: String, body: String): AutomationOutcome {
         val outcome = executeConfirmedEmailCore(to, subject, body)
         return recorded(

@@ -150,7 +150,8 @@ object ActionLedgerPolicy {
         "accessibility_tap_request" to "Sensitive accessibility tap",
         "accessibility_type_request" to "Sensitive accessibility type",
         "accessibility_long_press_request" to "Sensitive accessibility long press",
-        "email_request" to "Sensitive email compose"
+        "email_request" to "Sensitive email compose",
+        "calendar_create_request" to "Sensitive calendar event"
     )
 
     private val CONFIRMED_LABELS: Map<String, String> = mapOf(
@@ -161,7 +162,8 @@ object ActionLedgerPolicy {
         "confirmed_accessibility_tap" to "Confirmed accessibility tap",
         "confirmed_accessibility_type" to "Confirmed accessibility type",
         "confirmed_accessibility_long_press" to "Confirmed accessibility long press",
-        "confirmed_email" to "Confirmed email compose"
+        "confirmed_email" to "Confirmed email compose",
+        "confirmed_calendar_create" to "Confirmed calendar event"
     )
 
     private val CANCELLED_LABELS: Map<String, String> = mapOf(
@@ -172,7 +174,8 @@ object ActionLedgerPolicy {
         "cancelled_accessibility_tap" to "Cancelled accessibility tap",
         "cancelled_accessibility_type" to "Cancelled accessibility type",
         "cancelled_accessibility_long_press" to "Cancelled accessibility long press",
-        "cancelled_email" to "Cancelled email compose"
+        "cancelled_email" to "Cancelled email compose",
+        "cancelled_calendar_create" to "Cancelled calendar event"
     )
 
     private val SKILL_LABELS: Set<String> = setOf(
@@ -288,7 +291,7 @@ object ActionLedgerPolicy {
         AssistantIntent.OpenOcrScanner -> "open_ocr_scanner"
         AssistantIntent.OpenQrScanner -> "open_qr_scanner"
         is AssistantIntent.NavigateTo -> "navigate_to"
-        is AssistantIntent.OpenCalendarCreate -> "open_calendar_create"
+        is AssistantIntent.OpenCalendarCreate -> "calendar_create_request"
         is AssistantIntent.WeatherQuery -> "weather_query"
         is AssistantIntent.CallContactConfirm -> "call_request"
         is AssistantIntent.SendSmsConfirm -> "sms_request"
@@ -310,6 +313,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.AccessibilityType -> "accessibility_type_request"
         is PendingSensitiveAction.AccessibilityLongPress -> "accessibility_long_press_request"
         is PendingSensitiveAction.Email -> "email_request"
+        is PendingSensitiveAction.CalendarCreate -> "calendar_create_request"
     }
 
     private fun confirmedActionId(action: PendingSensitiveAction): String = when (action) {
@@ -321,6 +325,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.AccessibilityType -> "confirmed_accessibility_type"
         is PendingSensitiveAction.AccessibilityLongPress -> "confirmed_accessibility_long_press"
         is PendingSensitiveAction.Email -> "confirmed_email"
+        is PendingSensitiveAction.CalendarCreate -> "confirmed_calendar_create"
     }
 
     private fun cancelledActionId(action: PendingSensitiveAction): String = when (action) {
@@ -332,6 +337,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.AccessibilityType -> "cancelled_accessibility_type"
         is PendingSensitiveAction.AccessibilityLongPress -> "cancelled_accessibility_long_press"
         is PendingSensitiveAction.Email -> "cancelled_email"
+        is PendingSensitiveAction.CalendarCreate -> "cancelled_calendar_create"
     }
 
     /** One event for an actual intent attempt, including pending requests. */

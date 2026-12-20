@@ -179,6 +179,7 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.AccessibilityType -> "accessibility_type"
             is PendingSensitiveAction.AccessibilityLongPress -> "accessibility_long_press"
             is PendingSensitiveAction.Email -> "email"
+            is PendingSensitiveAction.CalendarCreate -> "calendar_create"
         }
         val target = when (action) {
             is PendingSensitiveAction.Call -> action.target
@@ -189,12 +190,14 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.AccessibilityType -> action.textPreview
             is PendingSensitiveAction.AccessibilityLongPress -> action.target
             is PendingSensitiveAction.Email -> action.to
+            is PendingSensitiveAction.CalendarCreate -> action.title
         }
         val body = when (action) {
             is PendingSensitiveAction.Sms -> action.body
             is PendingSensitiveAction.WhatsAppMessage -> action.body
             is PendingSensitiveAction.AccessibilityType -> action.text
             is PendingSensitiveAction.Email -> "Subject: ${action.subject}\n\n${action.body}"
+            is PendingSensitiveAction.CalendarCreate -> action.title
             else -> ""
         }
         putExtra(MainActivity.EXTRA_PENDING_ACTION_KIND, kind)

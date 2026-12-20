@@ -475,6 +475,8 @@ fun SensitiveActionDialog(
             "Confirm Accessibility Long Press" to "JARVIS will long-press the visible element matching \"${action.target}\" in the current app. Only confirm if this is the intended target."
         is PendingSensitiveAction.Email ->
             "Confirm Email Composer" to "Open email composer to \"${action.to}\"?\n\nSubject: ${action.subject}\n\n${action.body}\n\nJARVIS will open the composer only; it will not send the email."
+        is PendingSensitiveAction.CalendarCreate ->
+            "Confirm Calendar Event" to "Open calendar to create event \"${action.title}\"? JARVIS will open the calendar form only; it will not save the event automatically."
     }
     AlertDialog(
         onDismissRequest = onDismiss,
