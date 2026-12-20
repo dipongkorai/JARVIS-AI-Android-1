@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -116,11 +117,14 @@ class VisionViewModelRuntimeTest {
     }
 
     @Test
-    fun clearResultsResetsVisibleCloudState() {
+    fun clearResultsResetsResultAndErrorButKeepsUnansweredConsent() {
         viewModel.requestCloudAnalysis(bitmap())
         assertTrue(awaitState { viewModel.cloudState.value.consentPromptVisible })
         viewModel.clearResults()
-        assertFalse(viewModel.cloudState.value.consentPromptVisible)
+        // Consent is still undecided, so the prompt must stay until the user answers it.
+        assertTrue(viewModel.cloudState.value.consentPromptVisible)
+        assertEquals(null, viewModel.cloudState.value.resultText)
+        assertEquals(null, viewModel.cloudState.value.errorMessage)
         assertFalse(viewModel.cloudState.value.isAnalyzing)
     }
 
