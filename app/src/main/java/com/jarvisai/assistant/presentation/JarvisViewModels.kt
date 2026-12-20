@@ -1768,6 +1768,30 @@ class AutomationViewModel(
         }
     }
 
+    init {
+        // The floating orb can pause/resume/cancel this runner through the process-wide bus.
+        com.jarvisai.assistant.automation.ScreenAgentBus.registerController(
+            object : com.jarvisai.assistant.automation.ScreenTaskController {
+                override fun pause() { pauseTask() }
+                override fun resume() { resumeTask() }
+                override fun cancel() { cancelTask() }
+            }
+        )
+        viewModelScope.launch {
+            taskRunner.progress.collect { com.jarvisai.assistant.automation.ScreenAgentBus.update(it, taskRunner.isRunning.value) }
+        }
+        viewModelScope.launch {
+            taskRunner.isRunning.collect { running ->
+                com.jarvisai.assistant.automation.ScreenAgentBus.update(taskRunner.progress.value, running)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        com.jarvisai.assistant.automation.ScreenAgentBus.registerController(null)
+        super.onCleared()
+    }
+
     fun pauseTask() { viewModelScope.launch { taskRunner.pause() } }
     fun resumeTask() { viewModelScope.launch { taskRunner.resume() } }
     fun cancelTask() { viewModelScope.launch { taskRunner.cancel() } }

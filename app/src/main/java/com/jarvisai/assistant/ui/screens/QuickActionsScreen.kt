@@ -118,6 +118,31 @@ fun QuickActionsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+                val taskRunning by com.jarvisai.assistant.automation.ScreenAgentBus.running.collectAsState()
+                val taskController by com.jarvisai.assistant.automation.ScreenAgentBus.controller.collectAsState()
+                val taskProgress by com.jarvisai.assistant.automation.ScreenAgentBus.task.collectAsState()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = taskRunning && taskController != null,
+                        onClick = { taskController?.pause() }
+                    ) { Text("Pause task") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = taskRunning && taskController != null,
+                        onClick = { taskController?.resume() }
+                    ) { Text("Resume") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = taskRunning && taskController != null,
+                        onClick = { taskController?.cancel() }
+                    ) { Text("Cancel") }
+                }
+                taskProgress?.let { progress ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(progress.statusMessage.ifBlank { "Task in progress." }, fontSize = 10.sp, color = JarvisColors.TextSecondary)
+                }
+                Spacer(Modifier.height(6.dp))
                 Text("Starting needs your approval in the Android screen-capture dialog.", fontSize = 10.sp, color = JarvisColors.TextSecondary)
             }
         }
