@@ -16,6 +16,7 @@ import com.jarvisai.assistant.security.SecretStore
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.coVerify
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
