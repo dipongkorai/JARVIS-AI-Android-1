@@ -75,6 +75,14 @@ fun PhoneAutomationDashboardScreen(
         )
     }
 
+    outcome?.disambiguation?.let { request ->
+        ContactDisambiguationDialog(
+            request = request,
+            onSelect = { automationViewModel.selectDisambiguationCandidate(it) },
+            onDismiss = { automationViewModel.dismissDisambiguation() }
+        )
+    }
+
     JarvisHudBackground {
         Column(
             modifier = Modifier

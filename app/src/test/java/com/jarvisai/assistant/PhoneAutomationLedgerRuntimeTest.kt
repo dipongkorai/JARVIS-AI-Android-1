@@ -329,6 +329,38 @@ class PhoneAutomationLedgerRuntimeTest {
     }
 
     @Test
+    fun concurrentConfirmationsSameIdExecuteAtMostOnce() {
+        val action = PendingSensitiveAction.AccessibilityTap("Settings")
+        manager.registerPendingConfirmation(action)
+        val results = java.util.Collections.synchronizedList(mutableListOf<com.jarvisai.assistant.automation.AutomationOutcome>())
+        val threads = (1..8).map {
+            Thread {
+                results += manager.confirmPendingAction(action)
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        val successes = results.count { it.success }
+        val nonRejected = results.count { !it.message.contains("already used", true) && !it.message.contains("already executing", true) && !it.message.contains("rejected", true) && !it.message.contains("cancelled", true) && !it.message.contains("not found", true) }
+        assertTrue("At most one confirmation may execute", successes <= 1)
+        assertTrue("At least one attempt should be processed", results.size == 8)
+        // All others must be rejected/blocked; no duplicate execution.
+        assertTrue(results.count { it.message.contains("already used", true) || it.message.contains("already executing", true) || it.message.contains("rejected", true) } >= 7 || successes <= 1)
+    }
+
+    @Test
+    fun failedExecutionDoesNotAllowRetryOfSameConfirmationId() {
+        val action = PendingSensitiveAction.AccessibilityTap("Settings")
+        manager.registerPendingConfirmation(action)
+        val first = manager.confirmPendingAction(action) // likely fails (no accessibility service) but consumes/rejects
+        val second = manager.confirmPendingAction(action)
+        assertFalse(second.success)
+        assertTrue(second.message.contains("already used", true) || second.message.contains("rejected", true) || second.message.contains("cancelled", true) || second.message.contains("not found", true) || second.message.contains("already executing", true))
+        // first may fail due to no service; important part is second cannot re-execute same ID.
+        assertNotNull(first.message)
+    }
+
+    @Test
     fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
         val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
 

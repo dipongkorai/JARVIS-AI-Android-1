@@ -505,6 +505,45 @@ fun SensitiveActionDialog(
  * Animated circuit-board grid background. Faint cyan grid lines with a slow
  * breathing glow; low-power mode reduces animation cost.
  */
+
+@Composable
+fun ContactDisambiguationDialog(
+    request: com.jarvisai.assistant.automation.DisambiguationRequest,
+    onSelect: (com.jarvisai.assistant.automation.ContactCandidate) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = JarvisColors.SurfaceDark,
+        title = { Text("Select Contact Number", color = JarvisColors.NeonCyan) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Multiple matches for \"${request.query}\". Select the exact number. JARVIS will not guess.",
+                    color = JarvisColors.TextPrimary
+                )
+                request.candidates.forEach { candidate ->
+                    OutlinedButton(
+                        onClick = { onSelect(candidate) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(candidate.displayName.ifBlank { "Contact" }, color = JarvisColors.TextPrimary)
+                            Text(candidate.number, color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) {
+                Text("Cancel", color = JarvisColors.TextSecondary)
+            }
+        }
+    )
+}
+
 @Composable
 fun CircuitGridBackground(
     modifier: Modifier = Modifier,

@@ -37,10 +37,23 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
+data class ContactCandidate(val displayName: String, val number: String)
+
+enum class DisambiguationActionKind { CALL, SMS, WHATSAPP_CALL, WHATSAPP_MESSAGE }
+
+data class DisambiguationRequest(
+    val actionKind: DisambiguationActionKind,
+    val query: String,
+    val candidates: List<ContactCandidate>,
+    val messageBody: String = "",
+    val subject: String = ""
+)
+
 data class AutomationOutcome(
     val success: Boolean,
     val message: String,
-    val pendingConfirmation: PendingSensitiveAction? = null
+    val pendingConfirmation: PendingSensitiveAction? = null,
+    val disambiguation: DisambiguationRequest? = null
 )
 
 /** One verified execution audit record. Success is only recorded from the real outcome. */
@@ -652,13 +665,17 @@ class PhoneAutomationManager(
                 pendingConfirmation = PendingSensitiveAction.Sms(resolved.match.number, cleanBody)
             )
             is ContactLookupResult.Ambiguous -> {
-                val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
-                AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
+                val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
+                AutomationOutcome(
+                    success = false,
+                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    disambiguation = DisambiguationRequest(DisambiguationActionKind.SMS, raw, candidates, messageBody = cleanBody)
+                )
             }
             ContactLookupResult.PermissionMissing ->
-                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission or provide a phone number.")
+                AutomationOutcome(false, "Contacts permission is required to look up "$raw". Grant Contacts permission or provide a phone number.")
             ContactLookupResult.NotFound ->
-                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+                AutomationOutcome(false, "No contact found for "$raw". Provide a phone number or grant/access contacts.")
         }
     }
 
@@ -687,8 +704,12 @@ class PhoneAutomationManager(
                 pendingConfirmation = PendingSensitiveAction.WhatsAppVideoCall(resolved.match.number)
             )
             is ContactLookupResult.Ambiguous -> {
-                val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
-                AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
+                val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
+                AutomationOutcome(
+                    success = false,
+                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    disambiguation = DisambiguationRequest(DisambiguationActionKind.WHATSAPP_CALL, raw, candidates)
+                )
             }
             ContactLookupResult.PermissionMissing, ContactLookupResult.NotFound -> {
                 val fallback = unresolvedContactFallback(raw)
@@ -713,8 +734,12 @@ class PhoneAutomationManager(
                 pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(resolved.match.number, cleanBody)
             )
             is ContactLookupResult.Ambiguous -> {
-                val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
-                AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
+                val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
+                AutomationOutcome(
+                    success = false,
+                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    disambiguation = DisambiguationRequest(DisambiguationActionKind.WHATSAPP_MESSAGE, raw, candidates, messageBody = cleanBody)
+                )
             }
             ContactLookupResult.PermissionMissing, ContactLookupResult.NotFound -> {
                 val fallback = unresolvedContactFallback(raw)
@@ -743,13 +768,17 @@ class PhoneAutomationManager(
                 pendingConfirmation = PendingSensitiveAction.Call(resolved.match.number)
             )
             is ContactLookupResult.Ambiguous -> {
-                val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
-                AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
+                val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
+                AutomationOutcome(
+                    success = false,
+                    message = "Multiple contacts matched "$raw". Select the correct number.",
+                    disambiguation = DisambiguationRequest(DisambiguationActionKind.CALL, raw, candidates)
+                )
             }
             ContactLookupResult.PermissionMissing ->
-                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission in Permission Center.")
+                AutomationOutcome(false, "Contacts permission is required to look up "$raw". Grant Contacts permission in Permission Center.")
             ContactLookupResult.NotFound ->
-                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+                AutomationOutcome(false, "No contact found for "$raw". Provide a phone number or grant/access contacts.")
         }
     }
 
@@ -766,6 +795,32 @@ class PhoneAutomationManager(
             ?: return AutomationOutcome(false, "Enable JARVIS Accessibility Service in Permissions to open the power menu.")
         val ok = service.openSystemPowerDialog()
         return AutomationOutcome(ok, if (ok) "Opened power dialog." else "Could not open power dialog.")
+    }
+
+    fun createPendingActionFromDisambiguation(request: DisambiguationRequest, candidate: ContactCandidate): AutomationOutcome {
+        val number = candidate.number.trim()
+        if (number.isBlank()) return AutomationOutcome(false, "Selected contact has no phone number.")
+        val pending = when (request.actionKind) {
+            DisambiguationActionKind.CALL -> PendingSensitiveAction.Call(number)
+            DisambiguationActionKind.SMS -> {
+                val body = request.messageBody.trim()
+                if (body.isBlank()) return AutomationOutcome(false, "SMS message is required.")
+                PendingSensitiveAction.Sms(number, body)
+            }
+            DisambiguationActionKind.WHATSAPP_CALL -> PendingSensitiveAction.WhatsAppVideoCall(number)
+            DisambiguationActionKind.WHATSAPP_MESSAGE -> {
+                val body = request.messageBody.trim()
+                if (body.isBlank()) return AutomationOutcome(false, "WhatsApp message is required.")
+                PendingSensitiveAction.WhatsAppMessage(number, body)
+            }
+        }
+        registerPendingConfirmation(pending)
+        recordSensitiveRequest(pending)
+        return AutomationOutcome(
+            success = true,
+            message = "Confirmation required for ${candidate.displayName.ifBlank { number }} (${number}).",
+            pendingConfirmation = pending
+        )
     }
 
     fun confirmPendingAction(action: PendingSensitiveAction): AutomationOutcome {

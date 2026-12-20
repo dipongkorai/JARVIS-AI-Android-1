@@ -85,6 +85,7 @@ data class ChatUiState(
     val statusBanner: String = "Systems Ready",
     val errorBanner: String? = null,
     val pendingSensitiveAction: PendingSensitiveAction? = null,
+    val pendingDisambiguation: com.jarvisai.assistant.automation.DisambiguationRequest? = null,
     val navigationTrigger: String? = null,
     val activeAgent: AssistantAgent = AssistantAgent.PERSONAL
 )
@@ -534,10 +535,10 @@ class ChatViewModel(
                         }
 
                         val outcome = automationManager.execute(action)
-                        if (outcome.pendingConfirmation != null) {
+                        if (outcome.pendingConfirmation != null || outcome.disambiguation != null) {
                             val pendingCount = commandSequence.size - index - 1
                             val reply = buildString {
-                                append("Step ${index + 1} needs your confirmation. Review the details to continue.")
+                                append(if (outcome.disambiguation != null) "Step ${index + 1} needs contact selection." else "Step ${index + 1} needs your confirmation. Review the details to continue.")
                                 if (completed.isNotEmpty()) append(" Done: ${completed.joinToString("; ")}.")
                                 if (pendingCount > 0) append(" $pendingCount step(s) after it are paused.")
                             }
@@ -545,7 +546,8 @@ class ChatViewModel(
                             recordOutcome(TurnOutcomeKind.AUTOMATION, effectiveLanguageCode)
                             _uiState.value = _uiState.value.copy(
                                 statusBanner = reply,
-                                pendingSensitiveAction = outcome.pendingConfirmation
+                                pendingSensitiveAction = outcome.pendingConfirmation,
+                                pendingDisambiguation = outcome.disambiguation
                             )
                             if (speakReply) voiceOutput.speak(reply)
                             return@launch
@@ -972,6 +974,23 @@ class ChatViewModel(
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
             statusBanner = "Sensitive action cancelled by user."
+        )
+    }
+
+    fun selectDisambiguationCandidate(candidate: com.jarvisai.assistant.automation.ContactCandidate) {
+        val request = _uiState.value.pendingDisambiguation ?: return
+        val outcome = automationManager.createPendingActionFromDisambiguation(request, candidate)
+        _uiState.value = _uiState.value.copy(
+            pendingDisambiguation = null,
+            pendingSensitiveAction = outcome.pendingConfirmation,
+            statusBanner = outcome.message
+        )
+    }
+
+    fun dismissDisambiguation() {
+        _uiState.value = _uiState.value.copy(
+            pendingDisambiguation = null,
+            statusBanner = "Contact selection cancelled."
         )
     }
 
@@ -1742,6 +1761,15 @@ class AutomationViewModel(
         _lastOutcome.value?.pendingConfirmation?.let {
             automationManager.recordSensitiveCancellation(it)
         }
-        _lastOutcome.value = _lastOutcome.value?.copy(pendingConfirmation = null)
+        _lastOutcome.value = _lastOutcome.value?.copy(pendingConfirmation = null, disambiguation = null)
+    }
+
+    fun selectDisambiguationCandidate(candidate: com.jarvisai.assistant.automation.ContactCandidate) {
+        val request = _lastOutcome.value?.disambiguation ?: return
+        _lastOutcome.value = automationManager.createPendingActionFromDisambiguation(request, candidate)
+    }
+
+    fun dismissDisambiguation() {
+        _lastOutcome.value = _lastOutcome.value?.copy(disambiguation = null, message = "Contact selection cancelled.")
     }
 }

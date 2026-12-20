@@ -1120,6 +1120,14 @@ fun ChatScreen(
         )
     }
 
+    uiState.pendingDisambiguation?.let { request ->
+        ContactDisambiguationDialog(
+            request = request,
+            onSelect = { chatViewModel.selectDisambiguationCandidate(it) },
+            onDismiss = { chatViewModel.dismissDisambiguation() }
+        )
+    }
+
     pendingMemory.firstOrNull()?.let { candidate ->
         AlertDialog(
             onDismissRequest = { chatViewModel.dismissMemoryCandidate(candidate) },
