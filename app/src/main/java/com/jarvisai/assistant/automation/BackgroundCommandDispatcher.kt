@@ -194,9 +194,7 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.Sms -> action.body
             is PendingSensitiveAction.WhatsAppMessage -> action.body
             is PendingSensitiveAction.AccessibilityType -> action.text
-            is PendingSensitiveAction.Email -> "Subject: ${action.subject}
-
-${action.body}"
+            is PendingSensitiveAction.Email -> "Subject: ${action.subject}\n\n${action.body}"
             else -> ""
         }
         putExtra(MainActivity.EXTRA_PENDING_ACTION_KIND, kind)
