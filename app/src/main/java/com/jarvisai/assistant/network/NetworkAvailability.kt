@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
 /** Reports validated internet access; transport availability alone does not imply internet. */
-class NetworkAvailability(context: Context) {
+open class NetworkAvailability(context: Context) {
     private val appContext = context.applicationContext
 
-    fun hasValidatedInternet(): Boolean {
+    open fun hasValidatedInternet(): Boolean {
         return runCatching {
             val manager = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
