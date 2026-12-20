@@ -663,7 +663,7 @@ class PhoneAutomationManager(
     private fun duplicateGuard(key: String): AutomationOutcome? {
         val now = System.currentTimeMillis()
         synchronized(this) {
-            if (lastConfirmedActionKey == key && now - lastConfirmedActionAtMs < 8_000L) {
+            if (lastConfirmedActionKey == key && now - lastConfirmedActionAtMs < 1_500L) {
                 return AutomationOutcome(false, "Duplicate action blocked. Please wait before repeating the same confirmed action.")
             }
             lastConfirmedActionKey = key
