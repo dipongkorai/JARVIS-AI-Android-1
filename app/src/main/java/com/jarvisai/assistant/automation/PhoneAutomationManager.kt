@@ -672,6 +672,11 @@ class PhoneAutomationManager(
         }
     }
 
+    private fun unresolvedContactFallback(raw: String): ContactMatch {
+        val normalized = ContactResolver.normalizeNumber(raw)
+        return ContactMatch(raw, normalized.ifBlank { raw })
+    }
+
     private fun requestWhatsAppCallConfirmation(target: String): AutomationOutcome {
         val raw = target.trim()
         if (raw.isBlank()) return AutomationOutcome(false, "WhatsApp call target is required.")
@@ -685,10 +690,14 @@ class PhoneAutomationManager(
                 val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
                 AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
             }
-            ContactLookupResult.PermissionMissing ->
-                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission or provide a phone number.")
-            ContactLookupResult.NotFound ->
-                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+            ContactLookupResult.PermissionMissing, ContactLookupResult.NotFound -> {
+                val fallback = unresolvedContactFallback(raw)
+                AutomationOutcome(
+                    success = true,
+                    message = "Confirmation required before opening a WhatsApp video call to ${fallback.displayName}. Contact lookup unavailable/unmatched; confirm the exact target.",
+                    pendingConfirmation = PendingSensitiveAction.WhatsAppVideoCall(fallback.number)
+                )
+            }
         }
     }
 
@@ -707,10 +716,14 @@ class PhoneAutomationManager(
                 val names = resolved.matches.joinToString { "${it.displayName} (${it.number})" }
                 AutomationOutcome(false, "Multiple contacts matched \"$raw\": $names. Please specify the exact number or full name.")
             }
-            ContactLookupResult.PermissionMissing ->
-                AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission or provide a phone number.")
-            ContactLookupResult.NotFound ->
-                AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+            ContactLookupResult.PermissionMissing, ContactLookupResult.NotFound -> {
+                val fallback = unresolvedContactFallback(raw)
+                AutomationOutcome(
+                    success = true,
+                    message = "Confirmation required before opening WhatsApp for ${fallback.displayName}. Contact lookup unavailable/unmatched; confirm the exact target.",
+                    pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(fallback.number, cleanBody)
+                )
+            }
         }
     }
 
