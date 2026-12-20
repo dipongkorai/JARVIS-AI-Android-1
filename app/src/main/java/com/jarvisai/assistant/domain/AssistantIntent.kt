@@ -188,11 +188,19 @@ object IntentParser {
                 if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None
                 else AssistantIntent.AccessibilityLongPressText(target)
             }
-            lower.startsWith("find ") || lower.startsWith("खोजो ") || lower.startsWith("ढूंढो ") ||
-                lower.startsWith("খুঁজে বের করো ") || lower.startsWith("খোঁজো ") -> {
+            lower.startsWith("find ") -> {
                 val query = raw.substringAfter(" ").trim()
-                    .removeSuffix(" on screen").removeSuffix(" on this screen")
-                    .removeSuffix(" স্ক্রিনে").removeSuffix(" इस स्क्रीन पर").trim()
+                    .removeSuffix(" on screen").removeSuffix(" on this screen").trim()
+                if (query.isNotBlank()) AssistantIntent.AccessibilityFindText(query) else AssistantIntent.None
+            }
+            lower.startsWith("খুঁজে বের করো ") || lower.startsWith("খোঁজো ") ||
+                lower.startsWith("ढूंढो ") || lower.startsWith("खोजो ") -> {
+                val query = when {
+                    lower.startsWith("খুঁজে বের করো ") -> raw.substringAfter("খুঁজে বের করো ")
+                    lower.startsWith("খোঁজো ") -> raw.substringAfter("খোঁজো ")
+                    lower.startsWith("ढूंढो ") -> raw.substringAfter("ढूंढो ")
+                    else -> raw.substringAfter("खोजो ")
+                }.removeSuffix(" স্ক্রিনে").removeSuffix(" इस स्क्रीन पर").trim()
                 if (query.isNotBlank()) AssistantIntent.AccessibilityFindText(query) else AssistantIntent.None
             }
             lower.startsWith("tap ") || lower.startsWith("press ") -> {

@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.BlurCircular
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.EditNote
@@ -56,6 +57,7 @@ val LauncherIconsByRoute: Map<String, ImageVector> = mapOf(
     JarvisRoutes.USER_MEMORY to Icons.Default.Psychology,
     JarvisRoutes.PERMISSION_DASHBOARD to Icons.Default.Security,
     JarvisRoutes.SERVICE_DIAGNOSTICS to Icons.Default.Build,
+    JarvisRoutes.QUICK_ACTIONS to Icons.Default.Bolt,
     JarvisRoutes.ABOUT to Icons.Default.Info
 )
 
