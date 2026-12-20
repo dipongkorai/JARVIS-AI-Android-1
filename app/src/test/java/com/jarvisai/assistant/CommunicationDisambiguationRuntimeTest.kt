@@ -3,7 +3,6 @@ package com.jarvisai.assistant
 import android.Manifest
 import android.app.Application
 import android.content.Context
-import android.database.MatrixCursor
 import android.provider.ContactsContract
 import androidx.test.core.app.ApplicationProvider
 import com.jarvisai.assistant.automation.DisambiguationActionKind
@@ -24,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.fakes.RoboCursor
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -45,14 +45,15 @@ class CommunicationDisambiguationRuntimeTest {
         manager = PhoneAutomationManager(context, AppSettingsStore(context), SilentLedger())
     }
 
-    private fun contactsCursor(vararg rows: Pair<String, String>): MatrixCursor {
-        val cursor = MatrixCursor(
-            arrayOf(
+    private fun contactsCursor(vararg rows: Pair<String, String>): RoboCursor {
+        val cursor = RoboCursor()
+        cursor.setColumnNames(
+            listOf(
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY,
                 ContactsContract.CommonDataKinds.Phone.NUMBER
             )
         )
-        rows.forEach { (name, number) -> cursor.addRow(arrayOf(name, number)) }
+        cursor.setResults(rows.map { (name, number) -> arrayOf<Any?>(name, number) }.toTypedArray())
         return cursor
     }
 
