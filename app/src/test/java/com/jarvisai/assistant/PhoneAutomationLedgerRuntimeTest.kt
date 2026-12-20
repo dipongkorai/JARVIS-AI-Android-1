@@ -405,6 +405,43 @@ class PhoneAutomationLedgerRuntimeTest {
     }
 
     @Test
+    fun disambiguationSelectionCreatesFreshBoundConfirmation() {
+        val request = com.jarvisai.assistant.automation.DisambiguationRequest(
+            actionKind = com.jarvisai.assistant.automation.DisambiguationActionKind.SMS,
+            query = "Rahul",
+            candidates = listOf(
+                com.jarvisai.assistant.automation.ContactCandidate("Rahul A", "+111"),
+                com.jarvisai.assistant.automation.ContactCandidate("Rahul B", "+222")
+            ),
+            messageBody = "hello"
+        )
+        val selected = request.candidates[1]
+        val outcome = manager.createPendingActionFromDisambiguation(request, selected)
+        val pending = outcome.pendingConfirmation as PendingSensitiveAction.Sms
+        assertEquals("+222", pending.recipient)
+        assertEquals("hello", pending.body)
+        assertTrue(pending.confirmationId.isNotBlank())
+
+        // Selected confirmation can be cancelled/executed only by that ID lifecycle.
+        manager.recordSensitiveCancellation(pending)
+        val afterCancel = manager.confirmPendingAction(pending)
+        assertFalse(afterCancel.success)
+        assertTrue(afterCancel.message.contains("cancelled", ignoreCase = true))
+    }
+
+    @Test
+    fun disambiguationSelectionUsesDifferentIdsPerSelection() {
+        val request = com.jarvisai.assistant.automation.DisambiguationRequest(
+            actionKind = com.jarvisai.assistant.automation.DisambiguationActionKind.CALL,
+            query = "Rahul",
+            candidates = listOf(com.jarvisai.assistant.automation.ContactCandidate("Rahul A", "+111"))
+        )
+        val a = manager.createPendingActionFromDisambiguation(request, request.candidates[0]).pendingConfirmation!!
+        val b = manager.createPendingActionFromDisambiguation(request, request.candidates[0]).pendingConfirmation!!
+        assertTrue(a.confirmationId != b.confirmationId)
+    }
+
+    @Test
     fun failingLedgerNeverThrowsOrChangesDeviceActionOutcomes() {
         val failingManager = PhoneAutomationManager(context, AppSettingsStore(context), FailingLedger())
 
