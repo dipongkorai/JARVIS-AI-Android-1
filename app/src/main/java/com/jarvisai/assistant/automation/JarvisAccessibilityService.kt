@@ -39,6 +39,19 @@ class JarvisAccessibilityService : AccessibilityService() {
         val pkg = event?.packageName?.toString().orEmpty()
         if (pkg.isNotBlank()) _foregroundPackage.value = pkg
 
+        // Screen-observation privacy guard: pause capture on protected screens.
+        if (pkg.isNotBlank()) {
+            val eventText = event?.text?.joinToString(" ").orEmpty()
+            val protectedApp = SensitiveScreenPolicy.isProtectedPackage(pkg)
+            val protectedWording = SensitiveScreenPolicy.containsSensitiveWording(eventText)
+            com.jarvisai.assistant.services.ScreenCaptureBus.setProtectedScreen(protectedApp || protectedWording)
+            if (protectedApp || protectedWording) {
+                com.jarvisai.assistant.services.ScreenCaptureBus.setState(ScreenCaptureState.PAUSED)
+            } else if (com.jarvisai.assistant.services.ScreenCaptureBus.state.value == ScreenCaptureState.PAUSED) {
+                com.jarvisai.assistant.services.ScreenCaptureBus.setState(ScreenCaptureState.CAPTURING)
+            }
+        }
+
         val draft = whatsappDraft ?: return
         if (pkg !in WHATSAPP_PACKAGES) return
         if (System.currentTimeMillis() - draft.startedAt > DRAFT_TIMEOUT_MS) {
@@ -195,6 +208,46 @@ class JarvisAccessibilityService : AccessibilityService() {
         if (texts.isEmpty()) return AccessibilityActionResult(false, "No visible non-sensitive text was found.")
         val joined = texts.take(maxItems).joinToString(" • ")
         return AccessibilityActionResult(true, joined)
+    }
+
+    /**
+     * Structured snapshot of the visible screen (S16.1/S16.2).
+     * Sensitive/password text is never copied into the model.
+     */
+    fun captureScreenModel(maxNodes: Int = 120): ScreenSnapshot? {
+        val root = rootInActiveWindow ?: return null
+        val pkg = root.packageName?.toString().orEmpty().ifBlank { _foregroundPackage.value }
+        val elements = mutableListOf<ScreenElement>()
+        fun visit(node: AccessibilityNodeInfo) {
+            if (elements.size >= maxNodes) return
+            val sensitive = node.isPassword || (node.isEditable && looksSensitive(node))
+            val rect = android.graphics.Rect()
+            node.getBoundsInScreen(rect)
+            val rawText = node.text?.toString()?.trim().orEmpty()
+            val rawDesc = node.contentDescription?.toString()?.trim().orEmpty()
+            val hide = sensitive || looksSensitiveText(rawText) || looksSensitiveText(rawDesc)
+            elements += ScreenElement(
+                text = if (hide) "" else rawText.take(120),
+                contentDescription = if (hide) "" else rawDesc.take(120),
+                className = node.className?.toString().orEmpty(),
+                viewId = node.viewIdResourceName.orEmpty(),
+                clickable = node.isClickable,
+                editable = node.isEditable,
+                password = sensitive,
+                left = rect.left,
+                top = rect.top,
+                right = rect.right,
+                bottom = rect.bottom
+            )
+            for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
+        }
+        visit(root)
+        return ScreenSnapshot(
+            packageName = pkg,
+            appLabel = foregroundAppLabel(),
+            elements = elements,
+            capturedAtMillis = System.currentTimeMillis()
+        )
     }
 
     fun scroll(forward: Boolean): AccessibilityActionResult {

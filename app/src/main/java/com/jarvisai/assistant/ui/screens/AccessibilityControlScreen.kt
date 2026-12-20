@@ -23,7 +23,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.jarvisai.assistant.automation.JarvisAccessibilityService
+import com.jarvisai.assistant.automation.ScreenCaptureCoordinator
+import com.jarvisai.assistant.automation.ScreenCaptureState
+import com.jarvisai.assistant.automation.SensitiveScreenPolicy
+import com.jarvisai.assistant.services.ScreenCaptureBus
 import com.jarvisai.assistant.permissions.PermissionDashboardHelper
 import com.jarvisai.assistant.ui.components.GlassCard
 import com.jarvisai.assistant.ui.theme.JarvisColors
@@ -57,6 +64,58 @@ fun AccessibilityControlScreen(onBack: () -> Unit) {
                 Text("Foreground app: ${if (foregroundPkg.isBlank()) "Unknown (waiting for accessibility event)" else foregroundPkg}", color = JarvisColors.TextSecondary, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { PermissionDashboardHelper.openAccessibilitySettings(context) }) { Text("Open Accessibility Settings") }
+            }
+
+            PremiumPanel {
+                PremiumSectionHeader("Screen observation", "MediaProjection requires your approval in the Android dialog every session.")
+                Spacer(Modifier.height(8.dp))
+                val captureState by ScreenCaptureBus.state.collectAsState()
+                val recognizedText by ScreenCaptureBus.latestText.collectAsState()
+                val protectedScreen by ScreenCaptureBus.protectedScreen.collectAsState()
+                val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
+                    val data = activityResult.data
+                    if (activityResult.resultCode == Activity.RESULT_OK && data != null) {
+                        ScreenCaptureCoordinator.start(context, activityResult.resultCode, data)
+                        result = "Screen observation approved by user."
+                    } else {
+                        result = "Screen observation consent was not granted."
+                    }
+                }
+                StatusPill(captureState.name, captureState == ScreenCaptureState.CAPTURING)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (protectedScreen) "Protected screen detected: observation paused (banking/payment/password/OTP)."
+                    else "Only recognized text is kept on device; screen images are discarded.",
+                    color = JarvisColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { consentLauncher.launch(ScreenCaptureCoordinator.createConsentIntent(context)) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Start observation") }
+                    OutlinedButton(
+                        onClick = {
+                            ScreenCaptureCoordinator.stop(context)
+                            result = "Screen observation stopped."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Stop") }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
+                    val snapshot = JarvisAccessibilityService.instance?.captureScreenModel()
+                    result = when {
+                        snapshot == null -> "Accessibility service not connected or no active window."
+                        else -> SensitiveScreenPolicy.protectionReason(snapshot)
+                            ?: snapshot.summarize()
+                    }
+                }) { Text("Understand current screen") }
+                if (recognizedText.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Screen text (on device): ${recognizedText.take(400)}", color = JarvisColors.TextPrimary, fontSize = 11.sp)
+                }
             }
 
             PremiumPanel {
