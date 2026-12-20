@@ -131,6 +131,81 @@ class TaskAutomationRunnerTest {
     }
 
     @Test
+    fun unexpectedAppTransitionStopsForReplan() = runBlocking {
+        val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
+        val after = ScreenSnapshot("com.other", "Other", listOf(ScreenElement(text = "Home")), 2L)
+        var calls = 0
+        val runner = TaskAutomationRunner(stopBeforeSensitive = false, captureSnapshot = { if (calls++ == 0) before else after }) {
+            AutomationOutcome(true, "dispatched")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.AccessibilityTapText("Inbox"), AssistantIntent.IncreaseVolume))
+
+        assertTrue(result.requiresReplan)
+        assertFalse(result.completed)
+        assertEquals(1, result.steps.size)
+        assertTrue(result.statusMessage.contains("re-planned", ignoreCase = true) || result.statusMessage.contains("re-plan", ignoreCase = true))
+    }
+
+    @Test
+    fun explicitAppLaunchMayChangePackage() = runBlocking {
+        val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Home")), 1L)
+        val after = ScreenSnapshot("com.youtube", "YouTube", listOf(ScreenElement(text = "Search")), 2L)
+        var calls = 0
+        val runner = TaskAutomationRunner(stopBeforeSensitive = false, captureSnapshot = { if (calls++ == 0) before else after }) {
+            AutomationOutcome(true, "opened")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.LaunchAppByName("YouTube")))
+
+        assertFalse(result.requiresReplan)
+        assertTrue(result.completed)
+    }
+
+    @Test
+    fun secondTaskWhileRunningIsRejected() = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val runner = TaskAutomationRunner { _ ->
+            entered.countDown()
+            release.await()
+            AutomationOutcome(true, "ok")
+        }
+        val first = launch(Dispatchers.Default) { runner.run(listOf(AssistantIntent.IncreaseVolume)) }
+        assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val second = runner.run(listOf(AssistantIntent.OpenYouTube))
+        release.countDown()
+        first.join()
+
+        assertFalse(second.completed)
+        assertTrue(second.statusMessage.contains("already running", ignoreCase = true))
+    }
+
+    @Test
+    fun accessibilityInterruptionFallsBackToUnverifiedExecution() = runBlocking {
+        val runner = TaskAutomationRunner(captureSnapshot = { null }) { AutomationOutcome(true, "ok") }
+        val result = runner.run(listOf(AssistantIntent.IncreaseVolume))
+        assertTrue(result.completed)
+        assertEquals(StepVerification.NOT_APPLICABLE, result.steps.single().verification)
+    }
+
+    @Test
+    fun restartedProcessHasNoTaskStateAndNeverResumesAutomatically() = runBlocking {
+        val old = TaskAutomationRunner { AutomationOutcome(true, "ok") }
+        old.run(listOf(AssistantIntent.IncreaseVolume))
+        assertEquals(1, old.historySnapshot().size)
+
+        // New instance == new process: nothing to resume, no silent replay.
+        val restarted = TaskAutomationRunner { AutomationOutcome(true, "ok") }
+        assertTrue(restarted.historySnapshot().isEmpty())
+        assertEquals(null, restarted.progress.value)
+
+        val fresh = restarted.run(listOf(AssistantIntent.OpenYouTube))
+        assertTrue(fresh.completed)
+        assertEquals(1, fresh.steps.size)
+    }
+
+    @Test
     fun completesWhenAllStepsSucceed() = runBlocking {
         val runner = TaskAutomationRunner { AutomationOutcome(true, "ok") }
         val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.OpenYouTube))

@@ -27,7 +27,9 @@ data class TaskRunResult(
     val stoppedForFailure: Boolean,
     val cancelled: Boolean = false,
     val timedOut: Boolean = false,
-    val statusMessage: String = ""
+    val statusMessage: String = "",
+    /** The foreground app changed unexpectedly; re-plan before doing anything else. */
+    val requiresReplan: Boolean = false
 )
 
 /**
@@ -133,18 +135,29 @@ class TaskAutomationRunner(
             }
 
             val outcome = execute(intent)
-            val verification = if (before == null) {
-                StepVerification.NOT_APPLICABLE
-            } else {
-                val after = captureSnapshot?.invoke()
-                if (after != null && ScreenTargetResolver.changedSince(before, after)) {
-                    StepVerification.VERIFIED
-                } else {
-                    StepVerification.UNVERIFIED
-                }
+            // One fresh observation after the action, reused for verification and transition checks.
+            val after = if (before != null) captureSnapshot?.invoke() else null
+            val verification = when {
+                before == null -> StepVerification.NOT_APPLICABLE
+                after != null && ScreenTargetResolver.changedSince(before, after) -> StepVerification.VERIFIED
+                else -> StepVerification.UNVERIFIED
             }
             results += TaskStepResult(index, intent, outcome, verification = verification)
             onLifecycle("task_step", outcome.success)
+
+            // Unexpected app transition: never continue a plan built for another screen.
+            val afterPackage = after?.packageName
+            if (before != null && afterPackage != null &&
+                afterPackage != before.packageName &&
+                intent !is AssistantIntent.LaunchAppByName
+            ) {
+                result = result.copy(
+                    stoppedForFailure = true,
+                    requiresReplan = true,
+                    statusMessage = "The foreground app changed from ${before.packageName} to $afterPackage. I stopped so the task can be re-planned for the new screen."
+                )
+                break
+            }
             if (outcome.pendingConfirmation != null || outcome.disambiguation != null) {
                 result = result.copy(stoppedForConfirmation = true, statusMessage = outcome.message)
                 break
