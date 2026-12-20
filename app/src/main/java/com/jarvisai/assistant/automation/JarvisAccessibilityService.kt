@@ -278,7 +278,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             return AccessibilityActionResult(false, "Blocked: $it")
         }
         val verb = if (longPress) "long-press" else "tap"
-        when (val target = ScreenTargetResolver.resolve(before, query)) {
+        return when (val target = ScreenTargetResolver.resolve(before, query)) {
             is ScreenTargetResult.Unique -> {
                 val node = findNodeForElement(root, target.element)
                     ?: return AccessibilityActionResult(false, "Target \"$query\" moved or disappeared before $verb. Nothing was done.")
