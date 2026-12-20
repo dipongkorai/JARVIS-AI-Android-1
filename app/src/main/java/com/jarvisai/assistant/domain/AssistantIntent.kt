@@ -46,6 +46,7 @@ sealed interface AssistantIntent {
     data object OpenInstagramReels : AssistantIntent
     data class WhatsAppVideoCallConfirm(val target: String) : AssistantIntent
     data class WhatsAppMessageConfirm(val target: String, val body: String) : AssistantIntent
+    data class EmailConfirm(val to: String, val subject: String, val body: String) : AssistantIntent
     data class SetAlarm(
         val triggerAtMillis: Long,
         val label: String,
@@ -189,6 +190,15 @@ object IntentParser {
                 val target = raw.removeSuffix(" চাপ দাও").removeSuffix(" এ চাপ দাও").removeSuffix(" বাটনে চাপ দাও")
                     .removeSuffix(" বাটনে").removeSuffix(" বাটন").trim()
                 if (target.isNotBlank()) AssistantIntent.AccessibilityTapText(target) else AssistantIntent.None
+            }
+
+            // Email (explicit compose intent only; never claims sent)
+            lower.startsWith("email to ") || lower.startsWith("send email to ") || lower.startsWith("compose email to ") -> {
+                val rest = raw.substringAfter(" to ", "").trim()
+                val to = rest.substringBefore(" subject ").substringBefore(" body ").trim()
+                val subject = if (" subject " in lower) raw.substringAfter(" subject ", "", ignoreCase = true).substringBefore(" body ", "", ignoreCase = true).trim() else ""
+                val body = if (" body " in lower) raw.substringAfter(" body ", "", ignoreCase = true).trim() else ""
+                if (to.isNotBlank()) AssistantIntent.EmailConfirm(to = to, subject = subject, body = body) else AssistantIntent.None
             }
 
             // Scanners & Notes

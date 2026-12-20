@@ -415,6 +415,7 @@ class ChatViewModel(
                                         is AssistantIntent.AccessibilityTapText -> PendingSensitiveAction.AccessibilityTap(intent.target)
                                         is AssistantIntent.AccessibilityTypeText -> PendingSensitiveAction.AccessibilityType(intent.text.take(40), intent.text)
                                         is AssistantIntent.AccessibilityLongPressText -> PendingSensitiveAction.AccessibilityLongPress(intent.target)
+                                        is AssistantIntent.EmailConfirm -> PendingSensitiveAction.Email(intent.to, intent.subject, intent.body)
                                         else -> null
                                     }
                                     if (pending != null) {
@@ -972,6 +973,8 @@ class ChatViewModel(
                 automationManager.executeConfirmedAccessibilityType(pending.text)
             is PendingSensitiveAction.AccessibilityLongPress ->
                 automationManager.executeConfirmedAccessibilityLongPress(pending.target)
+            is PendingSensitiveAction.Email ->
+                automationManager.executeConfirmedEmail(pending.to, pending.subject, pending.body)
         }
         _uiState.value = _uiState.value.copy(
             pendingSensitiveAction = null,
@@ -1758,6 +1761,8 @@ class AutomationViewModel(
                 automationManager.executeConfirmedAccessibilityType(action.text)
             is PendingSensitiveAction.AccessibilityLongPress ->
                 automationManager.executeConfirmedAccessibilityLongPress(action.target)
+            is PendingSensitiveAction.Email ->
+                automationManager.executeConfirmedEmail(action.to, action.subject, action.body)
         }
     }
 

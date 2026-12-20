@@ -28,6 +28,7 @@ object DeviceActionPolicy {
         is AssistantIntent.SendSmsConfirm,
         is AssistantIntent.WhatsAppVideoCallConfirm,
         is AssistantIntent.WhatsAppMessageConfirm,
+        is AssistantIntent.EmailConfirm,
         is AssistantIntent.AccessibilityTapText,
         is AssistantIntent.AccessibilityTypeText,
         is AssistantIntent.AccessibilityLongPressText -> DeviceActionDisposition.REQUIRES_CONFIRMATION

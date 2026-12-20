@@ -132,6 +132,7 @@ class IntentParserTest {
         assertEquals(AssistantIntent.AccessibilitySwipe("left"), IntentParser.parse("swipe left"))
         assertEquals(AssistantIntent.AccessibilitySwipe("down"), IntentParser.parse("নিচে সোয়াইপ করো"))
         assertEquals(AssistantIntent.AccessibilityLongPressText("Search"), IntentParser.parse("long press Search"))
+        assertEquals(AssistantIntent.EmailConfirm("test@example.com", "Hello", "Body"), IntentParser.parse("email to test@example.com subject Hello body Body"))
     }
 
     @Test

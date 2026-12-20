@@ -62,6 +62,7 @@ sealed interface PendingSensitiveAction {
     data class AccessibilityTap(val target: String) : PendingSensitiveAction
     data class AccessibilityType(val textPreview: String, val text: String) : PendingSensitiveAction
     data class AccessibilityLongPress(val target: String) : PendingSensitiveAction
+    data class Email(val to: String, val subject: String, val body: String) : PendingSensitiveAction
 }
 
 class PhoneAutomationManager(
@@ -193,6 +194,11 @@ class PhoneAutomationManager(
                 success = true,
                 message = "Review the recipient and message before preparing the WhatsApp draft.",
                 pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(intent.target, intent.body)
+            )
+            is AssistantIntent.EmailConfirm -> AutomationOutcome(
+                success = true,
+                message = "Confirmation required before opening email composer to ${intent.to}.",
+                pendingConfirmation = PendingSensitiveAction.Email(intent.to, intent.subject, intent.body)
             )
             AssistantIntent.TakeScreenshot -> triggerAccessibilityScreenshot()
             AssistantIntent.OpenPowerMenu -> triggerAccessibilityPowerMenu()
@@ -699,6 +705,37 @@ class PhoneAutomationManager(
 
     /** Opens WhatsApp and fills a draft after the user has reviewed the exact recipient and text.
      * JARVIS deliberately leaves the final Send action to the user inside WhatsApp. */
+    fun executeConfirmedEmail(to: String, subject: String, body: String): AutomationOutcome {
+        val outcome = executeConfirmedEmailCore(to, subject, body)
+        return recorded(
+            ActionLedgerPolicy.eventForConfirmedAction(
+                PendingSensitiveAction.Email(to, subject, body),
+                outcome.success
+            ),
+            outcome
+        )
+    }
+
+    private fun executeConfirmedEmailCore(to: String, subject: String, body: String): AutomationOutcome {
+        val cleanTo = to.trim()
+        val cleanSubject = subject.trim().take(200)
+        val cleanBody = body.trim().take(4000)
+        if (cleanTo.isBlank()) return AutomationOutcome(false, "Email recipient is required.")
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:${Uri.encode(cleanTo)}")
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(cleanTo))
+            putExtra(Intent.EXTRA_SUBJECT, cleanSubject)
+            putExtra(Intent.EXTRA_TEXT, cleanBody)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(Intent.createChooser(intent, "Send email").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            AutomationOutcome(true, "Opened email composer for $cleanTo. Review and send from your email app (JARVIS did not send it).")
+        }.getOrElse { err ->
+            AutomationOutcome(false, "Could not open an email app: ${err.message ?: "no email app available"}")
+        }
+    }
+
     fun executeConfirmedWhatsAppMessage(target: String, body: String): AutomationOutcome {
         val outcome = executeConfirmedWhatsAppMessageCore(target, body)
         return recorded(

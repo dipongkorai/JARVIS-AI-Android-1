@@ -473,6 +473,8 @@ fun SensitiveActionDialog(
             "Confirm Accessibility Typing" to "JARVIS will type this text into the currently focused non-sensitive field:\n\n\"${action.textPreview}\"\n\nSensitive/password fields are blocked."
         is PendingSensitiveAction.AccessibilityLongPress ->
             "Confirm Accessibility Long Press" to "JARVIS will long-press the visible element matching \"${action.target}\" in the current app. Only confirm if this is the intended target."
+        is PendingSensitiveAction.Email ->
+            "Confirm Email Composer" to "Open email composer to \"${action.to}\"?\n\nSubject: ${action.subject}\n\n${action.body}\n\nJARVIS will open the composer only; it will not send the email."
     }
     AlertDialog(
         onDismissRequest = onDismiss,

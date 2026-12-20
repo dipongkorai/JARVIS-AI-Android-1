@@ -267,6 +267,7 @@ object ActionLedgerPolicy {
         is AssistantIntent.SendSmsConfirm -> "sms_request"
         is AssistantIntent.WhatsAppVideoCallConfirm -> "whatsapp_video_call_request"
         is AssistantIntent.WhatsAppMessageConfirm -> "whatsapp_message_request"
+        is AssistantIntent.EmailConfirm -> "email_request"
         is AssistantIntent.SetAlarm -> "set_alarm"
         AssistantIntent.EnableBackgroundMode -> "enable_background_mode"
         AssistantIntent.DisableBackgroundMode -> "disable_background_mode"
@@ -281,6 +282,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.AccessibilityTap -> "accessibility_tap_request"
         is PendingSensitiveAction.AccessibilityType -> "accessibility_type_request"
         is PendingSensitiveAction.AccessibilityLongPress -> "accessibility_long_press_request"
+        is PendingSensitiveAction.Email -> "email_request"
     }
 
     private fun confirmedActionId(action: PendingSensitiveAction): String = when (action) {
@@ -291,6 +293,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.AccessibilityTap -> "confirmed_accessibility_tap"
         is PendingSensitiveAction.AccessibilityType -> "confirmed_accessibility_type"
         is PendingSensitiveAction.AccessibilityLongPress -> "confirmed_accessibility_long_press"
+        is PendingSensitiveAction.Email -> "confirmed_email"
     }
 
     private fun cancelledActionId(action: PendingSensitiveAction): String = when (action) {
@@ -301,6 +304,7 @@ object ActionLedgerPolicy {
         is PendingSensitiveAction.AccessibilityTap -> "cancelled_accessibility_tap"
         is PendingSensitiveAction.AccessibilityType -> "cancelled_accessibility_type"
         is PendingSensitiveAction.AccessibilityLongPress -> "cancelled_accessibility_long_press"
+        is PendingSensitiveAction.Email -> "cancelled_email"
     }
 
     /** One event for an actual intent attempt, including pending requests. */

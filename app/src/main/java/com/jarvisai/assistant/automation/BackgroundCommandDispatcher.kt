@@ -178,6 +178,7 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.AccessibilityTap -> "accessibility_tap"
             is PendingSensitiveAction.AccessibilityType -> "accessibility_type"
             is PendingSensitiveAction.AccessibilityLongPress -> "accessibility_long_press"
+            is PendingSensitiveAction.Email -> "email"
         }
         val target = when (action) {
             is PendingSensitiveAction.Call -> action.target
@@ -187,11 +188,15 @@ class BackgroundCommandDispatcher(
             is PendingSensitiveAction.AccessibilityTap -> action.target
             is PendingSensitiveAction.AccessibilityType -> action.textPreview
             is PendingSensitiveAction.AccessibilityLongPress -> action.target
+            is PendingSensitiveAction.Email -> action.to
         }
         val body = when (action) {
             is PendingSensitiveAction.Sms -> action.body
             is PendingSensitiveAction.WhatsAppMessage -> action.body
             is PendingSensitiveAction.AccessibilityType -> action.text
+            is PendingSensitiveAction.Email -> "Subject: ${action.subject}
+
+${action.body}"
             else -> ""
         }
         putExtra(MainActivity.EXTRA_PENDING_ACTION_KIND, kind)
@@ -223,6 +228,7 @@ class BackgroundCommandDispatcher(
         is AssistantIntent.SendSmsConfirm -> "send a text message"
         is AssistantIntent.WhatsAppVideoCallConfirm -> "open a WhatsApp call"
         is AssistantIntent.WhatsAppMessageConfirm -> "prepare a WhatsApp message"
+        is AssistantIntent.EmailConfirm -> "prepare an email"
         AssistantIntent.TakeScreenshot -> "take screenshot"
         AssistantIntent.OpenPowerMenu -> "open power menu"
         AssistantIntent.AccessibilityScrollDown -> "scroll down"
