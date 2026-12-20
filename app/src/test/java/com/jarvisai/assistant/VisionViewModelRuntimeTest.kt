@@ -79,6 +79,16 @@ class VisionViewModelRuntimeTest {
 
     private fun bitmap(): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
 
+    /** Settings reads hop to the DataStore IO dispatcher, so wait briefly for the state update. */
+    private fun awaitState(timeoutMs: Long = 5_000, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return true
+            Thread.sleep(10)
+        }
+        return condition()
+    }
+
     @Test
     fun nullImageIsRejectedBeforeAnyProviderCall() = runBlocking {
         viewModel.requestCloudAnalysis(null)
@@ -91,16 +101,15 @@ class VisionViewModelRuntimeTest {
     @Test
     fun cloudAnalysisRequiresExplicitConsentByDefault() = runBlocking {
         viewModel.requestCloudAnalysis(bitmap())
-        val state = viewModel.cloudState.value
-        assertTrue("Consent prompt must be shown", state.consentPromptVisible)
-        assertFalse(state.isAnalyzing)
+        assertTrue("Consent prompt must be shown", awaitState { viewModel.cloudState.value.consentPromptVisible })
+        assertFalse(viewModel.cloudState.value.isAnalyzing)
         coVerify(exactly = 0) { llm.analyzeImageWithVisionModel(any(), any(), any(), any()) }
     }
 
     @Test
     fun dismissingConsentKeepsAnalysisBlocked() {
         viewModel.requestCloudAnalysis(bitmap())
-        assertTrue(viewModel.cloudState.value.consentPromptVisible)
+        assertTrue(awaitState { viewModel.cloudState.value.consentPromptVisible })
         viewModel.dismissCloudConsent()
         assertFalse(viewModel.cloudState.value.consentPromptVisible)
         assertFalse(viewModel.cloudState.value.isAnalyzing)
@@ -109,6 +118,7 @@ class VisionViewModelRuntimeTest {
     @Test
     fun clearResultsResetsVisibleCloudState() {
         viewModel.requestCloudAnalysis(bitmap())
+        assertTrue(awaitState { viewModel.cloudState.value.consentPromptVisible })
         viewModel.clearResults()
         assertFalse(viewModel.cloudState.value.consentPromptVisible)
         assertFalse(viewModel.cloudState.value.isAnalyzing)
@@ -116,7 +126,7 @@ class VisionViewModelRuntimeTest {
 
     @Test
     fun localVisionEventIsRecordedPrivately() {
-        viewModel.recordLocalVisionEvent("ocr", true)
+        viewModel.recordLocalVisionEvent("open_ocr_scanner", true)
         verify { ledger.record(any()) }
     }
 }
