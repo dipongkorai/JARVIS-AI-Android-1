@@ -259,35 +259,60 @@ class JarvisAccessibilityService : AccessibilityService() {
         return AccessibilityActionResult(ok, if (ok) "Scrolled ${if (forward) "down/forward" else "up/backward"}." else "Scroll action was not accepted.")
     }
 
-    fun tapByText(query: String): AccessibilityActionResult {
-        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available.")
-        val q = query.trim().lowercase()
-        if (q.isBlank()) return AccessibilityActionResult(false, "No target text was provided.")
-        val matches = findNodes(root) { node ->
-            val label = "${node.text ?: ""} ${node.contentDescription ?: ""}".trim().lowercase()
-            label.isNotBlank() && q in label && !looksSensitive(node)
+    fun tapByText(query: String): AccessibilityActionResult =
+        actOnResolvedTarget(query, longPress = false)
+
+    fun longPressByText(query: String): AccessibilityActionResult =
+        actOnResolvedTarget(query, longPress = true)
+
+    /**
+     * Revalidates the target on a fresh snapshot, never guesses between matches,
+     * blocks sensitive screens, and verifies the result with a second snapshot.
+     */
+    private fun actOnResolvedTarget(query: String, longPress: Boolean): AccessibilityActionResult {
+        val root = rootInActiveWindow
+            ?: return AccessibilityActionResult(false, "No active window is available.")
+        val before = captureScreenModel()
+            ?: return AccessibilityActionResult(false, "Could not read the current screen.")
+        SensitiveScreenPolicy.protectionReason(before)?.let {
+            return AccessibilityActionResult(false, "Blocked: $it")
         }
-        if (matches.isEmpty()) return AccessibilityActionResult(false, "No matching visible element found for \"$query\".")
-        if (matches.size > 5) return AccessibilityActionResult(false, "Multiple possible targets matched \"$query\". Please be more specific.")
-        val node = matches.first()
-        val ok = clickNodeOrParent(node)
-        return AccessibilityActionResult(ok, if (ok) "Tapped \"$query\"." else "Found \"$query\" but tap action was not accepted.")
+        val verb = if (longPress) "long-press" else "tap"
+        when (val target = ScreenTargetResolver.resolve(before, query)) {
+            is ScreenTargetResult.Unique -> {
+                val node = findNodeForElement(root, target.element)
+                    ?: return AccessibilityActionResult(false, "Target \"$query\" moved or disappeared before $verb. Nothing was done.")
+                val accepted = if (longPress) longPressNodeOrParent(node) else clickNodeOrParent(node)
+                if (!accepted) {
+                    return AccessibilityActionResult(false, "Found \"$query\" but the $verb action was not accepted.")
+                }
+                val after = captureScreenModel()
+                val changed = after != null && ScreenTargetResolver.changedSince(before, after)
+                return AccessibilityActionResult(
+                    true,
+                    if (changed) "Tapped \"$query\" and the screen updated."
+                    else "Tapped \"$query\". The screen looks unchanged, so the outcome is unverified."
+                )
+            }
+            is ScreenTargetResult.Ambiguous -> {
+                val labels = target.candidates.map { it.label.ifBlank { it.className } }.joinToString(", ")
+                AccessibilityActionResult(false, "Multiple matches for \"$query\": $labels. Please be more specific.")
+            }
+            ScreenTargetResult.NotFound ->
+                AccessibilityActionResult(false, "No matching visible element found for \"$query\".")
+            is ScreenTargetResult.Blocked ->
+                AccessibilityActionResult(false, "Blocked: ${target.reason}")
+        }
     }
 
-    fun longPressByText(query: String): AccessibilityActionResult {
-        val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available.")
-        val q = query.trim().lowercase()
-        if (q.isBlank()) return AccessibilityActionResult(false, "No target text was provided.")
-        val matches = findNodes(root) { node ->
-            val label = "${node.text ?: ""} ${node.contentDescription ?: ""}".trim().lowercase()
-            label.isNotBlank() && q in label && !looksSensitive(node)
-        }
-        if (matches.isEmpty()) return AccessibilityActionResult(false, "No matching visible element found for \"$query\".")
-        if (matches.size > 5) return AccessibilityActionResult(false, "Multiple possible targets matched \"$query\". Please be more specific.")
-        val node = matches.first()
-        val ok = longPressNodeOrParent(node)
-        return AccessibilityActionResult(ok, if (ok) "Long-pressed \"$query\"." else "Found \"$query\" but long-press action was not accepted.")
-    }
+    private fun findNodeForElement(root: AccessibilityNodeInfo, element: ScreenElement): AccessibilityNodeInfo? =
+        findNodes(root) { node ->
+            val rect = android.graphics.Rect()
+            node.getBoundsInScreen(rect)
+            rect.left == element.left && rect.top == element.top &&
+                "${node.text ?: ""} ${node.contentDescription ?: ""}".trim() ==
+                "${element.text} ${element.contentDescription}".trim()
+        }.firstOrNull()
 
     fun swipe(direction: String): AccessibilityActionResult {
         val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available.")

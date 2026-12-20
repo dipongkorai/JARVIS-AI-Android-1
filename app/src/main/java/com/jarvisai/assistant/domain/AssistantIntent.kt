@@ -178,7 +178,8 @@ object IntentParser {
                 val text = raw.substringAfter(":").trim()
                 if (text.isNotBlank()) AssistantIntent.AccessibilityTypeText(text) else AssistantIntent.None
             }
-            lower.startsWith("long press ") || lower.startsWith("লং প্রেস ") || lower.startsWith("দীর্ঘ চাপ ") -> {
+            lower.startsWith("long press ") || lower.startsWith("লং প্রেস ") || lower.startsWith("দীর্ঘ চাপ ") ||
+                lower.startsWith("लॉन्ग प्रेस ") || lower.startsWith("लंबा दबाओ ") -> {
                 val target = raw.substringAfter(" ").substringAfter(" ").trim()
                     .removeSuffix(" button").removeSuffix(" বাটনে").removeSuffix(" বাটন").trim()
                 val t = target.lowercase()
@@ -186,8 +187,17 @@ object IntentParser {
                 if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None
                 else AssistantIntent.AccessibilityLongPressText(target)
             }
-            lower.startsWith("tap ") || lower.startsWith("press ") || lower.startsWith("চাপ দাও ") || lower.startsWith("ট্যাপ করো ") -> {
+            lower.startsWith("tap ") || lower.startsWith("press ") -> {
                 val target = raw.substringAfter(" ").trim()
+                    .removeSuffix(" button").trim()
+                val t = target.lowercase()
+                val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")
+                if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None
+                else AssistantIntent.AccessibilityTapText(target)
+            }
+            lower.startsWith("চাপ দাও ") || lower.startsWith("ট্যাপ করো ") ||
+                lower.startsWith("टैप करो ") || lower.startsWith("क्लिक करो ") -> {
+                val target = raw.substringAfter(" ").substringAfter(" ").trim()
                     .removeSuffix(" button").removeSuffix(" বাটনে").removeSuffix(" বাটন").trim()
                 val t = target.lowercase()
                 val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")

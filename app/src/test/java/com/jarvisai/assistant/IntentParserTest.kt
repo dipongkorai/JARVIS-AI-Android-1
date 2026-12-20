@@ -170,6 +170,12 @@ class IntentParserTest {
         // Malformed / incomplete commands are rejected instead of guessing
         assertEquals(AssistantIntent.None, IntentParser.parse("send sms to : hello"))
         assertEquals(AssistantIntent.None, IntentParser.parse("email to : subject nothing"))
+        // Hindi screen commands
+        assertEquals(AssistantIntent.AccessibilityTapText("Search"), IntentParser.parse("टैप करो Search"))
+        assertEquals(AssistantIntent.AccessibilityTapText("Search"), IntentParser.parse("क्लिक करो Search"))
+        assertEquals(AssistantIntent.AccessibilityLongPressText("Search"), IntentParser.parse("लॉन्ग प्रेस Search"))
+        assertEquals(AssistantIntent.AccessibilityReadScreen, IntentParser.parse("स्क्रीन पढ़ो"))
+        assertEquals(AssistantIntent.AccessibilityScrollDown, IntentParser.parse("नीचे स्क्रॉल करो"))
     }
 
     @Test
