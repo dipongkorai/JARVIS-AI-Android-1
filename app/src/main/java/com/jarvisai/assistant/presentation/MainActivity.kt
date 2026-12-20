@@ -301,6 +301,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        composable(JarvisRoutes.SCREEN_VISION) {
+                            ScreenVisionScreen(
+                                automationViewModel = automationVm,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
                         composable(JarvisRoutes.ACCESSIBILITY_CONTROL) {
                             AccessibilityControlScreen(
                                 onBack = { navController.popBackStack() }

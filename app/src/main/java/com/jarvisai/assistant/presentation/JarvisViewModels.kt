@@ -1748,6 +1748,8 @@ class AutomationViewModel(
     )
     /** Live multi-step task progress (real execution state, not a fake animation). */
     val taskProgress = taskRunner.progress
+    /** True only while a task is actually executing. */
+    val taskRunning = taskRunner.isRunning
 
     fun runTask(commandText: String) {
         val text = commandText.trim()

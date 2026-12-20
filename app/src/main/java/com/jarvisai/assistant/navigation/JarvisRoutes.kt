@@ -30,5 +30,6 @@ object JarvisRoutes {
     const val AUTOMATION_HISTORY = "automation_history"
     const val PHONE_CONTROL_CENTER = "phone_control_center"
     const val ACCESSIBILITY_CONTROL = "accessibility_control"
+    const val SCREEN_VISION = "screen_vision"
     const val ABOUT = "about"
 }

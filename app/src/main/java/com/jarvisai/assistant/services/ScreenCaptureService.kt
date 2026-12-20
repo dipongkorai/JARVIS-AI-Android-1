@@ -72,6 +72,7 @@ class ScreenCaptureService : Service() {
                 @Suppress("DEPRECATION")
                 val data = intent.getParcelableExtra<Intent>(EXTRA_DATA)
                 if (resultCode != Activity.RESULT_OK || data == null) {
+                    ScreenCaptureBus.setError("Screen capture consent was not granted.")
                     ScreenCaptureBus.setState(ScreenCaptureState.IDLE)
                     stopSelfSafely()
                     return START_NOT_STICKY
@@ -101,6 +102,7 @@ class ScreenCaptureService : Service() {
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = runCatching { manager.getMediaProjection(resultCode, data) }.getOrNull()
         if (projection == null) {
+            ScreenCaptureBus.setError("Could not start screen capture. Please approve the screen-capture dialog again.")
             ScreenCaptureBus.setState(ScreenCaptureState.IDLE)
             stopSelfSafely()
             return

@@ -1635,6 +1635,7 @@ fun jarvisLauncherTileSpecs(): List<LauncherTileSpec> = listOf(
     LauncherTileSpec("Floating Orb", "System-wide overlay HUD", JarvisRoutes.HOLOGRAPHIC_ORB, JarvisColors.NeonCyan),
     LauncherTileSpec("Automation", "Device controls & actions", JarvisRoutes.PHONE_AUTOMATION, JarvisColors.ModuleAutomation),
     LauncherTileSpec("Phone Control Center", "Real device controls & safe actions", JarvisRoutes.PHONE_CONTROL_CENTER, JarvisColors.ModuleAutomation),
+    LauncherTileSpec("Screen Vision", "Consent-based observation, OCR & screen tasks", JarvisRoutes.SCREEN_VISION, JarvisColors.ModuleVision),
     LauncherTileSpec("Screen Agent & Accessibility", "Screen understanding, verified taps & screen observation", JarvisRoutes.ACCESSIBILITY_CONTROL, JarvisColors.ModuleAutomation),
     LauncherTileSpec("Floating Assistant", "Orb quick actions, screen observation controls", JarvisRoutes.QUICK_ACTIONS, JarvisColors.NeonCyan),
     LauncherTileSpec("Automation History", "Real action & confirmation audit history", JarvisRoutes.AUTOMATION_HISTORY, JarvisColors.ModuleVision),

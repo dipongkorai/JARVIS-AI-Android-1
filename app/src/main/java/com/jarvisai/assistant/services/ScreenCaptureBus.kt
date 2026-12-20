@@ -23,6 +23,9 @@ object ScreenCaptureBus {
     private val _lastFrameAtMillis = MutableStateFlow(0L)
     val lastFrameAtMillis: StateFlow<Long> = _lastFrameAtMillis.asStateFlow()
 
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
     fun setState(value: ScreenCaptureState) {
         _state.value = value
     }
@@ -36,10 +39,20 @@ object ScreenCaptureBus {
         _protectedScreen.value = value
     }
 
+    fun setError(message: String?) {
+        _error.value = message
+    }
+
+    fun clearRecognizedText() {
+        _latestText.value = ""
+        _lastFrameAtMillis.value = 0L
+    }
+
     fun reset() {
         _state.value = ScreenCaptureState.IDLE
         _latestText.value = ""
         _protectedScreen.value = false
         _lastFrameAtMillis.value = 0L
+        _error.value = null
     }
 }

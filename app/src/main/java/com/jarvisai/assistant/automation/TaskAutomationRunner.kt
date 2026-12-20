@@ -54,6 +54,9 @@ class TaskAutomationRunner(
     private val _progress = MutableStateFlow<TaskRunResult?>(null)
     /** Live progress of the current/last task, for UI state. */
     val progress: StateFlow<TaskRunResult?> = _progress.asStateFlow()
+    private val _isRunning = MutableStateFlow(false)
+    /** True only while a task is actually executing. */
+    val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
     @Volatile private var startedAt: Long = 0L
     private val history = mutableListOf<TaskRunResult>()
 
@@ -82,6 +85,7 @@ class TaskAutomationRunner(
             state = State.RUNNING
             startedAt = clock()
         }
+        _isRunning.value = true
         onLifecycle("task_started", true)
 
         val results = mutableListOf<TaskStepResult>()
@@ -145,6 +149,7 @@ class TaskAutomationRunner(
                 result = result.copy(stoppedForFailure = true, statusMessage = outcome.message)
                 break
             }
+            _progress.value = result.copy(steps = results.toList())
             if (index == intents.lastIndex) {
                 // An unverified screen outcome is never reported as success.
                 result = if (verification == StepVerification.UNVERIFIED) {
@@ -168,6 +173,7 @@ class TaskAutomationRunner(
             },
             result.completed
         )
+        _isRunning.value = false
         mutex.withLock {
             state = State.FINISHED
             _progress.value = result
