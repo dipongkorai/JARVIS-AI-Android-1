@@ -43,8 +43,13 @@ sealed interface AssistantIntent {
     data class SaveNote(val content: String) : AssistantIntent
     data object OpenOcrScanner : AssistantIntent
     data object OpenQrScanner : AssistantIntent
-    data class NavigateTo(val destination: String) : AssistantIntent
-    data class OpenCalendarCreate(val title: String) : AssistantIntent
+    data class NavigateTo(val destination: String, val startNavigation: Boolean = false) : AssistantIntent
+    data class OpenCalendarCreate(
+        val title: String,
+        val startMillis: Long? = null,
+        val endMillis: Long? = null,
+        val location: String = ""
+    ) : AssistantIntent
     data class WeatherQuery(val location: String = "") : AssistantIntent
     data object OpenInstagramReels : AssistantIntent
     data class WhatsAppVideoCallConfirm(val target: String) : AssistantIntent
@@ -220,11 +225,15 @@ object IntentParser {
             }
 
             // Maps / navigation (opens maps app; does not claim navigation started)
-            lower.startsWith("navigate to ") || lower.startsWith("directions to ") || lower.startsWith("take me to ") -> {
+            lower.startsWith("start navigation to ") -> {
                 val dest = raw.substringAfter(" to ", missingDelimiterValue = "").trim()
+                if (dest.isNotBlank()) AssistantIntent.NavigateTo(dest, startNavigation = true) else AssistantIntent.None
+            }
+            lower.startsWith("navigate to ") || lower.startsWith("directions to ") || lower.startsWith("take me to ") || lower.startsWith("open maps for ") || lower.startsWith("open maps to ") -> {
+                val dest = raw.substringAfter(" to ", missingDelimiterValue = "").ifBlank { raw.substringAfter(" for ", missingDelimiterValue = "") }.trim()
                 if (dest.isNotBlank()) AssistantIntent.NavigateTo(dest) else AssistantIntent.None
             }
-            lower.startsWith("নেভিগেট করো ") || lower.startsWith("রাস্তা দেখাও ") -> {
+            lower.startsWith("নেভিগেট করো ") || lower.startsWith("রাস্তা দেখাও ") || lower.startsWith("ম্যাপে দেখাও ") -> {
                 val dest = raw.substringAfter(" ", missingDelimiterValue = "").substringAfter(" ", missingDelimiterValue = "").trim()
                 if (dest.isNotBlank()) AssistantIntent.NavigateTo(dest) else AssistantIntent.None
             }
@@ -234,18 +243,25 @@ object IntentParser {
             }
 
             // Calendar (opens calendar insert UI; does not silently create event)
-            lower.startsWith("create calendar event ") || lower.startsWith("add calendar event ") || lower.startsWith("create event ") -> {
-                val title = raw.substringAfter(" event ", missingDelimiterValue = "").trim()
-                if (title.isNotBlank()) AssistantIntent.OpenCalendarCreate(title) else AssistantIntent.None
+            CalendarEventParser.parse(raw, nowMillis) != null -> {
+                val parsed = CalendarEventParser.parse(raw, nowMillis)!!
+                AssistantIntent.OpenCalendarCreate(
+                    title = parsed.title,
+                    startMillis = parsed.startMillis,
+                    endMillis = parsed.endMillis,
+                    location = parsed.location
+                )
             }
 
             // Weather (real provider requires configuration; no fake data)
-            lower == "weather" || lower == "what's the weather" || lower == "whats the weather" || lower == "আবহাওয়া" || lower == "आज का मौसम" ->
+            lower == "weather" || lower == "what's the weather" || lower == "whats the weather" || lower == "check weather" || lower == "আবহাওয়া" || lower == "आज का मौसम" ->
                 AssistantIntent.WeatherQuery()
-            lower.startsWith("weather in ") || lower.startsWith("weather at ") -> {
+            lower.startsWith("weather in ") || lower.startsWith("weather at ") || lower.startsWith("weather for ") || lower.startsWith("check weather in ") -> {
                 val loc = when {
+                    lower.startsWith("check weather in ") -> raw.substringAfter("weather in ", missingDelimiterValue = "").trim()
                     lower.startsWith("weather in ") -> raw.substringAfter("weather in ", missingDelimiterValue = "").trim()
                     lower.startsWith("weather at ") -> raw.substringAfter("weather at ", missingDelimiterValue = "").trim()
+                    lower.startsWith("weather for ") -> raw.substringAfter("weather for ", missingDelimiterValue = "").trim()
                     else -> ""
                 }
                 if (loc.isNotBlank()) AssistantIntent.WeatherQuery(loc) else AssistantIntent.None
@@ -334,6 +350,8 @@ object IntentParser {
         if (single is AssistantIntent.WhatsAppMessageConfirm ||
             single is AssistantIntent.SendSmsConfirm ||
             single is AssistantIntent.WhatsAppVideoCallConfirm ||
+            single is AssistantIntent.EmailConfirm ||
+            single is AssistantIntent.OpenCalendarCreate ||
             single is AssistantIntent.SaveNote ||
             single is AssistantIntent.SearchYouTube ||
             single is AssistantIntent.SetAlarm

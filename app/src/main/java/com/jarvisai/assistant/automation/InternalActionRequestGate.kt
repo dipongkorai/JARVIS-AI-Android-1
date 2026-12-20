@@ -55,5 +55,12 @@ object InternalActionRequestGate {
         tokens.entries.removeIf { nowMillis - it.value.createdAtMillis > TTL_MILLIS || tokens.size > 32 }
     }
 
-    private val ALLOWED_KINDS = setOf("call", "sms", "whatsapp_call", "whatsapp_message")
+    private val ALLOWED_KINDS = setOf(
+        "call",
+        "sms",
+        "whatsapp_call",
+        "whatsapp_message",
+        "email",
+        "calendar_create"
+    )
 }

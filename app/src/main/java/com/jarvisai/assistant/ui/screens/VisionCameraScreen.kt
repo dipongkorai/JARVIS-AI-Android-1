@@ -4,6 +4,7 @@ package com.jarvisai.assistant.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Paint
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,19 +13,25 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.VolumeUp
@@ -32,18 +39,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
@@ -66,6 +79,7 @@ import com.jarvisai.assistant.domain.vision.RawDetectedObject
 import com.jarvisai.assistant.domain.vision.SceneFrame
 import com.jarvisai.assistant.domain.vision.SceneObject
 import com.jarvisai.assistant.domain.vision.SceneUnderstandingEngine
+import com.jarvisai.assistant.presentation.VisionViewModel
 import com.jarvisai.assistant.ui.components.GlassCard
 import com.jarvisai.assistant.ui.components.JarvisHudBackground
 import com.jarvisai.assistant.ui.components.JarvisReactorOrb
@@ -78,12 +92,17 @@ import com.jarvisai.assistant.ui.components.PremiumStatusChip
 import com.jarvisai.assistant.ui.components.VisionConsoleTone
 import com.jarvisai.assistant.ui.components.VisionConsoleUi
 import com.jarvisai.assistant.ui.theme.JarvisColors
+import com.jarvisai.assistant.utils.VisionImageLoader
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.jarvisai.assistant.voice.MicOwner
 import com.jarvisai.assistant.voice.VoiceOutputEngine
 import com.jarvisai.assistant.voice.VoiceRecognizerManager
 import com.jarvisai.assistant.voice.VoiceSessionPhase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -102,15 +121,20 @@ private data class FaceOverlay(
 private data class OcrSnapshot(val text: String, val observedAtMillis: Long)
 
 @Composable
-fun VisionCameraScreen(onBack: () -> Unit) {
+fun VisionCameraScreen(
+    onBack: () -> Unit,
+    visionViewModel: VisionViewModel = koinViewModel()
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val koin = remember { GlobalContext.get() }
     val voiceOutput: VoiceOutputEngine = remember(koin) { koin.get<VoiceOutputEngine>() }
     val voiceRecognizer: VoiceRecognizerManager = remember(koin) { koin.get<VoiceRecognizerManager>() }
     val cognitiveBrain: CognitiveBrain = remember(koin) { koin.get<CognitiveBrain>() }
     val settingsStore: AppSettingsStore = remember(koin) { koin.get<AppSettingsStore>() }
     val assistantSettings by settingsStore.settingsFlow.collectAsState(initial = com.jarvisai.assistant.data.preferences.JarvisSettings())
+    val cloudState by visionViewModel.cloudState.collectAsState()
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var active by remember { mutableStateOf(false) }
     var frontCamera by remember { mutableStateOf(true) }
@@ -169,32 +193,136 @@ fun VisionCameraScreen(onBack: () -> Unit) {
             .build())
     }
     val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    val barcodeScanner = remember { BarcodeScanning.getClient() }
+    val stillObjectDetector = remember {
+        ObjectDetection.getClient(
+            ObjectDetectorOptions.Builder()
+                .setDetectorMode(ObjectDetectorOptions.SINGLE_IMAGE_MODE)
+                .enableMultipleObjects()
+                .enableClassification()
+                .build()
+        )
+    }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewSourceLabel by remember { mutableStateOf("") }
+    var previewQrSummary by remember { mutableStateOf("") }
+    var previewObjectSummary by remember { mutableStateOf("") }
+    var isAnalyzingStillImage by remember { mutableStateOf(false) }
     var pickedImageText by remember { mutableStateOf<String?>(null) }
+    var cloudPromptDraft by remember { mutableStateOf("Describe what is visible in this image and read any clear text.") }
+    var rememberCloudConsent by remember { mutableStateOf(false) }
     val pickedImageRequestId = remember { AtomicLong(0L) }
+    var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
+
+    fun analyzeStillBitmap(bitmap: Bitmap, sourceLabel: String, actionLedgerKey: String) {
+        val requestId = pickedImageRequestId.incrementAndGet()
+        previewBitmap = bitmap
+        previewSourceLabel = sourceLabel
+        pickedImageText = null
+        previewQrSummary = ""
+        previewObjectSummary = ""
+        visionViewModel.clearResults()
+        isAnalyzingStillImage = true
+        status = "Analyzing $sourceLabel..."
+        val input = InputImage.fromBitmap(bitmap, 0)
+        textRecognizer.process(input)
+            .addOnSuccessListener { result ->
+                if (pickedImageRequestId.get() != requestId) return@addOnSuccessListener
+                pickedImageText = result.text.takeIf { it.isNotBlank() } ?: "(No text detected)"
+                visionViewModel.recordLocalVisionEvent(actionLedgerKey, true)
+            }
+            .addOnFailureListener { e ->
+                if (pickedImageRequestId.get() != requestId) return@addOnFailureListener
+                status = "Image OCR failed: ${e.message ?: "unknown error"}"
+                visionViewModel.recordLocalVisionEvent(actionLedgerKey, false)
+            }
+            .addOnCompleteListener {
+                if (pickedImageRequestId.get() != requestId) return@addOnCompleteListener
+                barcodeScanner.process(input)
+                    .addOnSuccessListener { codes ->
+                        if (pickedImageRequestId.get() != requestId) return@addOnSuccessListener
+                        val rawValues = codes.mapNotNull { it.rawValue?.trim() }.filter { it.isNotBlank() }
+                        if (rawValues.isNotEmpty()) {
+                            previewQrSummary = rawValues.joinToString(" · ")
+                        }
+                    }
+                    .addOnCompleteListener {
+                        if (pickedImageRequestId.get() != requestId) return@addOnCompleteListener
+                        stillObjectDetector.process(input)
+                            .addOnSuccessListener { objs ->
+                                if (pickedImageRequestId.get() != requestId) return@addOnSuccessListener
+                                val labels = objs.mapNotNull { obj ->
+                                    obj.labels.maxByOrNull { it.confidence ?: 0f }?.text
+                                }.distinct()
+                                previewObjectSummary = if (labels.isNotEmpty()) {
+                                    "Detected: ${labels.joinToString(", ")}"
+                                } else if (objs.isNotEmpty()) {
+                                    "${objs.size} unclassified object(s)"
+                                } else {
+                                    "No labeled objects detected"
+                                }
+                            }
+                            .addOnCompleteListener {
+                                if (pickedImageRequestId.get() == requestId) {
+                                    isAnalyzingStillImage = false
+                                    status = "$sourceLabel analyzed locally (OCR & vision)."
+                                }
+                            }
+                    }
+            }
+    }
+
     val pickImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             val requestId = pickedImageRequestId.incrementAndGet()
-            status = "Analyzing selected image..."
-            runCatching {
-                val image = InputImage.fromFilePath(context, uri)
-                textRecognizer.process(image)
-                    .addOnSuccessListener { result ->
-                        if (pickedImageRequestId.get() != requestId) return@addOnSuccessListener
-                        pickedImageText = result.text.takeIf { it.isNotBlank() } ?: "(No text detected in selected image)"
-                        status = "Selected image analyzed (on-device OCR)."
-                    }
-                    .addOnFailureListener { e ->
-                        if (pickedImageRequestId.get() != requestId) return@addOnFailureListener
-                        status = "Image analysis failed: ${e.message ?: "unknown error"}"
-                    }
-            }.onFailure { e ->
-                if (pickedImageRequestId.get() == requestId) {
-                    status = "Could not read selected image: ${e.message ?: "unknown error"}"
+            isAnalyzingStillImage = true
+            status = "Loading and validating selected image..."
+            scope.launch {
+                val decoded = withContext(Dispatchers.IO) {
+                    VisionImageLoader.loadAndValidateBitmap(context, uri)
                 }
+                if (pickedImageRequestId.get() != requestId) return@launch
+                decoded.fold(
+                    onSuccess = { bitmap ->
+                        analyzeStillBitmap(bitmap, "Selected image", "gallery_image_ocr")
+                    },
+                    onFailure = { e ->
+                        isAnalyzingStillImage = false
+                        previewBitmap = null
+                        pickedImageText = null
+                        status = "Invalid image: ${e.message ?: "could not decode image"}"
+                        visionViewModel.recordLocalVisionEvent("gallery_image_ocr", false)
+                    }
+                )
             }
         } else {
-            status = "No image selected."
+            status = "Image selection cancelled."
         }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    val liveGranted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    granted = liveGranted
+                    if (!liveGranted && active) {
+                        active = false
+                        status = "Camera permission was revoked."
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    voiceRecognizer.stopListening(MicOwner.VISION)
+                    micListening = false
+                    voiceOutput.interruptByUser()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val executor = remember { Executors.newSingleThreadExecutor() }
@@ -205,6 +333,7 @@ fun VisionCameraScreen(onBack: () -> Unit) {
         var provider: ProcessCameraProvider? = null
         var boundPreview: Preview? = null
         var boundAnalysis: ImageAnalysis? = null
+        var boundCapture: ImageCapture? = null
         var disposed = false
         if (active && granted) {
             frameStore.clear()
@@ -217,6 +346,9 @@ fun VisionCameraScreen(onBack: () -> Unit) {
                 runCatching {
                     provider = future.get()
                     val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                    val imageCapture = ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .build()
                     val analysis = ImageAnalysis.Builder()
                         .setTargetResolution(Size(640, 480))
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -293,9 +425,11 @@ fun VisionCameraScreen(onBack: () -> Unit) {
                         }
                     ) }
                     provider?.unbindAll()
-                    provider?.bindToLifecycle(lifecycleOwner, if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    provider?.bindToLifecycle(lifecycleOwner, if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis, imageCapture)
                     boundPreview = preview
                     boundAnalysis = analysis
+                    boundCapture = imageCapture
+                    imageCaptureRef = imageCapture
                 }.onFailure {
                     status = "Camera could not start: ${it.localizedMessage ?: "unavailable"}"
                     active = false
@@ -309,20 +443,24 @@ fun VisionCameraScreen(onBack: () -> Unit) {
         }
         onDispose {
             disposed = true
+            imageCaptureRef = null
             boundAnalysis?.clearAnalyzer()
             boundPreview?.let { provider?.unbind(it) }
             boundAnalysis?.let { provider?.unbind(it) }
+            boundCapture?.let { provider?.unbind(it) }
             frameStore.clear()
             latestOcr.set(null)
             analysisInFlight.set(false)
             if (active) OrbStateBus.setCameraStatus(active = false)
         }
     }
-    DisposableEffect(faceDetector, objectDetector, textRecognizer, executor) {
+    DisposableEffect(faceDetector, objectDetector, textRecognizer, barcodeScanner, stillObjectDetector, executor) {
         onDispose {
             faceDetector.close()
             objectDetector.close()
             textRecognizer.close()
+            barcodeScanner.close()
+            stillObjectDetector.close()
             executor.shutdown()
         }
     }
@@ -338,11 +476,48 @@ fun VisionCameraScreen(onBack: () -> Unit) {
     val hasIssue = status.contains("could not start", ignoreCase = true) ||
         status.contains("error", ignoreCase = true) ||
         status.contains("not granted", ignoreCase = true) ||
+        status.contains("revoked", ignoreCase = true) ||
+        status.contains("invalid image", ignoreCase = true) ||
         status.contains("unavailable", ignoreCase = true)
     val cameraPhase = VisionConsoleUi.cameraPhase(permissionGranted = granted, cameraActive = active && granted, hasIssue = hasIssue)
     val analysisPhase = VisionConsoleUi.analysisPhase(cameraActive = active && granted, permissionGranted = granted)
     val micPhase = VisionConsoleUi.micPhase(micListening)
-    val cuePhase = VisionConsoleUi.cuePhase(voiceCuesEnabled = voiceEnabled, cameraActive = active && granted)
+    val cloudPhase = VisionConsoleUi.cloudPhase(consentGranted = cloudState.consentGranted, busy = cloudState.isAnalyzing)
+
+    if (cloudState.consentPromptVisible) {
+        AlertDialog(
+            onDismissRequest = { visionViewModel.dismissCloudConsent() },
+            containerColor = JarvisColors.SurfaceDark,
+            title = { Text("Cloud Vision Consent", color = JarvisColors.NeonCyan) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Send this image over HTTPS to ${cloudState.activeProviderName.ifBlank { "your configured AI provider" }} (${cloudState.activeModel.ifBlank { "default model" }}) for vision analysis?",
+                        color = JarvisColors.TextPrimary
+                    )
+                    Text(
+                        "Images are processed on-device by default and are never uploaded without your explicit action.",
+                        color = JarvisColors.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = rememberCloudConsent, onCheckedChange = { rememberCloudConsent = it })
+                        Text("Remember cloud vision consent", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { visionViewModel.confirmCloudConsentAndAnalyze(rememberCloudConsent, previewBitmap) }) {
+                    Text("Confirm & Upload")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { visionViewModel.dismissCloudConsent() }) {
+                    Text("Cancel", color = JarvisColors.TextSecondary)
+                }
+            }
+        )
+    }
 
     JarvisHudBackground {
         Column(
@@ -358,7 +533,7 @@ fun VisionCameraScreen(onBack: () -> Unit) {
                 PremiumStatusChip(label = cameraPhase.label, accent = when (cameraPhase.tone) { VisionConsoleTone.ACTIVE -> JarvisColors.SuccessGreen; VisionConsoleTone.ALERT -> JarvisColors.DangerRed; VisionConsoleTone.READY -> JarvisColors.NeonCyan; VisionConsoleTone.MUTED -> JarvisColors.TextSecondary; VisionConsoleTone.NEUTRAL -> JarvisColors.TextSecondary })
                 PremiumStatusChip(label = analysisPhase.label, accent = when (analysisPhase.tone) { VisionConsoleTone.READY -> JarvisColors.NeonCyan; VisionConsoleTone.ACTIVE -> JarvisColors.SuccessGreen; VisionConsoleTone.ALERT -> JarvisColors.DangerRed; else -> JarvisColors.TextSecondary })
                 PremiumStatusChip(label = micPhase.label, accent = if (micListening) JarvisColors.WarningAmber else JarvisColors.TextSecondary)
-                PremiumStatusChip(label = cuePhase.label, accent = when (cuePhase.tone) { VisionConsoleTone.READY -> JarvisColors.SuccessGreen; else -> JarvisColors.TextSecondary })
+                PremiumStatusChip(label = cloudPhase.label, accent = when (cloudPhase.tone) { VisionConsoleTone.ACTIVE -> JarvisColors.SuccessGreen; VisionConsoleTone.READY -> JarvisColors.NeonCyan; else -> JarvisColors.TextSecondary })
             }
 
             PremiumPanel {
@@ -521,19 +696,157 @@ fun VisionCameraScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        enabled = active && granted && imageCaptureRef != null,
+                        onClick = {
+                            val capture = imageCaptureRef ?: return@Button
+                            status = "Capturing still photo..."
+                            capture.takePicture(
+                                executor,
+                                object : ImageCapture.OnImageCapturedCallback() {
+                                    override fun onCaptureSuccess(image: ImageProxy) {
+                                        val decoded = runCatching {
+                                            val plane = image.planes.firstOrNull() ?: error("Empty camera buffer.")
+                                            val bytes = ByteArray(plane.buffer.remaining())
+                                            plane.buffer.get(bytes)
+                                            VisionImageLoader.decodeAndScaleBytes(bytes).getOrThrow()
+                                        }
+                                        image.close()
+                                        scope.launch(Dispatchers.Main) {
+                                            decoded.fold(
+                                                onSuccess = { bmp ->
+                                                    analyzeStillBitmap(bmp, "Captured photo", "camera_capture")
+                                                },
+                                                onFailure = { err ->
+                                                    status = "Capture invalid: ${err.message ?: "decode error"}"
+                                                    visionViewModel.recordLocalVisionEvent("camera_capture", false)
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    override fun onError(exception: ImageCaptureException) {
+                                        scope.launch(Dispatchers.Main) {
+                                            status = "Camera capture failed: ${exception.message ?: "capture error"}"
+                                            visionViewModel.recordLocalVisionEvent("camera_capture", false)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Default.PhotoCamera, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Capture")
+                    }
                     OutlinedButton(onClick = {
                         pickImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }) {
                         Icon(Icons.Default.Image, null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Pick image (Photo Picker)")
+                        Text("Gallery")
                     }
-                    Text("User-selected image only. No background upload.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    if (isAnalyzingStillImage || cloudState.isAnalyzing) {
+                        OutlinedButton(onClick = {
+                            pickedImageRequestId.incrementAndGet()
+                            isAnalyzingStillImage = false
+                            visionViewModel.cancelCloudAnalysis()
+                            status = "Image analysis cancelled."
+                        }) {
+                            Icon(Icons.Default.Close, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cancel")
+                        }
+                    }
                 }
+                Text("Frames & gallery images stay on device unless you explicitly confirm Cloud Vision.", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 if (voiceEnabled && active) {
                     Spacer(Modifier.height(8.dp))
                     Text("Spoken cue interval: ${cueIntervalSeconds.toInt()} seconds", color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                     Slider(value = cueIntervalSeconds, onValueChange = { cueIntervalSeconds = it }, valueRange = 10f..60f, steps = 9)
+                }
+            }
+
+            previewBitmap?.let { bmp ->
+                PremiumPanel {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            PremiumSectionHeader("Image Preview", previewSourceLabel)
+                        }
+                        IconButton(onClick = {
+                            pickedImageRequestId.incrementAndGet()
+                            isAnalyzingStillImage = false
+                            previewBitmap = null
+                            pickedImageText = null
+                            previewQrSummary = ""
+                            previewObjectSummary = ""
+                            visionViewModel.clearResults()
+                            status = "Preview cleared."
+                        }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear preview", tint = JarvisColors.TextSecondary)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = previewSourceLabel,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF06111D))
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (isAnalyzingStillImage) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = JarvisColors.NeonCyan)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    if (!pickedImageText.isNullOrBlank()) {
+                        Text("On-device OCR: $pickedImageText", color = JarvisColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (previewObjectSummary.isNotBlank()) {
+                        Text("On-device Vision: $previewObjectSummary", color = JarvisColors.NeonCyan, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (previewQrSummary.isNotBlank()) {
+                        Text("QR/Barcode: $previewQrSummary", color = JarvisColors.SuccessGreen, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = cloudPromptDraft,
+                        onValueChange = { cloudPromptDraft = it },
+                        label = { Text("Cloud vision question (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            enabled = !cloudState.isAnalyzing && cloudPromptDraft.isNotBlank(),
+                            onClick = { visionViewModel.requestCloudAnalysis(bmp, cloudPromptDraft) }
+                        ) {
+                            Icon(Icons.Default.CloudUpload, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (cloudState.isAnalyzing) "Analyzing..." else "Analyze with Cloud AI")
+                        }
+                        if (cloudState.consentGranted) {
+                            TextButton(onClick = { visionViewModel.revokeCloudConsent() }) {
+                                Text("Revoke consent", color = JarvisColors.WarningAmber)
+                            }
+                        }
+                    }
+                    cloudState.statusMessage?.let { msg ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(msg, color = JarvisColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    }
+                    cloudState.errorMessage?.let { err ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(err, color = JarvisColors.DangerRed, style = MaterialTheme.typography.bodySmall)
+                    }
+                    cloudState.resultText?.let { reply ->
+                        Spacer(Modifier.height(6.dp))
+                        Text("Cloud AI Vision (${cloudState.activeProviderName}): $reply", color = JarvisColors.NeonCyan, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
 

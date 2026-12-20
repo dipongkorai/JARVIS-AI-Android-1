@@ -1,6 +1,8 @@
 package com.jarvisai.assistant.network
 
 import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import com.jarvisai.assistant.domain.provider.ProviderFailureClassifier
 import com.jarvisai.assistant.domain.provider.ProviderFailureKind
 import com.jarvisai.assistant.domain.provider.StreamTimeoutPolicy
@@ -14,7 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -210,6 +214,85 @@ class LlmChatClient(
             }
         }
         Result.failure(lastError ?: IOException("Failed to contact ${config.provider.displayName}"))
+    }
+
+    suspend fun analyzeImageWithVisionModel(
+        config: ProviderRuntimeConfig,
+        apiKey: String,
+        prompt: String,
+        imageBase64Jpeg: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val endpointError = EndpointSecurity.validateEndpoint(config.effectiveBaseUrl)
+        if (endpointError != null) {
+            return@withContext Result.failure(IllegalStateException(endpointError))
+        }
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Vision prompt cannot be blank."))
+        }
+        if (imageBase64Jpeg.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Image data cannot be empty."))
+        }
+
+        val url = "${config.effectiveBaseUrl}/chat/completions"
+        val textPart = JsonObject().apply {
+            addProperty("type", "text")
+            addProperty("text", cleanPrompt)
+        }
+        val imageUrlObj = JsonObject().apply {
+            addProperty("url", "data:image/jpeg;base64,$imageBase64Jpeg")
+        }
+        val imagePart = JsonObject().apply {
+            addProperty("type", "image_url")
+            add("image_url", imageUrlObj)
+        }
+        val contentArr = JsonArray().apply {
+            add(textPart)
+            add(imagePart)
+        }
+        val userMsg = JsonObject().apply {
+            addProperty("role", "user")
+            add("content", contentArr)
+        }
+        val messagesArr = JsonArray().apply { add(userMsg) }
+        val payload = JsonObject().apply {
+            addProperty("model", config.model)
+            add("messages", messagesArr)
+            addProperty("stream", false)
+        }
+
+        val request = buildAuthorizedRequest(url, config.provider, apiKey)
+            .post(gson.toJson(payload).toRequestBody(jsonMediaType))
+            .build()
+
+        val call = okHttpClient.newCall(request)
+        suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            try {
+                call.execute().use { response ->
+                    val bodyString = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val msg = extractErrorMessage(response.code, bodyString)
+                        if (cont.isActive) cont.resume(Result.failure(IllegalStateException(msg)))
+                        return@suspendCancellableCoroutine
+                    }
+                    val parsed = gson.fromJson(bodyString, ChatCompletionResponse::class.java)
+                    val msgContent = parsed.choices?.firstOrNull()?.message?.content
+                        ?: parsed.choices?.firstOrNull()?.message?.reasoningContent
+                    if (msgContent.isNullOrBlank()) {
+                        if (cont.isActive) {
+                            cont.resume(Result.failure(IllegalStateException("Provider returned an empty vision response.")))
+                        }
+                    } else {
+                        if (cont.isActive) cont.resume(Result.success(msgContent))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (cont.isActive) cont.resume(Result.failure(e))
+            }
+        }
     }
 
     suspend fun fetchAvailableModels(

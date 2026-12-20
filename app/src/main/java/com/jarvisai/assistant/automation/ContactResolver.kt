@@ -13,6 +13,7 @@ sealed interface ContactLookupResult {
     data class Ambiguous(val matches: List<ContactMatch>) : ContactLookupResult
     data object PermissionMissing : ContactLookupResult
     data object NotFound : ContactLookupResult
+    data class ProviderError(val reason: String) : ContactLookupResult
 }
 
 object ContactResolver {
@@ -64,13 +65,50 @@ object ContactResolver {
             }
         } catch (_: SecurityException) {
             return ContactLookupResult.PermissionMissing
-        } catch (_: Exception) {
-            return ContactLookupResult.NotFound
+        } catch (err: Exception) {
+            return ContactLookupResult.ProviderError(err.message?.take(120) ?: "Contacts provider unavailable.")
         }
         val distinct = matches
             .map { it.copy(number = normalizeNumber(it.number).ifBlank { it.number.trim() }) }
             .filter { it.number.isNotBlank() }
             .distinctBy { normalizeNumber(it.number) }
+        return when {
+            distinct.isEmpty() -> ContactLookupResult.NotFound
+            distinct.size == 1 -> ContactLookupResult.Exact(distinct.first())
+            else -> ContactLookupResult.Ambiguous(distinct.take(5))
+        }
+    }
+
+    fun lookupEmailByName(context: Context, query: String): ContactLookupResult {
+        if (!hasPermission(context)) return ContactLookupResult.PermissionMissing
+        val q = normalizeDigits(query).trim()
+        if (q.isBlank()) return ContactLookupResult.NotFound
+        val matches = mutableListOf<ContactMatch>()
+        val uri = ContactsContract.CommonDataKinds.Email.CONTENT_URI
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Email.DISPLAY_NAME_PRIMARY,
+            ContactsContract.CommonDataKinds.Email.ADDRESS
+        )
+        val selection = "${ContactsContract.CommonDataKinds.Email.DISPLAY_NAME_PRIMARY} LIKE ?"
+        val args = arrayOf("%$q%")
+        try {
+            context.contentResolver.query(uri, projection, selection, args, null)?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Email.DISPLAY_NAME_PRIMARY)
+                val addrIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Email.ADDRESS)
+                while (cursor.moveToNext() && matches.size < 10) {
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else continue
+                    val addr = if (addrIdx >= 0) cursor.getString(addrIdx).orEmpty() else continue
+                    if (name.isNotBlank() && addr.contains("@")) {
+                        matches += ContactMatch(name.trim(), addr.trim())
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+            return ContactLookupResult.PermissionMissing
+        } catch (err: Exception) {
+            return ContactLookupResult.ProviderError(err.message?.take(120) ?: "Contacts email provider unavailable.")
+        }
+        val distinct = matches.distinctBy { it.number.lowercase() }
         return when {
             distinct.isEmpty() -> ContactLookupResult.NotFound
             distinct.size == 1 -> ContactLookupResult.Exact(distinct.first())

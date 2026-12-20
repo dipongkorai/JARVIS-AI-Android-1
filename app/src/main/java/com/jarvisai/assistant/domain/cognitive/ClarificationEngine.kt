@@ -12,7 +12,8 @@ enum class CommandSlot {
     RECIPIENT,
     CONTACT,
     MESSAGE_BODY,
-    APP_NAME
+    APP_NAME,
+    DESTINATION
 }
 
 /** The kind of sensitive command being clarified. */
@@ -20,7 +21,8 @@ enum class PendingCommandKind {
     SMS,
     WHATSAPP_MESSAGE,
     CALL,
-    OPEN_APP
+    OPEN_APP,
+    NAVIGATE
 }
 
 /** Collected data for one pending command. */
@@ -44,6 +46,9 @@ data class PendingCommand(
         )
         PendingCommandKind.OPEN_APP -> listOfNotNull(
             CommandSlot.APP_NAME.takeIf { appName.isNullOrBlank() }
+        )
+        PendingCommandKind.NAVIGATE -> listOfNotNull(
+            CommandSlot.DESTINATION.takeIf { recipient.isNullOrBlank() }
         )
     }
 
@@ -168,6 +173,10 @@ class ClarificationEngine(private val timeoutMillis: Long = 2 * 60 * 1000L) {
                 appName = clean.take(60),
                 updatedAtMillis = nowMillis
             )
+            CommandSlot.DESTINATION -> active.copy(
+                recipient = clean.take(160),
+                updatedAtMillis = nowMillis
+            )
         }
         pending = updated
         return nextResult(updated)
@@ -230,6 +239,11 @@ class ClarificationEngine(private val timeoutMillis: Long = 2 * 60 * 1000L) {
                 hi -> "कौन सा ऐप खोलना है?"
                 else -> "Which app should I open?"
             }
+            CommandSlot.DESTINATION -> when {
+                bn -> "কোথায় যেতে চান? গন্তব্যের নাম বলুন।"
+                hi -> "कहाँ जाना है? कृपया गंतव्य बताएँ।"
+                else -> "Where would you like directions to?"
+            }
         }
     }
 
@@ -242,6 +256,7 @@ class ClarificationEngine(private val timeoutMillis: Long = 2 * 60 * 1000L) {
             PendingCommandKind.WHATSAPP_MESSAGE -> "WhatsApp → ${command.recipient}: \u201C${command.body}\u201D"
             PendingCommandKind.CALL -> "Call → ${command.recipient}"
             PendingCommandKind.OPEN_APP -> "Open app → ${command.appName}"
+            PendingCommandKind.NAVIGATE -> "Maps → ${command.recipient}"
         }
         val confirm = when {
             bn -> "এখনো কিছু পাঠানো হয়নি। নিশ্চিত করলে তবেই কার্যকর হবে।"
@@ -272,6 +287,11 @@ class ClarificationEngine(private val timeoutMillis: Long = 2 * 60 * 1000L) {
                 "কল করো", "ফোন করো", "कॉल करो", "फोन करो"
             )
             if (callOnly.any { lower == it }) return PendingCommandKind.CALL
+            val navOnly = listOf(
+                "navigate", "directions", "get directions", "take me somewhere", "open maps",
+                "রাস্তা দেখাও", "নেভিগেট করো", "रास्ता दिखाओ", "नेविगेट करो"
+            )
+            if (navOnly.any { lower == it }) return PendingCommandKind.NAVIGATE
             return null
         }
     }

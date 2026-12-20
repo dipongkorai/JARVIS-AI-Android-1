@@ -1,6 +1,7 @@
 package com.jarvisai.assistant.automation
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.provider.AlarmClock
 import android.content.Context
 import android.content.Intent
@@ -39,7 +40,7 @@ import java.util.Calendar
 
 data class ContactCandidate(val displayName: String, val number: String)
 
-enum class DisambiguationActionKind { CALL, SMS, WHATSAPP_CALL, WHATSAPP_MESSAGE }
+enum class DisambiguationActionKind { CALL, SMS, WHATSAPP_CALL, WHATSAPP_MESSAGE, EMAIL }
 
 data class DisambiguationRequest(
     val actionKind: DisambiguationActionKind,
@@ -79,7 +80,13 @@ sealed interface PendingSensitiveAction {
     data class AccessibilityType(val textPreview: String, val text: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
     data class AccessibilityLongPress(val target: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
     data class Email(val to: String, val subject: String, val body: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
-    data class CalendarCreate(val title: String, override val confirmationId: String = newConfirmationId()) : PendingSensitiveAction
+    data class CalendarCreate(
+        val title: String,
+        val startMillis: Long? = null,
+        val endMillis: Long? = null,
+        val location: String = "",
+        override val confirmationId: String = newConfirmationId()
+    ) : PendingSensitiveAction
 }
 
 class PhoneAutomationManager(
@@ -90,6 +97,13 @@ class PhoneAutomationManager(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastSettings = JarvisSettings()
+    @Volatile private var weatherProvider: WeatherProvider = UnconfiguredWeatherProvider()
+    @Volatile private var locationProvider: LocationProvider = AndroidLocationProvider(context)
+
+    fun attachEnvironmentProviders(weather: WeatherProvider, location: LocationProvider) {
+        weatherProvider = weather
+        locationProvider = location
+    }
 
     private enum class ConfirmationState { PENDING, EXECUTING, CONSUMED, CANCELLED, REJECTED }
     private data class ConfirmationRecord(val action: PendingSensitiveAction, var state: ConfirmationState, val createdAtMs: Long)
@@ -277,20 +291,26 @@ class PhoneAutomationManager(
             AssistantIntent.EnableBackgroundMode -> enableBackgroundMode()
             AssistantIntent.DisableBackgroundMode -> disableBackgroundMode()
             is AssistantIntent.SetAlarm -> setAlarm(intent)
-            is AssistantIntent.NavigateTo -> openMapsDestination(intent.destination)
-            is AssistantIntent.OpenCalendarCreate -> AutomationOutcome(
-                success = true,
-                message = "Confirmation required before opening calendar for event \"${intent.title.trim()}\".",
-                pendingConfirmation = PendingSensitiveAction.CalendarCreate(intent.title.trim())
-            )
+            is AssistantIntent.NavigateTo -> openMapsDestination(intent.destination, intent.startNavigation)
+            is AssistantIntent.OpenCalendarCreate -> {
+                val cleanTitle = intent.title.trim()
+                val cleanLoc = intent.location.trim()
+                val whenSuffix = intent.startMillis?.let { " at ${VisionScannerHelper.formatTimestamp(it)}" }.orEmpty()
+                AutomationOutcome(
+                    success = true,
+                    message = "Confirmation required before opening calendar for event \"$cleanTitle\"$whenSuffix.",
+                    pendingConfirmation = PendingSensitiveAction.CalendarCreate(
+                        title = cleanTitle,
+                        startMillis = intent.startMillis,
+                        endMillis = intent.endMillis,
+                        location = cleanLoc
+                    )
+                )
+            }
             is AssistantIntent.WeatherQuery -> weatherStatus(intent.location)
             is AssistantIntent.WhatsAppVideoCallConfirm -> requestWhatsAppCallConfirmation(intent.target)
             is AssistantIntent.WhatsAppMessageConfirm -> requestWhatsAppMessageConfirmation(intent.target, intent.body)
-            is AssistantIntent.EmailConfirm -> AutomationOutcome(
-                success = true,
-                message = "Confirmation required before opening email composer to ${intent.to}.",
-                pendingConfirmation = PendingSensitiveAction.Email(intent.to, intent.subject, intent.body)
-            )
+            is AssistantIntent.EmailConfirm -> requestEmailConfirmation(intent.to, intent.subject, intent.body)
             AssistantIntent.TakeScreenshot -> triggerAccessibilityScreenshot()
             AssistantIntent.OpenPowerMenu -> triggerAccessibilityPowerMenu()
             AssistantIntent.AccessibilityScrollDown -> runAccessibilityAction { it.scroll(forward = true) }
@@ -319,6 +339,51 @@ class PhoneAutomationManager(
         outcome.pendingConfirmation?.let { registerPendingConfirmation(it) }
         recordAudit(intent, outcome)
         return outcome
+    }
+
+    /** Suspend execution entry point supporting real async Weather + Location resolution (S15.6). */
+    suspend fun executeSuspending(intent: AssistantIntent): AutomationOutcome {
+        if (intent is AssistantIntent.WeatherQuery) {
+            val outcome = executeWeatherQuery(intent.location)
+            recordAudit(intent, outcome)
+            return outcome
+        }
+        return execute(intent)
+    }
+
+    private suspend fun executeWeatherQuery(location: String): AutomationOutcome {
+        val loc = location.trim()
+        if (loc.isNotBlank()) {
+            val res = weatherProvider.getWeather(loc)
+            return AutomationOutcome(res.success, res.message)
+        }
+        val settings = runCatching { settingsStore.settingsFlow.first() }.getOrDefault(lastSettings)
+        if (settings.weatherProviderMode == com.jarvisai.assistant.data.preferences.WeatherProviderMode.UNCONFIGURED) {
+            val res = weatherProvider.getWeather("")
+            return AutomationOutcome(res.success, res.message)
+        }
+        if (settings.weatherDefaultLocation.isNotBlank()) {
+            val res = weatherProvider.getWeather(settings.weatherDefaultLocation)
+            return AutomationOutcome(res.success, res.message)
+        }
+        return when (val locResult = locationProvider.getCurrentLocation()) {
+            is LocationResult.Success -> {
+                val res = weatherProvider.getWeatherByCoordinates(locResult.latitude, locResult.longitude)
+                AutomationOutcome(res.success, res.message)
+            }
+            LocationResult.PermissionMissing -> AutomationOutcome(
+                false,
+                "Location permission is required to check local weather. Grant Location permission in Permission Center or ask \"weather in <city>\"."
+            )
+            LocationResult.ServicesDisabled -> AutomationOutcome(
+                false,
+                "Location services are turned off on your device. Enable Location or ask \"weather in <city>\"."
+            )
+            is LocationResult.Unavailable -> AutomationOutcome(
+                false,
+                "${locResult.reason} Try asking \"weather in <city>\"."
+            )
+        }
     }
 
     enum class VolumeStream(val streamType: Int, val label: String) {
@@ -684,6 +749,8 @@ class PhoneAutomationManager(
                 AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission or provide a phone number.")
             ContactLookupResult.NotFound ->
                 AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+            is ContactLookupResult.ProviderError ->
+                AutomationOutcome(false, "Could not read contacts (${resolved.reason}). Provide a phone number directly.")
         }
     }
 
@@ -727,6 +794,8 @@ class PhoneAutomationManager(
                     pendingConfirmation = PendingSensitiveAction.WhatsAppVideoCall(fallback.number)
                 )
             }
+            is ContactLookupResult.ProviderError ->
+                AutomationOutcome(false, "Could not look up WhatsApp contact (${resolved.reason}). Provide a phone number directly.")
         }
     }
 
@@ -757,6 +826,50 @@ class PhoneAutomationManager(
                     pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(fallback.number, cleanBody)
                 )
             }
+            is ContactLookupResult.ProviderError ->
+                AutomationOutcome(false, "Could not look up WhatsApp contact (${resolved.reason}). Provide a phone number directly.")
+        }
+    }
+
+    private fun requestEmailConfirmation(to: String, subject: String, body: String): AutomationOutcome {
+        val raw = to.trim()
+        if (raw.isBlank()) return AutomationOutcome(false, "Email recipient is required.")
+        if ("@" in raw) {
+            if (raw.contains(" ") || raw.startsWith("@") || raw.endsWith("@") || !raw.substringAfter("@").contains(".")) {
+                return AutomationOutcome(false, "Invalid email address. Please provide a valid recipient email.")
+            }
+            return AutomationOutcome(
+                success = true,
+                message = "Confirmation required before opening email composer to $raw.",
+                pendingConfirmation = PendingSensitiveAction.Email(raw, subject.trim().take(200), body.trim().take(4000))
+            )
+        }
+        return when (val resolved = ContactResolver.lookupEmailByName(context, raw)) {
+            is ContactLookupResult.Exact -> AutomationOutcome(
+                success = true,
+                message = "Confirmation required before opening email composer to ${resolved.match.displayName} (${resolved.match.number}).",
+                pendingConfirmation = PendingSensitiveAction.Email(resolved.match.number, subject.trim().take(200), body.trim().take(4000))
+            )
+            is ContactLookupResult.Ambiguous -> {
+                val candidates = resolved.matches.map { ContactCandidate(it.displayName, it.number) }
+                AutomationOutcome(
+                    success = false,
+                    message = "Multiple contacts matched \"$raw\". Select the correct email address.",
+                    disambiguation = DisambiguationRequest(
+                        actionKind = DisambiguationActionKind.EMAIL,
+                        query = raw,
+                        candidates = candidates,
+                        messageBody = body.trim().take(4000),
+                        subject = subject.trim().take(200)
+                    )
+                )
+            }
+            ContactLookupResult.PermissionMissing ->
+                AutomationOutcome(false, "Contacts permission is required to look up email for \"$raw\". Grant Contacts permission or enter an email address.")
+            ContactLookupResult.NotFound ->
+                AutomationOutcome(false, "No email contact found for \"$raw\". Please provide an email address.")
+            is ContactLookupResult.ProviderError ->
+                AutomationOutcome(false, "Could not read email contacts (${resolved.reason}). Please enter an email address directly.")
         }
     }
 
@@ -787,6 +900,8 @@ class PhoneAutomationManager(
                 AutomationOutcome(false, "Contacts permission is required to look up \"$raw\". Grant Contacts permission in Permission Center.")
             ContactLookupResult.NotFound ->
                 AutomationOutcome(false, "No contact found for \"$raw\". Provide a phone number or grant/access contacts.")
+            is ContactLookupResult.ProviderError ->
+                AutomationOutcome(false, "Could not read contacts (${resolved.reason}). Provide a phone number directly.")
         }
     }
 
@@ -821,6 +936,10 @@ class PhoneAutomationManager(
                 if (body.isBlank()) return AutomationOutcome(false, "WhatsApp message is required.")
                 PendingSensitiveAction.WhatsAppMessage(number, body)
             }
+            DisambiguationActionKind.EMAIL -> {
+                if (!number.contains("@")) return AutomationOutcome(false, "Selected contact has no valid email address.")
+                PendingSensitiveAction.Email(number, request.subject.trim().take(200), request.messageBody.trim().take(4000))
+            }
         }
         registerPendingConfirmation(pending)
         recordSensitiveRequest(pending)
@@ -843,7 +962,12 @@ class PhoneAutomationManager(
             is PendingSensitiveAction.AccessibilityType -> executeConfirmedAccessibilityType(action.text)
             is PendingSensitiveAction.AccessibilityLongPress -> executeConfirmedAccessibilityLongPress(action.target)
             is PendingSensitiveAction.Email -> executeConfirmedEmail(action.to, action.subject, action.body)
-            is PendingSensitiveAction.CalendarCreate -> executeConfirmedCalendarCreate(action.title)
+            is PendingSensitiveAction.CalendarCreate -> executeConfirmedCalendarCreate(
+                title = action.title,
+                startMillis = action.startMillis,
+                endMillis = action.endMillis,
+                location = action.location
+            )
         }
         if (outcome.success) markConfirmationConsumed(action.confirmationId) else markConfirmationFailed(action.confirmationId)
         return outcome
@@ -866,11 +990,18 @@ class PhoneAutomationManager(
         val intent = Intent(action, Uri.parse("tel:${Uri.encode(sanitized.ifEmpty { target })}")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
+        if (intent.resolveActivity(context.packageManager) == null) {
+            return AutomationOutcome(false, "No phone or dialer app is installed on this device.")
+        }
+        return try {
             context.startActivity(intent)
             AutomationOutcome(true, if (action == Intent.ACTION_CALL) "Calling $target..." else "Opened dialer for $target.")
-        }.getOrElse { err ->
-            AutomationOutcome(false, "Could not open the dialer or place the call: ${err.message ?: "no activity available"}")
+        } catch (_: SecurityException) {
+            AutomationOutcome(false, "Call permission was denied by the system. Grant Phone permission in Permission Center.")
+        } catch (_: ActivityNotFoundException) {
+            AutomationOutcome(false, "No phone or dialer app is installed on this device.")
+        } catch (err: Exception) {
+            AutomationOutcome(false, "Could not open the dialer or place the call: ${err.message ?: "unexpected error"}")
         }
     }
 
@@ -894,11 +1025,18 @@ class PhoneAutomationManager(
             putExtra("sms_body", cleanBody)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
+        if (intent.resolveActivity(context.packageManager) == null) {
+            return AutomationOutcome(false, "No SMS messaging app is installed on this device.")
+        }
+        return try {
             context.startActivity(intent)
             AutomationOutcome(true, "Opened messaging composer for $cleanRecipient with your message pre-filled. JARVIS did not send it.")
-        }.getOrElse { err ->
-            AutomationOutcome(false, "Could not open a messaging composer: ${err.message ?: "no SMS app available"}")
+        } catch (_: SecurityException) {
+            AutomationOutcome(false, "Permission denied while opening the messaging app.")
+        } catch (_: ActivityNotFoundException) {
+            AutomationOutcome(false, "No SMS messaging app is installed on this device.")
+        } catch (err: Exception) {
+            AutomationOutcome(false, "Could not open a messaging composer: ${err.message ?: "unexpected error"}")
         }
     }
 
@@ -913,50 +1051,65 @@ class PhoneAutomationManager(
         )
     }
 
+    private fun installedWhatsAppPackage(): String? =
+        listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { pkg ->
+            context.packageManager.getLaunchIntentForPackage(pkg) != null
+        }
+
     private fun executeConfirmedWhatsAppVideoCallCore(target: String): AutomationOutcome {
+        val pkg = installedWhatsAppPackage()
+            ?: return AutomationOutcome(false, "WhatsApp is not installed on this device. Install WhatsApp to place a video call.")
         val digits = DeviceActionPolicy.sanitizedPhoneTarget(target)
         if (digits.replace("+", "").length >= 7) {
             val chatUri = Uri.parse("https://wa.me/${digits.trimStart('+')}")
             val appIntent = Intent(Intent.ACTION_VIEW, chatUri).apply {
-                setPackage("com.whatsapp")
+                setPackage(pkg)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            return runCatching {
+            return try {
                 context.startActivity(appIntent)
                 AutomationOutcome(
                     true,
                     "WhatsApp chat with $digits is open. Tap the video-call button to start the call."
                 )
-            }.getOrElse {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, chatUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    AutomationOutcome(true, "Opened WhatsApp chat link for $digits in a browser.")
-                }.getOrElse { err ->
-                    AutomationOutcome(false, "Could not open WhatsApp: ${err.message}")
-                }
+            } catch (_: ActivityNotFoundException) {
+                AutomationOutcome(false, "WhatsApp could not handle the chat link on this device.")
+            } catch (_: SecurityException) {
+                AutomationOutcome(false, "Permission denied while opening WhatsApp.")
+            } catch (err: Exception) {
+                AutomationOutcome(false, "Could not open WhatsApp: ${err.message ?: "unexpected error"}")
             }
         }
 
-        val launch = context.packageManager.getLaunchIntentForPackage("com.whatsapp")
+        val launch = context.packageManager.getLaunchIntentForPackage(pkg)
             ?: return AutomationOutcome(false, "WhatsApp is not installed. Install it to place a video call.")
-        return runCatching {
+        return try {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launch)
             AutomationOutcome(true, "WhatsApp is open. Find \"$target\" and tap the video-call button.")
-        }.getOrElse { err ->
-            AutomationOutcome(false, "Could not open WhatsApp: ${err.message}")
+        } catch (_: ActivityNotFoundException) {
+            AutomationOutcome(false, "WhatsApp is not available on this device.")
+        } catch (_: SecurityException) {
+            AutomationOutcome(false, "Permission denied while launching WhatsApp.")
+        } catch (err: Exception) {
+            AutomationOutcome(false, "Could not open WhatsApp: ${err.message ?: "unexpected error"}")
         }
     }
 
     /** Opens WhatsApp and fills a draft after the user has reviewed the exact recipient and text.
      * JARVIS deliberately leaves the final Send action to the user inside WhatsApp. */
-    fun executeConfirmedCalendarCreate(title: String): AutomationOutcome {
+    fun executeConfirmedCalendarCreate(
+        title: String,
+        startMillis: Long? = null,
+        endMillis: Long? = null,
+        location: String = ""
+    ): AutomationOutcome {
         val clean = title.trim().take(120)
         if (clean.isBlank()) return AutomationOutcome(false, "Event title is required.")
-        val outcome = openCalendarCreate(clean)
+        val outcome = openCalendarCreate(clean, startMillis, endMillis, location.trim().take(120))
         return recorded(
             ActionLedgerPolicy.eventForConfirmedAction(
-                PendingSensitiveAction.CalendarCreate(clean),
+                PendingSensitiveAction.CalendarCreate(clean, startMillis, endMillis, location.trim().take(120)),
                 outcome.success
             ),
             outcome
@@ -989,11 +1142,18 @@ class PhoneAutomationManager(
             putExtra(Intent.EXTRA_TEXT, cleanBody)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
+        if (intent.resolveActivity(context.packageManager) == null) {
+            return AutomationOutcome(false, "No email app is installed on this device to compose an email.")
+        }
+        return try {
             context.startActivity(Intent.createChooser(intent, "Send email").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             AutomationOutcome(true, "Opened email composer for $cleanTo. Review and send from your email app (JARVIS did not send it).")
-        }.getOrElse { err ->
-            AutomationOutcome(false, "Could not open an email app: ${err.message ?: "no email app available"}")
+        } catch (_: ActivityNotFoundException) {
+            AutomationOutcome(false, "No email app is installed on this device.")
+        } catch (_: SecurityException) {
+            AutomationOutcome(false, "Permission denied while opening your email app.")
+        } catch (err: Exception) {
+            AutomationOutcome(false, "Could not open an email app: ${err.message ?: "unexpected error"}")
         }
     }
 
@@ -1013,6 +1173,9 @@ class PhoneAutomationManager(
         val cleanBody = body.trim().take(4000)
         if (cleanTarget.isBlank() || cleanBody.isBlank()) {
             return AutomationOutcome(false, "A contact name and message are required.")
+        }
+        if (installedWhatsAppPackage() == null) {
+            return AutomationOutcome(false, "WhatsApp or WhatsApp Business is not installed on this device.")
         }
         val service = JarvisAccessibilityService.instance
             ?: return AutomationOutcome(
@@ -1059,32 +1222,74 @@ class PhoneAutomationManager(
         )
     }
 
-    private fun openCalendarCreate(title: String): AutomationOutcome {
+    private fun openCalendarCreate(
+        title: String,
+        startMillis: Long? = null,
+        endMillis: Long? = null,
+        location: String = ""
+    ): AutomationOutcome {
         val clean = title.trim().take(120)
         if (clean.isBlank()) return AutomationOutcome(false, "Event title is required.")
         val intent = Intent(Intent.ACTION_INSERT).apply {
             data = android.provider.CalendarContract.Events.CONTENT_URI
             putExtra(android.provider.CalendarContract.Events.TITLE, clean)
+            if (startMillis != null) {
+                putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+                putExtra(
+                    android.provider.CalendarContract.EXTRA_EVENT_END_TIME,
+                    endMillis ?: (startMillis + 60 * 60 * 1000L)
+                )
+            }
+            if (location.isNotBlank()) {
+                putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, location.take(120))
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
+        if (intent.resolveActivity(context.packageManager) == null) {
+            return AutomationOutcome(false, "No calendar app is installed on this device.")
+        }
+        return try {
             context.startActivity(intent)
             AutomationOutcome(true, "Opened calendar to create event \"$clean\". JARVIS did not create or save the event.")
-        }.getOrElse { err ->
-            AutomationOutcome(false, "Could not open calendar app: ${err.message ?: "no calendar app available"}")
+        } catch (_: ActivityNotFoundException) {
+            AutomationOutcome(false, "No calendar app is installed on this device.")
+        } catch (_: SecurityException) {
+            AutomationOutcome(false, "Permission denied while opening calendar app.")
+        } catch (err: Exception) {
+            AutomationOutcome(false, "Could not open calendar app: ${err.message ?: "unexpected error"}")
         }
     }
 
-    private fun openMapsDestination(destination: String): AutomationOutcome {
+    private fun openMapsDestination(destination: String, startNavigation: Boolean = false): AutomationOutcome {
         val clean = destination.trim().take(200)
         if (clean.isBlank()) return AutomationOutcome(false, "Destination is required.")
-        val uri = Uri.parse("geo:0,0?q=${Uri.encode(clean)}")
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-        return runCatching {
-            context.startActivity(intent)
-            AutomationOutcome(true, "Opened maps for \"$clean\". JARVIS did not start navigation automatically.")
-        }.getOrElse { err ->
-            AutomationOutcome(false, "Could not open a maps app: ${err.message ?: "no maps app available"}")
+        val primaryUri = if (startNavigation) {
+            Uri.parse("google.navigation:q=${Uri.encode(clean)}")
+        } else {
+            Uri.parse("geo:0,0?q=${Uri.encode(clean)}")
+        }
+        val primaryIntent = Intent(Intent.ACTION_VIEW, primaryUri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        val fallbackUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(clean)}")
+        val fallbackIntent = Intent(Intent.ACTION_VIEW, fallbackUri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        val chosen = when {
+            primaryIntent.resolveActivity(context.packageManager) != null -> primaryIntent
+            fallbackIntent.resolveActivity(context.packageManager) != null -> fallbackIntent
+            else -> return AutomationOutcome(false, "No maps or browser app is installed on this device.")
+        }
+        return try {
+            context.startActivity(chosen)
+            val msg = if (startNavigation && chosen === primaryIntent) {
+                "Opened turn-by-turn navigation preview for \"$clean\"."
+            } else {
+                "Opened maps for \"$clean\". JARVIS did not start navigation automatically."
+            }
+            AutomationOutcome(true, msg)
+        } catch (_: ActivityNotFoundException) {
+            AutomationOutcome(false, "No maps app is installed on this device.")
+        } catch (_: SecurityException) {
+            AutomationOutcome(false, "Permission denied while opening maps.")
+        } catch (err: Exception) {
+            AutomationOutcome(false, "Could not open a maps app: ${err.message ?: "unexpected error"}")
         }
     }
 

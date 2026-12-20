@@ -34,4 +34,10 @@ object VisionConsoleUi {
         voiceCuesEnabled -> VisionConsolePhase("CUES PENDING", VisionConsoleTone.MUTED)
         else -> VisionConsolePhase("CUES OFF", VisionConsoleTone.MUTED)
     }
+
+    fun cloudPhase(consentGranted: Boolean, busy: Boolean): VisionConsolePhase = when {
+        busy -> VisionConsolePhase("CLOUD ANALYZING", VisionConsoleTone.ACTIVE)
+        consentGranted -> VisionConsolePhase("CLOUD CONSENTED", VisionConsoleTone.READY)
+        else -> VisionConsolePhase("ON-DEVICE ONLY", VisionConsoleTone.NEUTRAL)
+    }
 }

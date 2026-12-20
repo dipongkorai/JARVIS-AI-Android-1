@@ -139,7 +139,20 @@ object ActionLedgerPolicy {
         "accessibility_swipe_up" to "Accessibility swipe up",
         "accessibility_swipe_down" to "Accessibility swipe down",
         "accessibility_swipe_left" to "Accessibility swipe left",
-        "accessibility_swipe_right" to "Accessibility swipe right"
+        "accessibility_swipe_right" to "Accessibility swipe right",
+        "navigate_to" to "Open maps directions",
+        "weather_query" to "Check weather",
+        "camera_capture" to "Capture camera photo",
+        "gallery_image_ocr" to "Analyze gallery image",
+        "task_automation_started" to "Task automation started",
+        "task_automation_completed" to "Task automation completed",
+        "task_automation_paused" to "Task automation paused",
+        "task_automation_resumed" to "Task automation resumed",
+        "task_automation_cancelled" to "Task automation cancelled",
+        "task_automation_timed_out" to "Task automation timed out",
+        "task_automation_failed" to "Task automation failed",
+        "task_automation_checkpoint" to "Task automation checkpoint",
+        "task_automation_recovered" to "Task automation recovered"
     )
 
     private val REQUEST_LABELS: Map<String, String> = mapOf(
@@ -151,7 +164,8 @@ object ActionLedgerPolicy {
         "accessibility_type_request" to "Sensitive accessibility type",
         "accessibility_long_press_request" to "Sensitive accessibility long press",
         "email_request" to "Sensitive email compose",
-        "calendar_create_request" to "Sensitive calendar event"
+        "calendar_create_request" to "Sensitive calendar event",
+        "cloud_vision_request" to "Sensitive cloud vision analysis"
     )
 
     private val CONFIRMED_LABELS: Map<String, String> = mapOf(
@@ -163,7 +177,8 @@ object ActionLedgerPolicy {
         "confirmed_accessibility_type" to "Confirmed accessibility type",
         "confirmed_accessibility_long_press" to "Confirmed accessibility long press",
         "confirmed_email" to "Confirmed email compose",
-        "confirmed_calendar_create" to "Confirmed calendar event"
+        "confirmed_calendar_create" to "Confirmed calendar event",
+        "confirmed_cloud_vision" to "Confirmed cloud vision analysis"
     )
 
     private val CANCELLED_LABELS: Map<String, String> = mapOf(
@@ -175,7 +190,8 @@ object ActionLedgerPolicy {
         "cancelled_accessibility_type" to "Cancelled accessibility type",
         "cancelled_accessibility_long_press" to "Cancelled accessibility long press",
         "cancelled_email" to "Cancelled email compose",
-        "cancelled_calendar_create" to "Cancelled calendar event"
+        "cancelled_calendar_create" to "Cancelled calendar event",
+        "cancelled_cloud_vision" to "Cancelled cloud vision analysis"
     )
 
     private val SKILL_LABELS: Set<String> = setOf(
@@ -378,6 +394,40 @@ object ActionLedgerPolicy {
             label = ACTION_LABELS[action] ?: action.replace('_', ' ').replaceFirstChar { c -> c.uppercase() },
             outcome = if (success) LedgerOutcome.SUCCEEDED else LedgerOutcome.FAILED
         )
+    }
+
+    fun eventForTask(
+        action: String,
+        success: Boolean,
+        timestampMillis: Long = System.currentTimeMillis(),
+        id: String = newId()
+    ): LedgerEvent? {
+        if (action !in ACTION_LABELS) return null
+        return fixedAction(action, success, timestampMillis, id)
+    }
+
+    fun eventForVision(
+        action: String,
+        outcome: LedgerOutcome,
+        timestampMillis: Long = System.currentTimeMillis(),
+        id: String = newId()
+    ): LedgerEvent? {
+        if (action in ACTION_LABELS) {
+            return fixedAction(action, outcome == LedgerOutcome.SUCCEEDED, timestampMillis, id)
+        }
+        val requestLabel = REQUEST_LABELS[action]
+        if (requestLabel != null && outcome == LedgerOutcome.AWAITING_CONFIRMATION) {
+            return LedgerEvent(id, timestampMillis, LedgerCategory.CONFIRMATION, action, requestLabel, outcome)
+        }
+        val confirmedLabel = CONFIRMED_LABELS[action]
+        if (confirmedLabel != null && (outcome == LedgerOutcome.CONFIRMED || outcome == LedgerOutcome.FAILED)) {
+            return LedgerEvent(id, timestampMillis, LedgerCategory.CONFIRMATION, action, confirmedLabel, outcome)
+        }
+        val cancelledLabel = CANCELLED_LABELS[action]
+        if (cancelledLabel != null && outcome == LedgerOutcome.CANCELLED) {
+            return LedgerEvent(id, timestampMillis, LedgerCategory.CONFIRMATION, action, cancelledLabel, outcome)
+        }
+        return null
     }
 
     fun eventForVolumeSet(

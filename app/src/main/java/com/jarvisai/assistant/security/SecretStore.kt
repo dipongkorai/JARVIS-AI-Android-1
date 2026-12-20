@@ -93,6 +93,7 @@ class SecretStore(context: Context) {
         private const val GCM_TAG_BITS = 128
 
         const val SLOT_ELEVENLABS = "elevenlabs_api_key"
+        const val SLOT_WEATHER_API_KEY = "weather_api_key"
         fun providerSlot(providerId: String) = "provider_${providerId.lowercase()}"
     }
 }

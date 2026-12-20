@@ -73,6 +73,18 @@ enum class ProviderFailoverPolicy {
     }
 }
 
+enum class WeatherProviderMode {
+    UNCONFIGURED,
+    OPEN_METEO,
+    OPENWEATHERMAP,
+    CUSTOM_OPENWEATHER;
+
+    companion object {
+        fun fromStored(value: String?): WeatherProviderMode =
+            entries.firstOrNull { it.name == value } ?: UNCONFIGURED
+    }
+}
+
 data class JarvisSettings(
     val onboardingCompleted: Boolean = false,
     val activeProvider: AiProviderType = AiProviderType.OPENAI,
@@ -107,7 +119,13 @@ data class JarvisSettings(
     val memoryRetentionDays: Int = 0,
     val customSystemPrompt: String = "",
     /** Explicit consent/policy for cross-provider failover. Privacy-safe default: DISABLED. */
-    val providerFailoverPolicy: ProviderFailoverPolicy = ProviderFailoverPolicy.DISABLED
+    val providerFailoverPolicy: ProviderFailoverPolicy = ProviderFailoverPolicy.DISABLED,
+    /** Explicit user consent before sending any camera/gallery image to a cloud AI provider. */
+    val cloudVisionConsentGranted: Boolean = false,
+    /** Configurable weather provider mode (S15.6). Default UNCONFIGURED = fail-closed. */
+    val weatherProviderMode: WeatherProviderMode = WeatherProviderMode.UNCONFIGURED,
+    val weatherCustomEndpoint: String = "",
+    val weatherDefaultLocation: String = ""
 )
 
 class AppSettingsStore(private val context: Context) {
@@ -144,6 +162,10 @@ class AppSettingsStore(private val context: Context) {
         val MEMORY_RETENTION_DAYS = intPreferencesKey("memory_retention_days")
         val CUSTOM_SYSTEM_PROMPT = stringPreferencesKey("custom_system_prompt")
         val PROVIDER_FAILOVER_POLICY = stringPreferencesKey("provider_failover_policy")
+        val CLOUD_VISION_CONSENT = booleanPreferencesKey("cloud_vision_consent")
+        val WEATHER_PROVIDER_MODE = stringPreferencesKey("weather_provider_mode")
+        val WEATHER_CUSTOM_ENDPOINT = stringPreferencesKey("weather_custom_endpoint")
+        val WEATHER_DEFAULT_LOCATION = stringPreferencesKey("weather_default_location")
 
         fun modelFor(providerId: String) = stringPreferencesKey("model_$providerId")
         val TERMUX_MODELS = stringPreferencesKey("termux_models")
@@ -182,7 +204,11 @@ class AppSettingsStore(private val context: Context) {
             memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
             memoryRetentionDays = prefs[Keys.MEMORY_RETENTION_DAYS] ?: 0,
             customSystemPrompt = prefs[Keys.CUSTOM_SYSTEM_PROMPT] ?: "",
-            providerFailoverPolicy = ProviderFailoverPolicy.fromStored(prefs[Keys.PROVIDER_FAILOVER_POLICY])
+            providerFailoverPolicy = ProviderFailoverPolicy.fromStored(prefs[Keys.PROVIDER_FAILOVER_POLICY]),
+            cloudVisionConsentGranted = prefs[Keys.CLOUD_VISION_CONSENT] ?: false,
+            weatherProviderMode = WeatherProviderMode.fromStored(prefs[Keys.WEATHER_PROVIDER_MODE]),
+            weatherCustomEndpoint = prefs[Keys.WEATHER_CUSTOM_ENDPOINT] ?: "",
+            weatherDefaultLocation = prefs[Keys.WEATHER_DEFAULT_LOCATION] ?: ""
         )
     }
 
@@ -352,5 +378,21 @@ class AppSettingsStore(private val context: Context) {
 
     suspend fun setCustomSystemPrompt(prompt: String) {
         context.dataStore.edit { it[Keys.CUSTOM_SYSTEM_PROMPT] = prompt.trim() }
+    }
+
+    suspend fun setCloudVisionConsentGranted(granted: Boolean) {
+        context.dataStore.edit { it[Keys.CLOUD_VISION_CONSENT] = granted }
+    }
+
+    suspend fun setWeatherProviderMode(mode: WeatherProviderMode) {
+        context.dataStore.edit { it[Keys.WEATHER_PROVIDER_MODE] = mode.name }
+    }
+
+    suspend fun setWeatherCustomEndpoint(endpoint: String) {
+        context.dataStore.edit { it[Keys.WEATHER_CUSTOM_ENDPOINT] = endpoint.trim() }
+    }
+
+    suspend fun setWeatherDefaultLocation(location: String) {
+        context.dataStore.edit { it[Keys.WEATHER_DEFAULT_LOCATION] = location.trim().take(120) }
     }
 }
