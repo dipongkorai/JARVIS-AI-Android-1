@@ -15,7 +15,7 @@ object ScreenContextProvider {
         "स्क्रीन", "पेज", "बटन", "यहाँ", "क्लिक", "टैप"
     )
 
-    fun MAX_CHARS: Int = 1_500
+    const val MAX_CHARS: Int = 1_500
 
     fun wantsScreenContext(text: String): Boolean {
         val lower = text.lowercase()
