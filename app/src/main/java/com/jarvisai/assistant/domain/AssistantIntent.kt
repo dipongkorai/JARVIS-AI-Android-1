@@ -366,14 +366,18 @@ object IntentParser {
         val patterns = listOf(
             Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s*:\\s*(.+)$"),
             Regex("(?i)^send (?:a )?whatsapp message to\\s+(.+?)\\s+(?:saying|with text|message is)\\s+(.+)$"),
-            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও\\s*[:：]\\s*(.+)$")
+            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও\\s*[:：]\\s*(.+)$"),
+            Regex("^(?:হোয়াটসঅ্যাপে|হোয়াটসাপে)\\s*(.+?)\\s*(?:কে|র কাছে)\\s*(.+?)\\s*বলে\\s*(?:মেসেজ|বার্তা)\\s*পাঠাও$"),
+            Regex("(?i)^whatsapp\\s+(.+?)\\s*:\\s*(.+)$"),
+            Regex("(?i)^व्हाट्सएप\\s+पर\\s+(.+?)\\s+को\\s+(.+?)\\s+भेजो$")
         )
         for (pattern in patterns) {
             val match = pattern.find(raw) ?: continue
-            return AssistantIntent.WhatsAppMessageConfirm(
-                target = match.groupValues[1].trim(),
-                body = match.groupValues[2].trim()
-            )
+            val target = match.groupValues[1].trim()
+            val body = match.groupValues[2].trim()
+            if (target.isNotBlank() && body.isNotBlank()) {
+                return AssistantIntent.WhatsAppMessageConfirm(target = target, body = body)
+            }
         }
         return null
     }

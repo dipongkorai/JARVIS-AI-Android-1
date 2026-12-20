@@ -73,6 +73,8 @@ class PhoneAutomationManager(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastSettings = JarvisSettings()
+    @Volatile private var lastConfirmedActionKey: String? = null
+    @Volatile private var lastConfirmedActionAtMs: Long = 0L
 
     init {
         scope.launch {
@@ -633,6 +635,7 @@ class PhoneAutomationManager(
     }
 
     fun executeConfirmedCall(target: String): AutomationOutcome {
+        duplicateGuard("call|${target.trim()}")?.let { return it }
         val outcome = executeConfirmedCallCore(target)
         return recorded(
             ActionLedgerPolicy.eventForConfirmedAction(PendingSensitiveAction.Call(target), outcome.success),
@@ -657,7 +660,20 @@ class PhoneAutomationManager(
         }
     }
 
+    private fun duplicateGuard(key: String): AutomationOutcome? {
+        val now = System.currentTimeMillis()
+        synchronized(this) {
+            if (lastConfirmedActionKey == key && now - lastConfirmedActionAtMs < 8_000L) {
+                return AutomationOutcome(false, "Duplicate action blocked. Please wait before repeating the same confirmed action.")
+            }
+            lastConfirmedActionKey = key
+            lastConfirmedActionAtMs = now
+        }
+        return null
+    }
+
     fun executeConfirmedSms(recipient: String, body: String): AutomationOutcome {
+        duplicateGuard("sms|${recipient.trim()}|${body.trim()}")?.let { return it }
         val outcome = executeConfirmedSmsCore(recipient, body)
         return recorded(
             ActionLedgerPolicy.eventForConfirmedAction(
@@ -686,6 +702,7 @@ class PhoneAutomationManager(
     }
 
     fun executeConfirmedWhatsAppVideoCall(target: String): AutomationOutcome {
+        duplicateGuard("wa_call|${target.trim()}")?.let { return it }
         val outcome = executeConfirmedWhatsAppVideoCallCore(target)
         return recorded(
             ActionLedgerPolicy.eventForConfirmedAction(
@@ -734,6 +751,7 @@ class PhoneAutomationManager(
     /** Opens WhatsApp and fills a draft after the user has reviewed the exact recipient and text.
      * JARVIS deliberately leaves the final Send action to the user inside WhatsApp. */
     fun executeConfirmedEmail(to: String, subject: String, body: String): AutomationOutcome {
+        duplicateGuard("email|${to.trim()}|${subject.trim()}|${body.trim()}")?.let { return it }
         val outcome = executeConfirmedEmailCore(to, subject, body)
         return recorded(
             ActionLedgerPolicy.eventForConfirmedAction(
@@ -768,6 +786,7 @@ class PhoneAutomationManager(
     }
 
     fun executeConfirmedWhatsAppMessage(target: String, body: String): AutomationOutcome {
+        duplicateGuard("wa_msg|${target.trim()}|${body.trim()}")?.let { return it }
         val outcome = executeConfirmedWhatsAppMessageCore(target, body)
         return recorded(
             ActionLedgerPolicy.eventForConfirmedAction(

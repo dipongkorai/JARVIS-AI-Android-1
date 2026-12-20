@@ -134,6 +134,7 @@ class IntentParserTest {
         assertEquals(AssistantIntent.AccessibilityLongPressText("Search"), IntentParser.parse("long press Search"))
         assertEquals(AssistantIntent.EmailConfirm("test@example.com", "Hello", "Body"), IntentParser.parse("email to test@example.com subject Hello body Body"))
         assertEquals(AssistantIntent.SendSmsConfirm("Rahul", "I will arrive soon"), IntentParser.parse("send a message to Rahul saying I will arrive soon"))
+        assertEquals(AssistantIntent.WhatsAppMessageConfirm("Rahul", "I am coming"), IntentParser.parse("send a whatsapp message to Rahul saying I am coming"))
         assertEquals(AssistantIntent.CallContactConfirm("Rahul"), IntentParser.parse("কল করো Rahul"))
     }
 
