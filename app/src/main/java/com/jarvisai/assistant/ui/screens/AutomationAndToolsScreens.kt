@@ -293,6 +293,42 @@ fun PhoneAutomationDashboardScreen(
                 ) {
                     Text("Compose Confirmed SMS")
                 }
+
+                Spacer(Modifier.height(10.dp))
+                PremiumSectionHeader("Multi-step task", "Sequential execution with pause, resume and cancel")
+                Spacer(Modifier.height(8.dp))
+                var taskText by remember { mutableStateOf("") }
+                val taskProgress by automationViewModel.taskProgress.collectAsState()
+                OutlinedTextField(
+                    value = taskText,
+                    onValueChange = { taskText = it },
+                    label = { Text("Task, e.g. increase volume and open YouTube") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = taskText.isNotBlank(), onClick = { automationViewModel.runTask(taskText) }) {
+                        Text("Run Task")
+                    }
+                    OutlinedButton(onClick = { automationViewModel.pauseTask() }) { Text("Pause") }
+                    OutlinedButton(onClick = { automationViewModel.resumeTask() }) { Text("Resume") }
+                    OutlinedButton(onClick = { automationViewModel.cancelTask() }) { Text("Cancel") }
+                }
+                taskProgress?.let { progress ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        progress.statusMessage.ifBlank { if (progress.completed) "Task completed." else "Task in progress." },
+                        color = JarvisColors.TextPrimary,
+                        fontSize = 11.sp
+                    )
+                    progress.steps.forEach { step ->
+                        Text(
+                            "${step.index + 1}. ${step.intent::class.simpleName}: ${step.outcome.message}",
+                            color = JarvisColors.TextSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
         }

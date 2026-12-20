@@ -6,6 +6,7 @@ import com.jarvisai.assistant.domain.AssistantIntent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -90,6 +91,22 @@ class TaskAutomationRunnerTest {
         assertTrue(result.cancelled)
         assertFalse(result.completed)
         assertEquals(1, executed)
+    }
+
+    @Test
+    fun executesSensitiveStepOnlyWhenCallerHandlesPending() = runBlocking {
+        var executed = 0
+        val runner = TaskAutomationRunner(stopBeforeSensitive = false) { intent ->
+            if (intent is AssistantIntent.CallContactConfirm) {
+                executed++
+                AutomationOutcome(true, "confirm", pendingConfirmation = com.jarvisai.assistant.automation.PendingSensitiveAction.Call("+1"))
+            } else AutomationOutcome(true, "ok")
+        }
+        val result = runner.run(listOf(AssistantIntent.IncreaseVolume, AssistantIntent.CallContactConfirm("123"), AssistantIntent.OpenYouTube))
+        assertTrue(result.stoppedForConfirmation)
+        assertEquals(1, executed)
+        assertEquals(2, result.steps.size)
+        assertNotNull(runner.progress.value)
     }
 
     @Test

@@ -1723,6 +1723,33 @@ class AutomationViewModel(
     private val _lastOutcome = MutableStateFlow<AutomationOutcome?>(null)
     val lastOutcome: StateFlow<AutomationOutcome?> = _lastOutcome.asStateFlow()
 
+    private val taskRunner = com.jarvisai.assistant.automation.TaskAutomationRunner(
+        timeoutMillis = 10 * 60_000L,
+        stopBeforeSensitive = false,
+        execute = { automationManager.execute(it) }
+    )
+    /** Live multi-step task progress (real execution state, not a fake animation). */
+    val taskProgress = taskRunner.progress
+
+    fun runTask(commandText: String) {
+        val text = commandText.trim()
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            val intents = com.jarvisai.assistant.domain.IntentParser.parseSequence(text, System.currentTimeMillis())
+            if (intents.isEmpty()) {
+                _lastOutcome.value = AutomationOutcome(false, "No supported steps found in that task.")
+                return@launch
+            }
+            val result = taskRunner.run(intents)
+            result.steps.lastOrNull()?.outcome?.let { _lastOutcome.value = it }
+                ?: run { _lastOutcome.value = AutomationOutcome(result.completed, result.statusMessage) }
+        }
+    }
+
+    fun pauseTask() { viewModelScope.launch { taskRunner.pause() } }
+    fun resumeTask() { viewModelScope.launch { taskRunner.resume() } }
+    fun cancelTask() { viewModelScope.launch { taskRunner.cancel() } }
+
     fun getVolumePercent(): Int = automationManager.getCurrentVolumePercent()
     fun setVolumePercent(pct: Int) {
         _lastOutcome.value = automationManager.setVolumePercent(pct)

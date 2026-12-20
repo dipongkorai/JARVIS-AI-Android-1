@@ -2,6 +2,9 @@ package com.jarvisai.assistant.automation
 
 import com.jarvisai.assistant.domain.AssistantIntent
 import com.jarvisai.assistant.domain.DeviceActionPolicy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -35,11 +38,15 @@ data class TaskRunResult(
 class TaskAutomationRunner(
     private val clock: () -> Long = System::currentTimeMillis,
     private val timeoutMillis: Long = 60_000L,
+    private val stopBeforeSensitive: Boolean = true,
     private val execute: (AssistantIntent) -> AutomationOutcome
 ) {
     private enum class State { IDLE, RUNNING, PAUSED, CANCELLED, FINISHED }
     private val mutex = Mutex()
     private var state = State.IDLE
+    private val _progress = MutableStateFlow<TaskRunResult?>(null)
+    /** Live progress of the current/last task, for UI state. */
+    val progress: StateFlow<TaskRunResult?> = _progress.asStateFlow()
     @Volatile private var startedAt: Long = 0L
     private val history = mutableListOf<TaskRunResult>()
 
@@ -85,8 +92,9 @@ class TaskAutomationRunner(
             }
             if (result.cancelled || result.timedOut) break
 
-            // Sensitive action checkpoint: do not execute a consequential action inside a chain.
-            if (DeviceActionPolicy.requiresConfirmation(intent)) {
+            // Sensitive action checkpoint: do not execute a consequential action inside a chain
+            // unless the caller explicitly handles the returned pending confirmation itself.
+            if (stopBeforeSensitive && DeviceActionPolicy.requiresConfirmation(intent)) {
                 val checkpoint = AutomationOutcome(
                     success = false,
                     message = "This step needs explicit confirmation. Confirm it separately to continue."
@@ -98,6 +106,10 @@ class TaskAutomationRunner(
 
             val outcome = execute(intent)
             results += TaskStepResult(index, intent, outcome)
+            if (outcome.pendingConfirmation != null || outcome.disambiguation != null) {
+                result = result.copy(stoppedForConfirmation = true, statusMessage = outcome.message)
+                break
+            }
             if (!outcome.success) {
                 result = result.copy(stoppedForFailure = true, statusMessage = outcome.message)
                 break
@@ -109,6 +121,7 @@ class TaskAutomationRunner(
 
         mutex.withLock {
             state = State.FINISHED
+            _progress.value = result
             synchronized(history) {
                 history += result
                 while (history.size > 20) history.removeAt(0)
