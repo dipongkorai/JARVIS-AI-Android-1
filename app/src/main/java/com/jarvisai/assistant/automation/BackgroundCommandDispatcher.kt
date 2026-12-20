@@ -215,6 +215,7 @@ class BackgroundCommandDispatcher(
         is AssistantIntent.SearchYouTube -> "search YouTube"
         is AssistantIntent.NavigateTo -> "open maps for ${intent.destination}"
         is AssistantIntent.OpenCalendarCreate -> "open calendar event: ${intent.title}"
+        is AssistantIntent.WeatherQuery -> if (intent.location.isBlank()) "check weather" else "check weather for ${intent.location}"
         AssistantIntent.OpenWifiSettings -> "open Wi-Fi settings"
         AssistantIntent.OpenBluetoothSettings -> "open Bluetooth settings"
         AssistantIntent.BatteryStatus -> "check battery"

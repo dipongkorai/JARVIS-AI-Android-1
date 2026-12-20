@@ -278,6 +278,7 @@ class PhoneAutomationManager(
             is AssistantIntent.SetAlarm -> setAlarm(intent)
             is AssistantIntent.NavigateTo -> openMapsDestination(intent.destination)
             is AssistantIntent.OpenCalendarCreate -> openCalendarCreate(intent.title)
+            is AssistantIntent.WeatherQuery -> weatherStatus(intent.location)
             is AssistantIntent.WhatsAppVideoCallConfirm -> requestWhatsAppCallConfirmation(intent.target)
             is AssistantIntent.WhatsAppMessageConfirm -> requestWhatsAppMessageConfirmation(intent.target, intent.body)
             is AssistantIntent.EmailConfirm -> AutomationOutcome(
@@ -1025,6 +1026,18 @@ class PhoneAutomationManager(
         scope.launch { settingsStore.setBackgroundCommandMode(false) }
         JarvisServiceController.stopWake(context)
         return AutomationOutcome(true, "Background command mode is off.")
+    }
+
+    private fun weatherStatus(location: String): AutomationOutcome {
+        val loc = location.trim().take(120)
+        return AutomationOutcome(
+            success = false,
+            message = if (loc.isBlank()) {
+                "Weather provider is not configured. No weather data was fetched."
+            } else {
+                "Weather provider is not configured for \"$loc\". No weather data was fetched."
+            }
+        )
     }
 
     private fun openCalendarCreate(title: String): AutomationOutcome {

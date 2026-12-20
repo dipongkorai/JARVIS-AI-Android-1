@@ -45,6 +45,7 @@ sealed interface AssistantIntent {
     data object OpenQrScanner : AssistantIntent
     data class NavigateTo(val destination: String) : AssistantIntent
     data class OpenCalendarCreate(val title: String) : AssistantIntent
+    data class WeatherQuery(val location: String = "") : AssistantIntent
     data object OpenInstagramReels : AssistantIntent
     data class WhatsAppVideoCallConfirm(val target: String) : AssistantIntent
     data class WhatsAppMessageConfirm(val target: String, val body: String) : AssistantIntent
@@ -236,6 +237,14 @@ object IntentParser {
             lower.startsWith("create calendar event ") || lower.startsWith("add calendar event ") || lower.startsWith("create event ") -> {
                 val title = raw.substringAfter(" event ", missingDelimiterValue = "").trim()
                 if (title.isNotBlank()) AssistantIntent.OpenCalendarCreate(title) else AssistantIntent.None
+            }
+
+            // Weather (real provider requires configuration; no fake data)
+            lower == "weather" || lower == "what's the weather" || lower == "whats the weather" || lower == "আবহাওয়া" || lower == "आज का मौसम" ->
+                AssistantIntent.WeatherQuery()
+            lower.startsWith("weather in ") || lower.startsWith("weather at ") -> {
+                val loc = raw.substringAfter(" weather ", missingDelimiterValue = "").substringAfter(" in ", missingDelimiterValue = "").substringAfter(" at ", missingDelimiterValue = "").trim()
+                AssistantIntent.WeatherQuery(loc)
             }
 
             // Scanners & Notes
