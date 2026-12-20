@@ -137,34 +137,34 @@ object PermissionCenterCatalog {
                 permission = "Photo Picker / scoped media access",
                 title = "Gallery / photos",
                 why = "User-selected image analysis via Android Photo Picker where implemented.",
-                feature = "Photo analysis (partial/not complete)",
+                feature = "Photo Picker OCR (on-device)",
                 accessType = PermissionAccessType.NOT_DECLARED,
                 state = PermissionGrantState.NOT_REQUESTED,
                 actionLabel = "Unavailable",
-                notes = "Broad gallery access not requested. Photo Picker flow not fully implemented."
+                notes = "Uses the Android Photo Picker for user-selected images; broad gallery access is not requested. Cloud image analysis requires explicit consent."
             ),
             PermissionEntry(
                 category = "11. Maps & Navigation",
                 permission = Manifest.permission.ACCESS_FINE_LOCATION,
                 title = "Location / maps",
                 why = "Current location and navigation require location permission when used.",
-                feature = "Maps/navigation (partial)",
+                feature = "Maps handoff",
                 accessType = PermissionAccessType.RUNTIME,
                 state = if (snap.locationGranted) PermissionGrantState.GRANTED else PermissionGrantState.DENIED,
                 actionLabel = "Grant location",
                 runtimePermissions = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                notes = "Map intents may work without location; current-location features need location permission."
+                notes = "Opens the maps app for a destination; JARVIS does not start navigation or invent your location. Current-location features need location permission."
             ),
             PermissionEntry(
                 category = "12. Calendar & Weather",
                 permission = "READ/WRITE_CALENDAR (not declared) / weather API",
                 title = "Calendar & weather",
                 why = "Calendar read/write and weather provider access when configured.",
-                feature = "Calendar/weather (partial/blocked)",
+                feature = "Calendar handoff / weather provider",
                 accessType = PermissionAccessType.NOT_DECLARED,
                 state = PermissionGrantState.NOT_REQUESTED,
                 actionLabel = "Unavailable",
-                notes = "Weather requires configured provider/API key and network."
+                notes = "Calendar opens the system form only after confirmation; JARVIS does not save events. Weather requires a configured provider/API key and network, and reports no data when unconfigured."
             ),
             PermissionEntry(
                 category = "13. Intelligent Task Automation",
@@ -175,7 +175,7 @@ object PermissionCenterCatalog {
                 accessType = PermissionAccessType.APP_SETTING,
                 state = PermissionGrantState.RESTRICTED,
                 actionLabel = "Review permissions",
-                notes = "No duplicate engine; sensitive actions require confirmation and audit logging."
+                notes = "Task runner is wired to the automation dashboard with progress, pause/resume/cancel; sensitive actions require confirmation and audit logging."
             ),
             PermissionEntry(
                 category = "14. Permission & Privacy Dashboard",
