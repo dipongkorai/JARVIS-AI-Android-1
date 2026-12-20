@@ -35,6 +35,7 @@ sealed interface AssistantIntent {
     data object AccessibilityReadScreen : AssistantIntent
     data class AccessibilityTypeText(val text: String) : AssistantIntent
     data class AccessibilityTapText(val target: String) : AssistantIntent
+    data class AccessibilityFindText(val query: String) : AssistantIntent
     data class AccessibilityLongPressText(val target: String) : AssistantIntent
     data class AccessibilitySwipe(val direction: String) : AssistantIntent
     data class CallContactConfirm(val target: String) : AssistantIntent
@@ -186,6 +187,13 @@ object IntentParser {
                 val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")
                 if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None
                 else AssistantIntent.AccessibilityLongPressText(target)
+            }
+            lower.startsWith("find ") || lower.startsWith("खोजो ") || lower.startsWith("ढूंढो ") ||
+                lower.startsWith("খুঁজে বের করো ") || lower.startsWith("খোঁজো ") -> {
+                val query = raw.substringAfter(" ").trim()
+                    .removeSuffix(" on screen").removeSuffix(" on this screen")
+                    .removeSuffix(" স্ক্রিনে").removeSuffix(" इस स्क्रीन पर").trim()
+                if (query.isNotBlank()) AssistantIntent.AccessibilityFindText(query) else AssistantIntent.None
             }
             lower.startsWith("tap ") || lower.startsWith("press ") -> {
                 val target = raw.substringAfter(" ").trim()

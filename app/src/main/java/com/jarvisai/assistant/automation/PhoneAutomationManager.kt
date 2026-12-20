@@ -325,6 +325,7 @@ class PhoneAutomationManager(
             AssistantIntent.AccessibilityReadScreen -> runAccessibilityAction { it.readVisibleText() }
             is AssistantIntent.AccessibilityTypeText -> requestAccessibilityTypeConfirmation(intent.text)
             is AssistantIntent.AccessibilityTapText -> requestAccessibilityTapConfirmation(intent.target)
+            is AssistantIntent.AccessibilityFindText -> runAccessibilityAction { it.findByText(intent.query) }
             is AssistantIntent.AccessibilityLongPressText -> requestAccessibilityLongPressConfirmation(intent.target)
             is AssistantIntent.AccessibilitySwipe -> runAccessibilityAction { it.swipe(intent.direction) }
             is AssistantIntent.CallContactConfirm -> requestCallConfirmation(intent.target)

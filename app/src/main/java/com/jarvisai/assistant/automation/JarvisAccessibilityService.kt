@@ -250,6 +250,29 @@ class JarvisAccessibilityService : AccessibilityService() {
         )
     }
 
+    /** Reports whether a target exists on the current screen; never taps it. */
+    fun findByText(query: String): AccessibilityActionResult {
+        val snapshot = captureScreenModel()
+            ?: return AccessibilityActionResult(false, "No active window is available.")
+        SensitiveScreenPolicy.protectionReason(snapshot)?.let {
+            return AccessibilityActionResult(false, "Blocked: $it")
+        }
+        return when (val target = ScreenTargetResolver.resolve(snapshot, query)) {
+            is ScreenTargetResult.Unique ->
+                AccessibilityActionResult(true, "Found \"$query\" at (${target.element.centerX}, ${target.element.centerY}).")
+            is ScreenTargetResult.Ambiguous -> AccessibilityActionResult(
+                true,
+                "Found ${target.candidates.size} matches for \"$query\": " +
+                    target.candidates.map { it.label.ifBlank { it.className } }.joinToString(", ") +
+                    ". Please be more specific before acting."
+            )
+            ScreenTargetResult.NotFound ->
+                AccessibilityActionResult(false, "No matching visible element found for \"$query\".")
+            is ScreenTargetResult.Blocked ->
+                AccessibilityActionResult(false, "Blocked: ${target.reason}")
+        }
+    }
+
     fun scroll(forward: Boolean): AccessibilityActionResult {
         val root = rootInActiveWindow ?: return AccessibilityActionResult(false, "No active window is available to scroll.")
         val nodes = findNodes(root) { it.isScrollable }

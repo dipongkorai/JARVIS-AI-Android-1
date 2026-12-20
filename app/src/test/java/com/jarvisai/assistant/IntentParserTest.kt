@@ -170,6 +170,10 @@ class IntentParserTest {
         // Malformed / incomplete commands are rejected instead of guessing
         assertEquals(AssistantIntent.None, IntentParser.parse("send sms to : hello"))
         assertEquals(AssistantIntent.None, IntentParser.parse("email to : subject nothing"))
+        // Find-element commands never act, in three languages
+        assertEquals(AssistantIntent.AccessibilityFindText("Search"), IntentParser.parse("find Search on screen"))
+        assertEquals(AssistantIntent.AccessibilityFindText("Search"), IntentParser.parse("খুঁজে বের করো Search"))
+        assertEquals(AssistantIntent.AccessibilityFindText("Search"), IntentParser.parse("ढूंढो Search"))
         // Hindi screen commands
         assertEquals(AssistantIntent.AccessibilityTapText("Search"), IntentParser.parse("टैप करो Search"))
         assertEquals(AssistantIntent.AccessibilityTapText("Search"), IntentParser.parse("क्लिक करो Search"))

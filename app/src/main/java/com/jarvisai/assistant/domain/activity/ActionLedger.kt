@@ -141,6 +141,7 @@ object ActionLedgerPolicy {
         "accessibility_read_screen" to "Accessibility read screen",
         "accessibility_type_text" to "Accessibility type text",
         "accessibility_tap_text" to "Accessibility tap text",
+        "accessibility_find_text" to "Accessibility find element",
         "accessibility_long_press_text" to "Accessibility long press text",
         "accessibility_swipe_up" to "Accessibility swipe up",
         "accessibility_swipe_down" to "Accessibility swipe down",
@@ -308,6 +309,7 @@ object ActionLedgerPolicy {
         AssistantIntent.AccessibilityReadScreen -> "accessibility_read_screen"
         is AssistantIntent.AccessibilityTypeText -> "accessibility_type_text"
         is AssistantIntent.AccessibilityTapText -> "accessibility_tap_text"
+        is AssistantIntent.AccessibilityFindText -> "accessibility_find_text"
         is AssistantIntent.AccessibilityLongPressText -> "accessibility_long_press_text"
         is AssistantIntent.AccessibilitySwipe -> "accessibility_swipe_${intent.direction}"
         AssistantIntent.OpenOcrScanner -> "open_ocr_scanner"
