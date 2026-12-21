@@ -49,6 +49,10 @@ class TaskAutomationRunner(
     private val onLifecycle: (String, Boolean) -> Unit = { _, _ -> },
     /** Optional live screen reader; when present every step is revalidated and verified. */
     private val captureSnapshot: (() -> ScreenSnapshot?)? = null,
+    /** Optional re-planner: replaces the remaining plan after an unexpected app transition. */
+    private val replan: ((List<AssistantIntent>) -> List<AssistantIntent>?)? = null,
+    /** Maximum number of re-planning attempts per task. */
+    private val maxReplanAttempts: Int = 3,
     private val execute: (AssistantIntent) -> AutomationOutcome
 ) {
     private enum class State { IDLE, RUNNING, PAUSED, CANCELLED, FINISHED }
@@ -95,7 +99,11 @@ class TaskAutomationRunner(
         val results = mutableListOf<TaskStepResult>()
         var result = TaskRunResult(results, completed = false, stoppedForConfirmation = false, stoppedForFailure = false)
 
-        for ((index, intent) in intents.withIndex()) {
+        var plan = intents.toMutableList()
+        var index = 0
+        var replanAttempts = 0
+        while (index < plan.size) {
+            val intent = plan[index]
             // A paused task genuinely waits: no step executes until resume or cancel.
             while (mutex.withLock { state } == State.PAUSED) delay(PAUSE_POLL_MS)
             // Respect cancellation/pause/timeout before each step.
@@ -151,6 +159,17 @@ class TaskAutomationRunner(
                 afterPackage != before.packageName &&
                 intent !is AssistantIntent.LaunchAppByName
             ) {
+                val remaining = plan.drop(index + 1)
+                val replacement = if (replan != null && replanAttempts < maxReplanAttempts) replan(remaining) else null
+                if (replacement != null && replacement != remaining) {
+                    replanAttempts += 1
+                    result = result.copy(
+                        statusMessage = "The foreground app changed from ${before.packageName} to $afterPackage. I re-planned the remaining steps for the new screen."
+                    )
+                    plan = replacement.toMutableList()
+                    index = 0
+                    continue
+                }
                 result = result.copy(
                     stoppedForFailure = true,
                     requiresReplan = true,
@@ -168,7 +187,7 @@ class TaskAutomationRunner(
             }
             _progress.value = result.copy(steps = results.toList())
             ScreenAgentBus.update(_progress.value, running = true)
-            if (index == intents.lastIndex) {
+            if (index == plan.lastIndex) {
                 // An unverified screen outcome is never reported as success.
                 result = if (verification == StepVerification.UNVERIFIED) {
                     result.copy(completed = false, statusMessage = "Task executed but the final outcome was not verified.")
@@ -176,6 +195,7 @@ class TaskAutomationRunner(
                     result.copy(completed = true, statusMessage = "Task completed.")
                 }
             }
+            index += 1
         }
 
         return finish(result, results)

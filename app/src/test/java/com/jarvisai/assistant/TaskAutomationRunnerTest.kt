@@ -148,6 +148,68 @@ class TaskAutomationRunnerTest {
     }
 
     @Test
+    fun replanReplacesRemainingPlanAfterAppTransition() = runBlocking {
+        val snapshots = mutableListOf<ScreenSnapshot>()
+        snapshots += ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
+        snapshots += ScreenSnapshot("com.other", "Other", listOf(ScreenElement(text = "Home")), 2L)
+        snapshots += ScreenSnapshot("com.other", "Other", listOf(ScreenElement(text = "Home")), 3L)
+        snapshots += ScreenSnapshot("com.other", "Other", listOf(ScreenElement(text = "Home2")), 4L)
+        var call = 0
+        val runner = TaskAutomationRunner(
+            stopBeforeSensitive = false,
+            captureSnapshot = { snapshots.getOrNull(call++) },
+            replan = { remaining -> remaining.drop(1).ifEmpty { listOf(AssistantIntent.OpenYouTube) } }
+        ) {
+            AutomationOutcome(true, "dispatched")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.AccessibilityTapText("Inbox"), AssistantIntent.IncreaseVolume))
+
+        assertTrue(result.completed)
+        assertFalse(result.requiresReplan)
+        assertEquals(2, result.steps.size)
+    }
+
+    @Test
+    fun replanReturningSamePlanStopsForReplan() = runBlocking {
+        val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
+        val after = ScreenSnapshot("com.other", "Other", listOf(ScreenElement(text = "Home")), 2L)
+        var calls = 0
+        val runner = TaskAutomationRunner(
+            stopBeforeSensitive = false,
+            captureSnapshot = { if (calls++ == 0) before else after },
+            replan = { remaining -> remaining }
+        ) {
+            AutomationOutcome(true, "dispatched")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.AccessibilityTapText("Inbox"), AssistantIntent.IncreaseVolume))
+
+        assertTrue(result.requiresReplan)
+        assertFalse(result.completed)
+        assertEquals(1, result.steps.size)
+    }
+
+    @Test
+    fun replanReturningNullStillStopsForReplan() = runBlocking {
+        val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Inbox")), 1L)
+        val after = ScreenSnapshot("com.other", "Other", listOf(ScreenElement(text = "Home")), 2L)
+        var calls = 0
+        val runner = TaskAutomationRunner(
+            stopBeforeSensitive = false,
+            captureSnapshot = { if (calls++ == 0) before else after },
+            replan = { _ -> null }
+        ) {
+            AutomationOutcome(true, "dispatched")
+        }
+
+        val result = runner.run(listOf(AssistantIntent.AccessibilityTapText("Inbox"), AssistantIntent.IncreaseVolume))
+
+        assertTrue(result.requiresReplan)
+        assertFalse(result.completed)
+    }
+
+    @Test
     fun explicitAppLaunchMayChangePackage() = runBlocking {
         val before = ScreenSnapshot("com.app", "App", listOf(ScreenElement(text = "Home")), 1L)
         val after = ScreenSnapshot("com.youtube", "YouTube", listOf(ScreenElement(text = "Search")), 2L)
