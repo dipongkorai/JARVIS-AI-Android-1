@@ -216,6 +216,108 @@ class LlmChatClient(
         Result.failure(lastError ?: IOException("Failed to contact ${config.provider.displayName}"))
     }
 
+    suspend fun completeWithTools(
+        config: ProviderRuntimeConfig,
+        apiKey: String,
+        messages: List<ChatMessageDto>,
+        tools: List<LlmToolDefinition>,
+        toolChoice: String = "auto",
+        maxAttempts: Int = 2
+    ): Result<LlmToolCompletion> = withContext(Dispatchers.IO) {
+        val messagesArr = JsonArray().apply {
+            messages.forEach { m ->
+                add(JsonObject().apply {
+                    addProperty("role", m.role)
+                    addProperty("content", m.content)
+                })
+            }
+        }
+        completeWithToolsRaw(config, apiKey, messagesArr, tools, toolChoice, maxAttempts)
+    }
+
+    suspend fun completeWithToolsRaw(
+        config: ProviderRuntimeConfig,
+        apiKey: String,
+        messages: JsonArray,
+        tools: List<LlmToolDefinition>,
+        toolChoice: String = "auto",
+        maxAttempts: Int = 2
+    ): Result<LlmToolCompletion> = withContext(Dispatchers.IO) {
+        val endpointError = EndpointSecurity.validateEndpoint(config.effectiveBaseUrl)
+        if (endpointError != null) {
+            return@withContext Result.failure(IllegalStateException(endpointError))
+        }
+        if (tools.isEmpty()) return@withContext Result.failure(IllegalArgumentException("No tools provided"))
+        var lastError: Throwable? = null
+        repeat(maxAttempts) { attempt ->
+            try {
+                val url = "${config.effectiveBaseUrl}/chat/completions"
+                val toolsArr = JsonArray().apply { tools.forEach { add(it.toJson()) } }
+                val payload = JsonObject().apply {
+                    addProperty("model", config.model)
+                    add("messages", messages)
+                    add("tools", toolsArr)
+                    addProperty("tool_choice", toolChoice)
+                    addProperty("stream", false)
+                }
+                val request = buildAuthorizedRequest(url, config.provider, apiKey)
+                    .post(gson.toJson(payload).toRequestBody(jsonMediaType))
+                    .build()
+                okHttpClient.newCall(request).execute().use { response ->
+                    val bodyString = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val msg = extractErrorMessage(response.code, bodyString)
+                        // Unsupported tool calling / bad request should not be retried as transient.
+                        if (response.code == 408 || response.code == 429 || response.code >= 500) {
+                            lastError = IOException(msg)
+                        } else {
+                            return@withContext Result.failure(IllegalStateException(msg))
+                        }
+                    } else {
+                        val root = runCatching { gson.fromJson(bodyString, JsonObject::class.java) }.getOrNull()
+                            ?: return@withContext Result.failure(IllegalStateException("Invalid tool-calling response."))
+                        val choice = root.getAsJsonArray("choices")?.firstOrNull()?.asJsonObject
+                        val message = choice?.getAsJsonObject("message")
+                        val content = when {
+                            message?.get("content") == null || message.get("content").isJsonNull -> null
+                            message.get("content").isJsonPrimitive -> message.get("content").asString
+                            else -> message.get("content").toString()
+                        }
+                        val toolCalls = mutableListOf<LlmToolCall>()
+                        val arr = message?.getAsJsonArray("tool_calls")
+                        if (arr != null) {
+                            for (el in arr) {
+                                val obj = el.asJsonObject
+                                val fn = obj.getAsJsonObject("function") ?: continue
+                                val name = fn.get("name")?.asString?.trim().orEmpty()
+                                if (name.isBlank()) continue
+                                val id = obj.get("id")?.asString?.takeIf { it.isNotBlank() } ?: "toolcall_${toolCalls.size + 1}"
+                                val args = when {
+                                    fn.get("arguments") == null || fn.get("arguments").isJsonNull -> "{}"
+                                    fn.get("arguments").isJsonPrimitive -> fn.get("arguments").asString
+                                    else -> fn.get("arguments").toString()
+                                }
+                                toolCalls += LlmToolCall(id = id, name = name, argumentsJson = args)
+                            }
+                        }
+                        val finish = choice?.get("finish_reason")?.takeUnless { it.isJsonNull }?.asString
+                        return@withContext Result.success(LlmToolCompletion(content = content, toolCalls = toolCalls, rawFinishReason = finish))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+            } catch (e: Exception) {
+                return@withContext Result.failure(e)
+            }
+            if (attempt < maxAttempts - 1) {
+                delay(com.jarvisai.assistant.domain.termux.TermuxConnectionClassifier.retryDelayMillis(attempt))
+            }
+        }
+        Result.failure(lastError ?: IOException("Failed to contact ${config.provider.displayName}"))
+    }
+
     suspend fun analyzeImageWithVisionModel(
         config: ProviderRuntimeConfig,
         apiKey: String,
