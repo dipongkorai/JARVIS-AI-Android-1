@@ -214,8 +214,8 @@ class IntentParserTest {
 
     @Test
     fun commonBengaliVoiceCommandsParse() {
-        assertEquals(AssistantIntent.FlashlightOn, IntentParser.parse("ফ্ল্যাশলাইট অন করো"))
-        assertEquals(AssistantIntent.FlashlightOff, IntentParser.parse("টর্চ বন্ধ করো"))
+        assertEquals(AssistantIntent.Flashlight(true), IntentParser.parse("ফ্ল্যাশলাইট অন করো"))
+        assertEquals(AssistantIntent.Flashlight(false), IntentParser.parse("টর্চ বন্ধ করো"))
         assertEquals(AssistantIntent.OpenYouTube, IntentParser.parse("YouTube ওপেন করো"))
         assertEquals(AssistantIntent.LaunchAppByName("Facebook"), IntentParser.parse("ফেসবুক খোলো"))
         assertEquals(AssistantIntent.LaunchAppByName("Settings"), IntentParser.parse("Settings ওপেন করো"))
