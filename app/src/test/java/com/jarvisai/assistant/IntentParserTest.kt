@@ -218,7 +218,7 @@ class IntentParserTest {
         assertEquals(AssistantIntent.Flashlight(false), IntentParser.parse("টর্চ বন্ধ করো"))
         assertEquals(AssistantIntent.OpenYouTube, IntentParser.parse("YouTube ওপেন করো"))
         assertEquals(AssistantIntent.LaunchAppByName("Facebook"), IntentParser.parse("ফেসবুক খোলো"))
-        assertEquals(AssistantIntent.LaunchAppByName("Settings"), IntentParser.parse("Settings ওপেন করো"))
+        assertEquals(AssistantIntent.LaunchAppByName("Settings"), IntentParser.parse("সেটিংস ওপেন করো"))
         assertEquals(AssistantIntent.IncreaseVolume, IntentParser.parse("ভলিউম বাড়াও"))
         assertEquals(AssistantIntent.DecreaseBrightness, IntentParser.parse("ব্রাইটনেস কমাও"))
     }
