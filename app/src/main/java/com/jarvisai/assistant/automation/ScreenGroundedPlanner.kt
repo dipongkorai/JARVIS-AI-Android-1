@@ -21,8 +21,8 @@ object ScreenGroundedPlanner {
         val snap = snapshot ?: return null
         val context = ScreenContext.from(snap)
         if (context.protectedScreen) return null
-        // Never auto-replan sensitive/confirmation-gated actions.
-        if (remaining.any { isSensitive(it) }) return null
+        // Never auto-replan dangerous side-effect actions (messages/calls/payments etc).
+        if (remaining.any { isDangerousSideEffect(it) }) return null
 
         val rebound = mutableListOf<AssistantIntent>()
         for (intent in remaining) {
@@ -58,8 +58,8 @@ object ScreenGroundedPlanner {
             intent
         }
         else -> {
-            // Non-targeted actions pass through; sensitive/confirmation-gated actions are never auto-replanned.
-            if (isSensitive(intent)) null else intent
+            // Non-targeted actions pass through; dangerous side-effect actions are never auto-replanned.
+            if (isDangerousSideEffect(intent)) null else intent
         }
         }
     }
@@ -71,13 +71,15 @@ object ScreenGroundedPlanner {
         }
     }
 
-    private fun isSensitive(intent: AssistantIntent): Boolean {
+    /** Actions that must never be auto-replanned/retried due to side-effect risk. */
+    private fun isDangerousSideEffect(intent: AssistantIntent): Boolean {
         return intent is AssistantIntent.CallContactConfirm ||
             intent is AssistantIntent.SendSmsConfirm ||
             intent is AssistantIntent.WhatsAppVideoCallConfirm ||
             intent is AssistantIntent.WhatsAppMessageConfirm ||
-            intent is AssistantIntent.EmailConfirm ||
-            intent is AssistantIntent.OpenCalendarCreate ||
-            DeviceActionPolicy.requiresConfirmation(intent)
+            intent is AssistantIntent.EmailConfirm
     }
+
+    private fun isSensitive(intent: AssistantIntent): Boolean = isDangerousSideEffect(intent) ||
+        DeviceActionPolicy.requiresConfirmation(intent)
 }
