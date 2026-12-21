@@ -471,10 +471,8 @@ class FloatingOrbService : Service(),
         val transcript = FloatingOrbTranscriptStore.state.value
         val detail = buildString {
             append(statusText)
-            if (transcript.userText.isNotBlank()) append("
-You: ").append(transcript.userText.take(120))
-            if (transcript.assistantText.isNotBlank()) append("
-JARVIS: ").append(transcript.assistantText.take(160))
+            if (transcript.userText.isNotBlank()) append("\nYou: ").append(transcript.userText.take(120))
+            if (transcript.assistantText.isNotBlank()) append("\nJARVIS: ").append(transcript.assistantText.take(160))
         }
         return NotificationCompat.Builder(this, JarvisApplication.CHANNEL_ORB)
             .setContentTitle("JARVIS Orb · ${state.name.replace('_', ' ')}")
