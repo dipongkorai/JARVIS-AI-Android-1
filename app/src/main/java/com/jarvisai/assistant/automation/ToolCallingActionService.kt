@@ -8,7 +8,6 @@ import com.jarvisai.assistant.network.ChatMessageDto
 import com.jarvisai.assistant.network.LlmChatClient
 import com.jarvisai.assistant.network.StreamChunk
 import com.jarvisai.assistant.providers.AiProviderType
-import com.jarvisai.assistant.providers.ProviderRoutingPolicy
 import com.jarvisai.assistant.security.SecretStore
 import kotlinx.coroutines.flow.first
 
@@ -122,8 +121,8 @@ class ToolCallingActionService(
             gson.toJson(JsonObject().apply {
                 addProperty("ok", outcome.success)
                 addProperty("message", outcome.message)
-                addProperty("requiresConfirmation", outcome.requiresConfirmation)
-                addProperty("captureWarning", outcome.captureWarning)
+                addProperty("requiresConfirmation", outcome.pendingConfirmation != null)
+                addProperty("hasDisambiguation", outcome.disambiguation != null)
             }),
             toolExecuted = true
         )
