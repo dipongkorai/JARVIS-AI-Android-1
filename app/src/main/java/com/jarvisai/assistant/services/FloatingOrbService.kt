@@ -101,6 +101,7 @@ class FloatingOrbService : Service(),
     }
 
     override fun onCreate() {
+        LifecycleDiagnostics.record("FloatingOrbService", "onCreate")
         super.onCreate()
         overlaySavedState.performAttach()
         overlaySavedState.performRestore(null)
@@ -478,6 +479,7 @@ class FloatingOrbService : Service(),
     }
 
     override fun onDestroy() {
+        LifecycleDiagnostics.record("FloatingOrbService", "onDestroy")
         detachOrb()
         if (ServiceStatusBus.orb.value.state != AssistantServiceState.STOPPED) {
             ServiceStatusBus.updateOrb(ServiceCommand.STOP, "Service destroyed")

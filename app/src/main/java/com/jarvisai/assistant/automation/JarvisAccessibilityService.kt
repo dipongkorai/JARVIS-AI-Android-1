@@ -33,6 +33,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         _connected.value = true
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record("AccessibilityService", "connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -167,6 +168,7 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record("AccessibilityService", "onDestroy")
         if (instance === this) instance = null
         _connected.value = false
         super.onDestroy()

@@ -70,6 +70,8 @@ fun ServiceDiagnosticsScreen(
     val timeFormat = remember { java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault()) }
     val wake by ServiceStatusBus.wake.collectAsState()
     val orb by ServiceStatusBus.orb.collectAsState()
+    val lifecycleEntries by com.jarvisai.assistant.services.LifecycleDiagnostics.entries.collectAsState()
+    val lastLifecycleError by com.jarvisai.assistant.services.LifecycleDiagnostics.lastError.collectAsState()
     var permissions by remember { mutableStateOf(PermissionDashboardHelper.snapshot(context)) }
     var batteryExempt by remember { mutableStateOf(BatteryOptimizationHelper.isIgnoringOptimizations(context)) }
 
@@ -102,6 +104,37 @@ fun ServiceDiagnosticsScreen(
                 PremiumStatusChip("WAKE ${wake.state.name}", accent = if (wake.state == AssistantServiceState.RUNNING) JarvisColors.SuccessGreen else if (wake.state == AssistantServiceState.PERMISSION_REQUIRED) JarvisColors.DangerRed else JarvisColors.WarningAmber)
                 PremiumStatusChip("ORB ${orb.state.name}", accent = if (orb.state == AssistantServiceState.RUNNING) JarvisColors.SuccessGreen else JarvisColors.TextSecondary)
                 PremiumStatusChip(if (voice.networkAvailable) "NETWORK ONLINE" else "NETWORK OFFLINE", accent = if (voice.networkAvailable) JarvisColors.NeonCyan else JarvisColors.WarningAmber)
+            }
+
+            PremiumPanel {
+                PremiumSectionHeader(
+                    "Background lifecycle log",
+                    "Real recent events from the app, services and accessibility connection. No speech or screen content is logged."
+                )
+                Spacer(Modifier.height(6.dp))
+                lastLifecycleError?.let { err ->
+                    Text(
+                        "Last error: ${err.component} · ${err.event}",
+                        color = JarvisColors.DangerRed,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                if (lifecycleEntries.isEmpty()) {
+                    Text("No lifecycle events recorded yet in this process.", color = JarvisColors.TextSecondary, fontSize = 11.sp)
+                } else {
+                    lifecycleEntries.takeLast(15).reversed().forEach { entry ->
+                        Text(
+                            "${timeFormat.format(java.util.Date(entry.timestampMillis))} · ${entry.component}: ${entry.event}",
+                            color = if (entry.isError) JarvisColors.DangerRed else JarvisColors.TextSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(onClick = { com.jarvisai.assistant.services.LifecycleDiagnostics.clear() }) {
+                    Text("Clear log")
+                }
             }
 
             PremiumPanel {

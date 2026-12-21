@@ -1068,6 +1068,10 @@ class ChatViewModel(
 
     /** Releases foreground microphone/speech when the app leaves the foreground. */
     fun handleAppBackground() {
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record(
+            "ChatViewModel",
+            "release foreground mic/TTS (CHAT,VISION)"
+        )
         voiceRecognizer.stopListening(MicOwner.CHAT)
         voiceRecognizer.stopListening(MicOwner.VISION)
         voiceOutput.interruptByUser()

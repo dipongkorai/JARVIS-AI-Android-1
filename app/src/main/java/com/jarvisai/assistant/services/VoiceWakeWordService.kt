@@ -75,12 +75,14 @@ class VoiceWakeWordService : LifecycleService() {
     private var consecutiveRecoverableErrors = 0
 
     override fun onCreate() {
+        LifecycleDiagnostics.record("VoiceWakeWordService", "onCreate")
         super.onCreate()
         ServiceStatusBus.updateWake(ServiceCommand.STOP, "Initializing")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "onStartCommand ${intent?.action ?: "null"}")
         // Each startForegroundService request must be answered by startForeground or a stop.
         startContractSatisfied = false
 

@@ -67,6 +67,13 @@ class MainActivity : ComponentActivity() {
                     val lifecycleOwner = LocalLifecycleOwner.current
                     DisposableEffect(lifecycleOwner, chatVm) {
                         val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP ||
+                                event == Lifecycle.Event.ON_DESTROY
+                            ) {
+                                com.jarvisai.assistant.services.LifecycleDiagnostics.record(
+                                    "MainActivity", event.name
+                                )
+                            }
                             if (event == Lifecycle.Event.ON_STOP) {
                                 chatVm.handleAppBackground()
                             }

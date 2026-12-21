@@ -56,6 +56,9 @@ class ScreenCaptureService : Service() {
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
+            com.jarvisai.assistant.services.LifecycleDiagnostics.record(
+                "ScreenCaptureService", "MediaProjection revoked by system/user", isError = true
+            )
             ScreenCaptureBus.setState(ScreenCaptureState.STOPPED)
             releaseCapture()
             stopSelfSafely()
@@ -65,6 +68,9 @@ class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record(
+            "ScreenCaptureService", "onStartCommand ${intent?.action ?: "null"}"
+        )
         when (intent?.action) {
             ACTION_START -> {
                 startForegroundSafely()
