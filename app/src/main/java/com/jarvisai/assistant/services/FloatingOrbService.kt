@@ -95,6 +95,7 @@ class FloatingOrbService : Service(),
     private var longPressFired = false
     private var lastTapAt = 0L
     private var pendingTap: Runnable? = null
+    private val expanded = MutableStateFlow(false)
     private val longPressRunnable = Runnable {
         if (!moved && Settings.canDrawOverlays(this) && longPressEnabled) {
             longPressFired = true
@@ -241,6 +242,7 @@ class FloatingOrbService : Service(),
                     val taskProgress by ScreenAgentBus.task.collectAsState()
                     val taskRunning by ScreenAgentBus.running.collectAsState()
                     val transcript by FloatingOrbTranscriptStore.state.collectAsState()
+                    val isExpanded by expanded.collectAsState()
                     val agentState = ScreenAgentStateReducer.reduce(
                         ScreenAgentStateInput(
                             captureState = captureState,
@@ -264,6 +266,11 @@ class FloatingOrbService : Service(),
                             rmsLevel = waveform
                         )
                         val line = when {
+                            isExpanded -> buildString {
+                                append("State: ").append(shownState.name)
+                                if (transcript.userText.isNotBlank()) append("\nYou: ").append(transcript.userText.take(180))
+                                if (transcript.assistantText.isNotBlank()) append("\nJARVIS: ").append(transcript.assistantText.take(260))
+                            }
                             transcript.assistantText.isNotBlank() -> "JARVIS: " + transcript.assistantText.take(90)
                             transcript.userText.isNotBlank() -> "You: " + transcript.userText.take(90)
                             else -> shownState.name
@@ -276,7 +283,7 @@ class FloatingOrbService : Service(),
                                 text = line,
                                 color = androidx.compose.ui.graphics.Color(0xFFE6F7FF),
                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                maxLines = 3,
+                                maxLines = if (isExpanded) 10 else 3,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -364,7 +371,8 @@ class FloatingOrbService : Service(),
                 } else {
                     val tap = Runnable {
                         if (!overlayAllowed()) return@Runnable
-                        openApp(EXTRA_OPEN_QUICK_ACTIONS to true)
+                        expanded.value = !expanded.value
+                        refreshOrbUi()
                     }
                     pendingTap = tap
                     handler.postDelayed(tap, 330L)
@@ -378,6 +386,16 @@ class FloatingOrbService : Service(),
             }
         }
         return false
+    }
+
+    private fun refreshOrbUi() {
+        val view = orbView ?: return
+        val params = layoutParams ?: return
+        val density = resources.displayMetrics.density
+        params.width = ((if (expanded.value) 280 else 220) * density).toInt()
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        runCatching { windowManager.updateViewLayout(view, params) }
+        startOrRefreshForeground(ServiceStatusBus.orb.value.userMessage)
     }
 
     private fun openApp(extra: Pair<String, Boolean>) {
@@ -491,12 +509,24 @@ class FloatingOrbService : Service(),
             Intent(this, FloatingOrbService::class.java).setAction(ACTION_RESUME),
             flags
         )
+        val togglePanelIntent = PendingIntent.getService(
+            this,
+            8,
+            Intent(this, FloatingOrbService::class.java).setAction(ACTION_TOGGLE_PANEL),
+            flags
+        )
+        val stopVoiceIntent = PendingIntent.getService(
+            this,
+            9,
+            Intent(this, VoiceWakeWordService::class.java).setAction(VoiceWakeWordService.ACTION_STOP),
+            flags
+        )
         val state = ServiceStatusBus.orb.value.state
         val transcript = FloatingOrbTranscriptStore.state.value
         val detail = buildString {
             append(statusText)
-            if (transcript.userText.isNotBlank()) append("\nYou: ").append(transcript.userText.take(120))
-            if (transcript.assistantText.isNotBlank()) append("\nJARVIS: ").append(transcript.assistantText.take(160))
+            if (transcript.userText.isNotBlank()) append("\nYou: ").append(transcript.userText.take(160))
+            if (transcript.assistantText.isNotBlank()) append("\nJARVIS: ").append(transcript.assistantText.take(220))
         }
         return NotificationCompat.Builder(this, JarvisApplication.CHANNEL_ORB)
             .setContentTitle("JARVIS Orb · ${state.name.replace('_', ' ')}")
@@ -507,6 +537,8 @@ class FloatingOrbService : Service(),
             .setContentIntent(openIntent)
             .addAction(0, if (state == AssistantServiceState.PAUSED) "Resume" else "Pause",
                 if (state == AssistantServiceState.PAUSED) resumeIntent else pauseIntent)
+            .addAction(0, if (expanded.value) "Collapse" else "Expand", togglePanelIntent)
+            .addAction(0, "Stop Voice", stopVoiceIntent)
             .addAction(0, "Hide Orb", stopIntent)
             .build()
     }
@@ -533,6 +565,7 @@ class FloatingOrbService : Service(),
         const val ACTION_PAUSE = "com.jarvisai.assistant.action.PAUSE_ORB"
         const val ACTION_RESUME = "com.jarvisai.assistant.action.RESUME_ORB"
         const val ACTION_STOP = "com.jarvisai.assistant.action.STOP_ORB"
+        const val ACTION_TOGGLE_PANEL = "com.jarvisai.assistant.action.TOGGLE_ORB_PANEL"
         const val ACTION_RESTART = "com.jarvisai.assistant.action.RESTART_ORB"
         const val EXTRA_OPEN_VOICE = "extra_open_voice"
         const val EXTRA_OPEN_QUICK_ACTIONS = "extra_open_quick_actions"
