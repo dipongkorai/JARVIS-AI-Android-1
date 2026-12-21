@@ -696,6 +696,7 @@ class ChatViewModel(
                 val toolResult = runCatching { toolCallingActionService.tryHandle(text, toolSystemPrompt, historyPairs) }.getOrNull()
                 if (toolResult != null && toolResult.handled && toolResult.reply.isNotBlank()) {
                     val finalReply = PersonalizationReply.decorate(toolResult.reply, personalization, effectiveLanguageCode)
+                    com.jarvisai.assistant.services.FloatingOrbTranscriptStore.setAssistantText(finalReply)
                     chatRepository.saveMessage(convId, "assistant", finalReply, toolResult.sourceProviderName ?: "Tool Action")
                     cognitiveOrchestrator.observeAssistantReply(finalReply)
                     recordOutcome(TurnOutcomeKind.AUTOMATION, effectiveLanguageCode)
@@ -779,6 +780,7 @@ class ChatViewModel(
                                         val model = actualModel?.takeIf { it.isNotBlank() }
                                         if (model != null) "$name · $model" else name
                                     }
+                                    com.jarvisai.assistant.services.FloatingOrbTranscriptStore.setAssistantText(finalReply)
                                     saveAssistantOnce(finalReply, attribution)
                                     recordStreamOutcome(streamOutcomeKind)
                                     _uiState.value = _uiState.value.copy(

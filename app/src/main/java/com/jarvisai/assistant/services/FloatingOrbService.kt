@@ -468,9 +468,18 @@ class FloatingOrbService : Service(),
             flags
         )
         val state = ServiceStatusBus.orb.value.state
+        val transcript = FloatingOrbTranscriptStore.state.value
+        val detail = buildString {
+            append(statusText)
+            if (transcript.userText.isNotBlank()) append("
+You: ").append(transcript.userText.take(120))
+            if (transcript.assistantText.isNotBlank()) append("
+JARVIS: ").append(transcript.assistantText.take(160))
+        }
         return NotificationCompat.Builder(this, JarvisApplication.CHANNEL_ORB)
             .setContentTitle("JARVIS Orb · ${state.name.replace('_', ' ')}")
             .setContentText(statusText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
             .setContentIntent(openIntent)
