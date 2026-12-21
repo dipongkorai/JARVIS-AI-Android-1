@@ -210,10 +210,10 @@ class FloatingOrbService : Service(),
 
     private fun attachOrbIfNeeded(): Boolean {
         if (orbView != null) return true
-        val sizePx = (96 * resources.displayMetrics.density).toInt()
+        val widthPx = (220 * resources.displayMetrics.density).toInt()
         val params = WindowManager.LayoutParams(
-            sizePx,
-            sizePx,
+            widthPx,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -238,6 +238,7 @@ class FloatingOrbService : Service(),
                     val protectedScreen by ScreenCaptureBus.protectedScreen.collectAsState()
                     val taskProgress by ScreenAgentBus.task.collectAsState()
                     val taskRunning by ScreenAgentBus.running.collectAsState()
+                    val transcript by FloatingOrbTranscriptStore.state.collectAsState()
                     val agentState = ScreenAgentStateReducer.reduce(
                         ScreenAgentStateInput(
                             captureState = captureState,
@@ -251,12 +252,33 @@ class FloatingOrbService : Service(),
                     // Automation state is shown only when it is real and active;
                     // otherwise the voice/orb state stays authoritative.
                     val shownState = if (agentState == ScreenAgentState.IDLE) voiceState else agentPresentation.visual
-                    JarvisReactorOrb(
-                        size = 92.dp,
-                        state = shownState,
-                        lowPower = lowPower,
-                        rmsLevel = waveform
-                    )
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        JarvisReactorOrb(
+                            size = 92.dp,
+                            state = shownState,
+                            lowPower = lowPower,
+                            rmsLevel = waveform
+                        )
+                        val line = when {
+                            transcript.assistantText.isNotBlank() -> "JARVIS: " + transcript.assistantText.take(90)
+                            transcript.userText.isNotBlank() -> "You: " + transcript.userText.take(90)
+                            else -> shownState.name
+                        }
+                        androidx.compose.material3.Surface(
+                            color = androidx.compose.ui.graphics.Color(0xCC10131A),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                        ) {
+                            androidx.compose.material3.Text(
+                                text = line,
+                                color = androidx.compose.ui.graphics.Color(0xFFE6F7FF),
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                maxLines = 3,
+                                modifier = androidx.compose.ui.Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
