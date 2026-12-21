@@ -37,7 +37,8 @@ object ScreenGroundedPlanner {
         return rebound
     }
 
-    private fun rebind(intent: AssistantIntent, snapshot: ScreenSnapshot): AssistantIntent? = when (intent) {
+    private fun rebind(intent: AssistantIntent, snapshot: ScreenSnapshot): AssistantIntent? {
+        return when (intent) {
         is AssistantIntent.AccessibilityTapText -> {
             val el = uniqueElement(snapshot, intent.target) ?: return null
             intent.copy(target = el.label)
@@ -59,6 +60,7 @@ object ScreenGroundedPlanner {
         else -> {
             // Non-targeted actions pass through; sensitive/confirmation-gated actions are never auto-replanned.
             if (isSensitive(intent)) null else intent
+        }
         }
     }
 
