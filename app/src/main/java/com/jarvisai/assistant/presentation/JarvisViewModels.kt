@@ -104,7 +104,8 @@ class ChatViewModel(
     private val cognitiveOrchestrator: CognitiveOrchestrator,
     private val networkAvailability: NetworkAvailability,
     private val skillRegistry: com.jarvisai.assistant.domain.skills.SkillRegistry? = null,
-    private val skillExecution: com.jarvisai.assistant.domain.cognitive.SkillExecutionAdapter? = null
+    private val skillExecution: com.jarvisai.assistant.domain.cognitive.SkillExecutionAdapter? = null,
+    private val toolCallingActionService: com.jarvisai.assistant.automation.ToolCallingActionService? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -252,6 +253,17 @@ class ChatViewModel(
                 _uiState.value = _uiState.value.copy(activeConversationId = null)
             }
         }
+    }
+
+    private fun looksActionLike(text: String): Boolean {
+        val l = text.lowercase()
+        val keywords = listOf(
+            "open","launch","turn on","turn off","flashlight","torch","volume","brightness","wifi","bluetooth",
+            "settings","camera","youtube","facebook","whatsapp","chrome","gmail","maps","instagram","telegram",
+            "click","tap","scroll","swipe","back","home","screenshot","type","search","play","pause",
+            "ফ্ল্যাশ","টর্চ","লাইট","খোলো","খুল","ওপেন","চালু","বন্ধ","ভলিউম","আওয়াজ","ব্রাইটনেস","আলো","সেটিংস","ক্যামেরা","ইউটিউব","ফেসবুক","হোয়াটসঅ্যাপ","ক্লিক","ট্যাপ","স্ক্রিন","উপরে","নিচে"
+        )
+        return keywords.any { l.contains(it) }
     }
 
     private fun recordOutcome(kind: TurnOutcomeKind, languageCode: String) {
@@ -670,7 +682,28 @@ class ChatViewModel(
                 return@launch
             }
 
-            // 3. Stream from configured AI provider
+            // 3. AI tool-calling for action-like commands when local parser didn't match.
+            val localParsed = com.jarvisai.assistant.domain.IntentParser.parse(text)
+            val actionLike = localParsed is com.jarvisai.assistant.domain.AssistantIntent.None && looksActionLike(text)
+            if (actionLike && toolCallingActionService != null && selectedAgent != AssistantAgent.RESEARCH) {
+                _uiState.value = _uiState.value.copy(isGenerating = true, streamingBuffer = "", statusBanner = "TOOL_REQUESTED • understanding command...")
+                val toolSystemPrompt = "You are JARVIS, an Android assistant. Convert the user request into safe tool calls when an Android action is needed. " +
+                    "Use only provided tools. Never claim success before tool result. Never perform sensitive actions (calls, SMS, WhatsApp send, payments, delete, buy). " +
+                    "If action is unsupported/ambiguous, use answer_user with a short clear Bengali/English explanation."
+                val toolResult = runCatching { toolCallingActionService.tryHandle(text, toolSystemPrompt) }.getOrNull()
+                if (toolResult != null && toolResult.handled && toolResult.reply.isNotBlank()) {
+                    val finalReply = PersonalizationReply.decorate(toolResult.reply, personalization, effectiveLanguageCode)
+                    chatRepository.saveMessage(convId, "assistant", finalReply, toolResult.sourceProviderName ?: "Tool Action")
+                    cognitiveOrchestrator.observeAssistantReply(finalReply)
+                    recordOutcome(TurnOutcomeKind.AUTOMATION, effectiveLanguageCode)
+                    _uiState.value = _uiState.value.copy(isGenerating = false, streamingBuffer = "", statusBanner = if (toolResult.toolExecuted) "COMPLETED" else "Ready")
+                    if (speakReply) voiceOutput.speak(finalReply) else voiceRecognizer.markProcessingComplete()
+                    return@launch
+                }
+                // fall through to normal streaming if tool calling unsupported/no tool call
+            }
+
+            // 3b. Stream from configured AI provider
             streamJob?.cancel()
             generationCancelRequested = false
             _uiState.value = _uiState.value.copy(

@@ -129,6 +129,7 @@ val appModule = module {
     single<ActionLedger> { get<FileActionLedger>() }
 
     single { ChatRepository(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { com.jarvisai.assistant.automation.ToolCallingActionService(get(), get(), get(), get(), get()) }
     single { ProductivityRepository(get(), get(), get(), get()) }
     single { PhoneAutomationManager(androidContext(), get(), get()) }
     single { BackgroundCommandDispatcher(androidContext(), get(), get(), get(), get(), get()) }
@@ -152,7 +153,7 @@ val appModule = module {
     }
     viewModel { ActivityTimelineViewModel(get(), get()) }
     viewModel { PrivacyCenterViewModel(androidContext(), get(), get(), get(), get(), get(), get()) }
-    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ChatViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProductivityViewModel(get(), get(), get()) }
     viewModel { AutomationViewModel(get()) }
