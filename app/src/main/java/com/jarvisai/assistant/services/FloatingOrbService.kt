@@ -20,6 +20,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -275,7 +277,7 @@ class FloatingOrbService : Service(),
                                 color = androidx.compose.ui.graphics.Color(0xFFE6F7FF),
                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                                 maxLines = 3,
-                                modifier = androidx.compose.ui.Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
