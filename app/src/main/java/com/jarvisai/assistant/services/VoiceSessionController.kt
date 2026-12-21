@@ -33,8 +33,8 @@ object VoiceSessionController {
     val state: StateFlow<VoiceSessionSnapshot> = _state.asStateFlow()
 
     @Synchronized
-    fun start(sessionId: Long = System.currentTimeMillis(), detail: String = "Session started") {
-        transition(VoiceSessionState.IDLE, sessionId = sessionId, detail = detail, error = null, force = true)
+    fun start(sessionId: Long = System.currentTimeMillis(), detail: String = "Session started"): VoiceSessionSnapshot {
+        return transition(VoiceSessionState.IDLE, sessionId = sessionId, detail = detail, error = null, force = true)
     }
 
     @Synchronized
