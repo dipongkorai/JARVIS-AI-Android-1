@@ -156,4 +156,5 @@ val appModule = module {
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ProductivityViewModel(get(), get(), get()) }
     viewModel { AutomationViewModel(get()) }
+    viewModel { com.jarvisai.assistant.presentation.VisionViewModel(get(), get(), get(), get(), get()) }
 }

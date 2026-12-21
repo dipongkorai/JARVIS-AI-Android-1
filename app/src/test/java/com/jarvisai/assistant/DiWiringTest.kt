@@ -63,4 +63,9 @@ class DiWiringTest {
             appModule.contains("PhoneAutomationManager(androidContext(), get(), get())")
         )
     }
+
+    @Test
+    fun visionViewModelIsRegistered() {
+        assertTrue("VisionViewModel is not registered in AppModule", appModule.contains("VisionViewModel("))
+    }
 }
