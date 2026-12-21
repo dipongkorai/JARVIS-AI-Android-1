@@ -1758,7 +1758,7 @@ class AutomationViewModel(
         stopBeforeSensitive = false,
         onLifecycle = { action, success -> automationManager.recordTaskLifecycle(action, success) },
         captureSnapshot = { com.jarvisai.assistant.automation.JarvisAccessibilityService.instance?.captureScreenModel() },
-        replan = { remaining -> com.jarvisai.assistant.automation.ScreenPlanAdapter.build(
+        replan = { remaining -> com.jarvisai.assistant.automation.ScreenGroundedPlanner.plan(
             remaining,
             com.jarvisai.assistant.automation.JarvisAccessibilityService.instance?.captureScreenModel()
         ) },
