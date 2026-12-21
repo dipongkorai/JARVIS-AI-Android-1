@@ -298,7 +298,7 @@ class FloatingOrbService : Service(),
                                             val action = if (wakeStatus.state == AssistantServiceState.PAUSED)
                                                 VoiceWakeWordService.ACTION_RESUME else VoiceWakeWordService.ACTION_PAUSE
                                             val intent = Intent(this@FloatingOrbService, VoiceWakeWordService::class.java).setAction(action)
-                                            runCatching { ContextCompat.startForegroundService(this@FloatingOrbService, intent) }
+                                            runCatching { androidx.core.content.ContextCompat.startForegroundService(this@FloatingOrbService, intent) }
                                         }) { androidx.compose.material3.Text(if (wakeStatus.state == AssistantServiceState.PAUSED) "Resume" else "Pause", color = androidx.compose.ui.graphics.Color(0xFF7FE7FF)) }
                                         androidx.compose.material3.TextButton(onClick = {
                                             val intent = Intent(this@FloatingOrbService, VoiceWakeWordService::class.java).setAction(VoiceWakeWordService.ACTION_STOP)
