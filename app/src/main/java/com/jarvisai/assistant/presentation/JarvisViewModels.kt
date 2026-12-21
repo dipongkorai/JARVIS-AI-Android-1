@@ -1075,6 +1075,14 @@ class ChatViewModel(
         voiceRecognizer.stopListening(MicOwner.CHAT)
         voiceRecognizer.stopListening(MicOwner.VISION)
         voiceOutput.interruptByUser()
+        // Report the real wake-word service/mic state: the activity background path must
+        // only release CHAT/VISION foreground sessions, never the WAKE_WORD service session.
+        val wakeStatus = ServiceStatusBus.wake.value
+        val mic = voiceRecognizer.session.value
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record(
+            "ChatViewModel",
+            "activity background: wake service state=${wakeStatus.state}, wake mic owner=${mic.owner}"
+        )
     }
 
     /**
