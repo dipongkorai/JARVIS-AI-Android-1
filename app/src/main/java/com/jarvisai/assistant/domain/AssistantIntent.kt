@@ -139,7 +139,7 @@ object IntentParser {
                 AssistantIntent.SearchYouTube(raw.substringAfter("for ", "").trim())
             lower.startsWith("play ") && " on youtube" in lower ->
                 AssistantIntent.SearchYouTube(raw.substringAfter(" ", "").substringBeforeLast(" on youtube", "").trim())
-            containsAny(lower, "open youtube", "youtube open", "ইউটিউব খোলো", "ইউটিউব চালু করো", "यूट्यूब खोलो", "यूट्यूब चलाओ") ->
+            containsAny(lower, "open youtube", "youtube open", "youtube ওপেন করো", "ইউটিউব খোলো", "ইউটিউব ওপেন করো", "ইউটিউব চালু করো", "यूट्यूब खोलो", "यूट्यूब चलाओ") ->
                 AssistantIntent.OpenYouTube
 
             // Media controls
