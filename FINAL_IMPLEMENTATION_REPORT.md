@@ -37,3 +37,15 @@ Existing tests (e.g., `unexpectedAppTransitionStopsForReplan`, `explicitAppLaunc
 ## Honest limitations
 - Physical-device testing NOT PERFORMED.
 - This change is JVM/Robolectric-verified only.
+
+## Production integration status (replanner hook wiring)
+
+The TaskAutomationRunner `replan` hook is implemented and covered by tests, but production wiring in `AutomationViewModel` is **blocked** by the missing real adapter:
+
+- `CognitiveBrain.plan(input, agent, internetAvailable, languageCode, screenContext)` consumes a natural-language `input` and returns a `CognitivePlan`; it does not generate `AssistantIntent` lists from a `ScreenContext`.
+- `ScreenContext.issueFor(actions, context)` only validates an already-decided action list against the current screen: it returns an issue string when the screen is protected, or when an action's target is missing/ambiguous or targets a secure field.
+- There is no existing code path that turns a `ScreenContext` (fresh accessibility observation) plus the remaining goal into a replacement `List<AssistantIntent>` without inventing elements or actions.
+
+Therefore `AutomationViewModel` cannot yet pass a real replanner: wiring a hook that returns `null` (stop with `requiresReplan`) is the only safe option today; a hook returning a replacement would require inventing actions, which is forbidden.
+
+Exact blocker: **no screen-context → intent-plan adapter exists**; it must be designed from real accessibility node data (targets that exist on the current screen) without guessing.
