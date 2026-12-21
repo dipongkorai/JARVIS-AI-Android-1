@@ -248,6 +248,7 @@ class FloatingOrbService : Service(),
                     val taskRunning by ScreenAgentBus.running.collectAsState()
                     val transcript by FloatingOrbTranscriptStore.state.collectAsState()
                     val isExpanded by expanded.collectAsState()
+                    val wakeStatus by ServiceStatusBus.wake.collectAsState()
                     val agentState = ScreenAgentStateReducer.reduce(
                         ScreenAgentStateInput(
                             captureState = captureState,
@@ -284,13 +285,37 @@ class FloatingOrbService : Service(),
                             color = androidx.compose.ui.graphics.Color(0xCC10131A),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
                         ) {
-                            androidx.compose.material3.Text(
-                                text = line,
-                                color = androidx.compose.ui.graphics.Color(0xFFE6F7FF),
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                maxLines = if (isExpanded) 10 else 3,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            androidx.compose.foundation.layout.Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                androidx.compose.material3.Text(
+                                    text = line,
+                                    color = androidx.compose.ui.graphics.Color(0xFFE6F7FF),
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                    maxLines = if (isExpanded) 10 else 3
+                                )
+                                if (isExpanded) {
+                                    androidx.compose.foundation.layout.Row {
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            val action = if (wakeStatus.state == AssistantServiceState.PAUSED)
+                                                VoiceWakeWordService.ACTION_RESUME else VoiceWakeWordService.ACTION_PAUSE
+                                            val intent = Intent(this@FloatingOrbService, VoiceWakeWordService::class.java).setAction(action)
+                                            runCatching { ContextCompat.startForegroundService(this@FloatingOrbService, intent) }
+                                        }) { androidx.compose.material3.Text(if (wakeStatus.state == AssistantServiceState.PAUSED) "Resume" else "Pause", color = androidx.compose.ui.graphics.Color(0xFF7FE7FF)) }
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            val intent = Intent(this@FloatingOrbService, VoiceWakeWordService::class.java).setAction(VoiceWakeWordService.ACTION_STOP)
+                                            runCatching { startService(intent) }
+                                        }) { androidx.compose.material3.Text("Stop", color = androidx.compose.ui.graphics.Color(0xFFFF9A9A)) }
+                                    }
+                                    androidx.compose.foundation.layout.Row {
+                                        androidx.compose.material3.TextButton(onClick = { openApp(EXTRA_OPEN_QUICK_ACTIONS to true) }) {
+                                            androidx.compose.material3.Text("Open", color = androidx.compose.ui.graphics.Color(0xFFBFEFFF))
+                                        }
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            expanded.value = false
+                                            refreshOrbUi()
+                                        }) { androidx.compose.material3.Text("Close", color = androidx.compose.ui.graphics.Color(0xFFBFEFFF)) }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -342,6 +367,7 @@ class FloatingOrbService : Service(),
 
     private fun handleTouch(event: MotionEvent, params: WindowManager.LayoutParams): Boolean {
         val view = orbView ?: return false
+        if (expanded.value) return false // let Compose controls receive touches when expanded
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 initialX = params.x
@@ -397,8 +423,16 @@ class FloatingOrbService : Service(),
         val view = orbView ?: return
         val params = layoutParams ?: return
         val density = resources.displayMetrics.density
-        params.width = ((if (expanded.value) 280 else 220) * density).toInt()
+        params.width = ((if (expanded.value) 300 else 220) * density).toInt()
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        params.flags = if (expanded.value) {
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        }
         runCatching { windowManager.updateViewLayout(view, params) }
         promoteToForeground(ServiceStatusBus.orb.value.detail.ifBlank { "Floating orb visible" })
     }
