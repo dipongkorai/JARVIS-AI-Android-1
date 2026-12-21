@@ -49,9 +49,17 @@ class BackgroundCommandDispatcher(
         val settings = settingsStore.settingsFlow.first()
         val personalization = personalizationStore.current()
         val intents = IntentParser.parseSequence(text, System.currentTimeMillis())
-        if (intents.isEmpty()) {
+        // IntentParser.parseSequence returns a single None sentinel for an unknown
+        // non-empty utterance. Treat that exactly like an empty parse here so the
+        // background service never forwards an unsupported command to the executor
+        // and then speaks a misleading low-level "action unavailable" error.
+        if (intents.isEmpty() || intents.all { it == AssistantIntent.None }) {
             if (!ignoreUnknown) {
-                speak("I did not understand that command. Please try a simple command like open YouTube or turn on flashlight.", personalization, settings.language.code)
+                speak(
+                    "I did not understand that command. Please try a supported command like open YouTube or turn on the flashlight.",
+                    personalization,
+                    settings.language.code
+                )
             }
             return
         }

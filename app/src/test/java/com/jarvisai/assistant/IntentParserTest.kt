@@ -229,4 +229,40 @@ class IntentParserTest {
         assertTrue(intent is AssistantIntent.AccessibilityTapText)
         assertEquals("Search", (intent as AssistantIntent.AccessibilityTapText).target)
     }
+
+    @Test
+    fun parsesNaturalBengaliAndTransliteratedDeviceCommands() {
+        assertEquals(AssistantIntent.Flashlight(true), IntentParser.parse("লাইট অন করো"))
+        assertEquals(AssistantIntent.Flashlight(true), IntentParser.parse("টর্চ জ্বালিয়ে দাও"))
+        assertEquals(AssistantIntent.Flashlight(true), IntentParser.parse("light on koro"))
+        assertEquals(AssistantIntent.Flashlight(false), IntentParser.parse("লাইট বন্ধ করো"))
+
+        assertEquals(AssistantIntent.IncreaseVolume, IntentParser.parse("ভলিউম বাড়িয়ে দাও"))
+        assertEquals(AssistantIntent.DecreaseVolume, IntentParser.parse("শব্দ কমিয়ে দাও"))
+        assertEquals(AssistantIntent.IncreaseBrightness, IntentParser.parse("স্ক্রিনের আলো বাড়াও"))
+        assertEquals(AssistantIntent.DecreaseBrightness, IntentParser.parse("ডিসপ্লের আলো কমাও"))
+    }
+
+    @Test
+    fun parsesCommonAppLaunchPhrasesAndPreservesMapDestinations() {
+        assertEquals(AssistantIntent.LaunchAppByName("Facebook"), IntentParser.parse("ফেসবুক খুলে দাও"))
+        assertEquals(AssistantIntent.LaunchAppByName("Facebook"), IntentParser.parse("ওপেন ফেসবুক"))
+        assertEquals(AssistantIntent.OpenYouTube, IntentParser.parse("ইউটিউব খুলে দাও"))
+        assertEquals(AssistantIntent.LaunchAppByName("Settings"), IntentParser.parse("সেটিংসে যাও"))
+        assertEquals(AssistantIntent.NavigateTo("Rangpur"), IntentParser.parse("open maps to Rangpur"))
+        assertEquals(AssistantIntent.NavigateTo("Rangpur"), IntentParser.parse("open maps for Rangpur"))
+    }
+
+    @Test
+    fun stripsBengaliButtonSuffixBeforeCreatingScreenTapTarget() {
+        assertEquals(
+            AssistantIntent.AccessibilityTapText("সার্চ"),
+            IntentParser.parse("সার্চ বাটনে ক্লিক করো")
+        )
+        assertEquals(
+            AssistantIntent.AccessibilityTapText("Search"),
+            IntentParser.parse("Search button এ ক্লিক করো")
+        )
+    }
+
 }

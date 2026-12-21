@@ -619,22 +619,80 @@ class PhoneAutomationManager(
     }
 
     private fun launchAppByLabel(appName: String): AutomationOutcome {
-        val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(mainIntent, 0)
-        val match = apps.firstOrNull {
-            it.loadLabel(pm).toString().contains(appName.trim(), ignoreCase = true)
+        val cleanName = appName.trim()
+        if (cleanName.isBlank()) {
+            return AutomationOutcome(false, "Tell me which app you want to open.")
         }
-        if (match != null) {
-            val pkg = match.activityInfo.packageName
-            val launch = pm.getLaunchIntentForPackage(pkg)
-            if (launch != null) {
+
+        return runCatching {
+            val pm = context.packageManager
+            val normalized = cleanName.lowercase().replace(Regex("""\s+"""), " ").trim()
+
+            // Prefer deterministic system intents and package IDs for well-known apps.
+            // This avoids launching a similarly named companion app just because it
+            // happened to be first in PackageManager's launcher query result.
+            val systemIntent = when (normalized) {
+                "settings", "phone settings", "সেটিংস" -> Intent(Settings.ACTION_SETTINGS)
+                "camera", "ক্যামেরা" -> Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                else -> null
+            }
+            if (systemIntent != null) {
+                systemIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(systemIntent)
+                return@runCatching AutomationOutcome(true, "Opened $cleanName.")
+            }
+
+            val packageCandidates = when (normalized) {
+                "facebook" -> listOf("com.facebook.katana", "com.facebook.lite")
+                "whatsapp" -> listOf("com.whatsapp", "com.whatsapp.w4b")
+                "instagram" -> listOf("com.instagram.android")
+                "youtube" -> listOf("com.google.android.youtube")
+                "chrome", "google chrome" -> listOf("com.android.chrome")
+                "gmail", "google mail" -> listOf("com.google.android.gm")
+                "maps", "google maps" -> listOf("com.google.android.apps.maps")
+                "messenger", "facebook messenger" -> listOf("com.facebook.orca")
+                "telegram" -> listOf("org.telegram.messenger")
+                else -> emptyList()
+            }
+            for (packageName in packageCandidates) {
+                val launch = pm.getLaunchIntentForPackage(packageName) ?: continue
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launch)
-                return AutomationOutcome(true, "Launched ${match.loadLabel(pm)}.")
+                return@runCatching AutomationOutcome(true, "Opened $cleanName.")
             }
+
+            val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = pm.queryIntentActivities(mainIntent, 0)
+                .distinctBy { it.activityInfo.packageName }
+                .mapNotNull { info ->
+                    val label = runCatching { info.loadLabel(pm).toString() }.getOrNull()
+                        ?: return@mapNotNull null
+                    label to info.activityInfo.packageName
+                }
+
+            val exactMatches = apps.filter { it.first.equals(cleanName, ignoreCase = true) }
+            val matches = if (exactMatches.isNotEmpty()) exactMatches else {
+                apps.filter { it.first.contains(cleanName, ignoreCase = true) }
+            }
+            val selected = when {
+                matches.size == 1 -> matches.single()
+                matches.isEmpty() -> return@runCatching AutomationOutcome(
+                    false,
+                    "Could not find an installed app matching \"$cleanName\"."
+                )
+                else -> return@runCatching AutomationOutcome(
+                    false,
+                    "More than one installed app matches \"$cleanName\". Say the exact app name."
+                )
+            }
+            val launch = pm.getLaunchIntentForPackage(selected.second)
+                ?: return@runCatching AutomationOutcome(false, "The app \"${selected.first}\" has no launch activity.")
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launch)
+            AutomationOutcome(true, "Opened ${selected.first}.")
+        }.getOrElse { error ->
+            AutomationOutcome(false, "Could not open \"$cleanName\": ${error.message ?: "Android rejected the launch request."}")
         }
-        return AutomationOutcome(false, "Could not find an installed app matching \"$appName\".")
     }
 
     private fun triggerAccessibilityScreenshot(): AutomationOutcome {

@@ -86,23 +86,23 @@ object IntentParser {
             setVolume != null -> setVolume
             setBrightness != null -> setBrightness
             // Volume (English / Bengali / Hindi phrases)
-            containsAny(lower, "increase volume", "volume up", "louder", "raise volume", "turn up the volume", "turn the volume up", "sound up", "ভলিউম বাড়াও", "আওয়াজ বাড়াও", "সাউন্ড বাড়াও", "জোরে করো", "आवाज़ बढ़ाओ", "आवाज़ तेज करो", "वॉल्यूम बढ़ाओ") ->
+            containsAny(lower, "increase volume", "volume up", "louder", "raise volume", "turn up the volume", "turn the volume up", "sound up", "ভলিউম বাড়াও", "ভলিউম বাড়িয়ে দাও", "ভলিউম একটু বাড়াও", "আওয়াজ বাড়াও", "সাউন্ড বাড়াও", "সাউন্ড বাড়িয়ে দাও", "শব্দ বাড়াও", "শব্দ বাড়িয়ে দাও", "জোরে করো", "आवाज़ बढ़ाओ", "आवाज़ तेज करो", "वॉल्यूम बढ़ाओ", "volume barhao", "volume barao", "sound barhao", "awaz barhao") ->
                 AssistantIntent.IncreaseVolume
-            containsAny(lower, "decrease volume", "volume down", "quieter", "lower volume", "turn down the volume", "turn the volume down", "sound down", "ভলিউম কমাও", "আওয়াজ কমাও", "সাউন্ড কমাও", "আস্তে করো", "आवाज़ कम करो", "आवाज़ धीमी करो", "वॉल्यूम कम करो", "धीरे करो") ->
+            containsAny(lower, "decrease volume", "volume down", "quieter", "lower volume", "turn down the volume", "turn the volume down", "sound down", "ভলিউম কমাও", "ভলিউম কমিয়ে দাও", "ভলিউম একটু কমাও", "আওয়াজ কমাও", "সাউন্ড কমাও", "সাউন্ড কমিয়ে দাও", "শব্দ কমাও", "শব্দ কমিয়ে দাও", "আস্তে করো", "आवाज़ कम करो", "आवाज़ धीमी करो", "वॉल्यूम कम करो", "धीरे करो", "volume komao", "sound komao", "awaz komao") ->
                 AssistantIntent.DecreaseVolume
             containsAny(lower, "mute volume", "mute media", "silence media", "mute sound", "মিউট করো", "साउंड बंद करो") ->
                 AssistantIntent.MuteMedia
 
             // Brightness
-            containsAny(lower, "increase brightness", "brightness up", "brighter", "raise brightness", "screen brighter", "ব্রাইটনেস বাড়াও", "আলো বাড়াও", "स्क्रीन तेज करो") ->
+            containsAny(lower, "increase brightness", "brightness up", "brighter", "raise brightness", "screen brighter", "ব্রাইটনেস বাড়াও", "ব্রাইটনেস বাড়িয়ে দাও", "স্ক্রিনের আলো বাড়াও", "স্ক্রিনের আলো বাড়িয়ে দাও", "ডিসপ্লের আলো বাড়াও", "আলো বাড়াও", "স্ক্রিন উজ্জ্বল করো", "स्क्रीन तेज करो", "brightness barhao", "screen light barhao") ->
                 AssistantIntent.IncreaseBrightness
-            containsAny(lower, "decrease brightness", "brightness down", "dim screen", "lower brightness", "screen dimmer", "ব্রাইটনেস কমাও", "আলো কমাও", "स्क्रीन धीमी करो") ->
+            containsAny(lower, "decrease brightness", "brightness down", "dim screen", "lower brightness", "screen dimmer", "ব্রাইটনেস কমাও", "ব্রাইটনেস কমিয়ে দাও", "স্ক্রিনের আলো কমাও", "স্ক্রিনের আলো কমিয়ে দাও", "ডিসপ্লের আলো কমাও", "আলো কমাও", "স্ক্রিন অন্ধকার করো", "स्क्रीन धीमी करो", "brightness komao", "screen light komao") ->
                 AssistantIntent.DecreaseBrightness
 
             // Flashlight
-            containsAny(lower, "turn on flashlight", "flashlight on", "torch on", "switch on the flashlight", "turn the flashlight on", "switch on flashlight", "turn the torch on", "টর্চ অন", "টর্চ চালু", "ফ্ল্যাশলাইট অন", "ফ্ল্যাশলাইট চালু", "फ्लैशलाइट चालू", "फ्लैशलाइट ऑन") ->
+            containsAny(lower, "turn on flashlight", "flashlight on", "torch on", "light on", "flash on", "switch on the flashlight", "turn the flashlight on", "switch on flashlight", "turn the torch on", "turn on the light", "torch on koro", "light on koro", "flashlight on koro", "টর্চ অন", "টর্চ চালু", "টর্চ জ্বালাও", "টর্চ জ্বালিয়ে দাও", "লাইট অন করো", "লাইট চালু করো", "লাইট জ্বালাও", "ফোনের লাইট চালু করো", "ফ্ল্যাশ অন করো", "ফ্ল্যাশলাইট অন", "ফ্ল্যাশলাইট চালু", "फ्लैशलाइट चालू", "फ्लैशलाइट ऑन") ->
                 AssistantIntent.Flashlight(true)
-            containsAny(lower, "turn off flashlight", "flashlight off", "torch off", "switch off the flashlight", "turn the flashlight off", "টর্চ অফ", "টর্চ বন্ধ", "ফ্ল্যাশলাইট অফ", "ফ্ল্যাশলাইট বন্ধ", "फ्लैशलाइट बंद", "फ्लैशलाइट ऑफ") ->
+            containsAny(lower, "turn off flashlight", "flashlight off", "torch off", "light off", "flash off", "switch off the flashlight", "turn the flashlight off", "turn off the light", "torch off koro", "light off koro", "flashlight off koro", "টর্চ অফ", "টর্চ বন্ধ", "টর্চ নিভাও", "লাইট অফ করো", "লাইট বন্ধ করো", "লাইট নিভাও", "ফোনের লাইট বন্ধ করো", "ফ্ল্যাশ অফ করো", "ফ্ল্যাশলাইট অফ", "ফ্ল্যাশলাইট বন্ধ", "फ्लैशलाइट बंद", "फ्लैशलाइट ऑफ") ->
                 AssistantIntent.Flashlight(false)
 
             // Battery
@@ -139,7 +139,7 @@ object IntentParser {
                 AssistantIntent.SearchYouTube(raw.substringAfter("for ", "").trim())
             lower.startsWith("play ") && " on youtube" in lower ->
                 AssistantIntent.SearchYouTube(raw.substringAfter(" ", "").substringBeforeLast(" on youtube", "").trim())
-            containsAny(lower, "open youtube", "youtube open", "youtube ওপেন করো", "ইউটিউব খোলো", "ইউটিউব ওপেন করো", "ইউটিউব চালু করো", "यूट्यूब खोलो", "यूट्यूब चलाओ") ->
+            containsAny(lower, "open youtube", "open youtube app", "youtube open", "youtube kholo", "youtube open koro", "ওপেন ইউটিউব", "youtube ওপেন করো", "ইউটিউব খোলো", "ইউটিউব খুলে দাও", "ইউটিউব ওপেন", "ইউটিউব ওপেন করো", "ইউটিউব ওপেন করে দাও", "ইউটিউব চালু করো", "ইউটিউব চালু করে দাও", "यूट्यूब खोलो", "यूट्यूब चलाओ") ->
                 AssistantIntent.OpenYouTube
 
             // Media controls
@@ -155,17 +155,17 @@ object IntentParser {
                 AssistantIntent.OpenInstagram
 
             // Common apps (deterministic, safe)
-            containsAny(lower, "open facebook", "facebook open", "ফেসবুক খোলো", "ফেসবুক ওপেন করো", "ফেসবুক চালু করো") ->
+            containsAny(lower, "open facebook", "open facebook app", "facebook open", "facebook kholo", "facebook open koro", "ওপেন ফেসবুক", "ফেসবুক খোলো", "ফেসবুক খুলে দাও", "ফেসবুক ওপেন", "ফেসবুক ওপেন করো", "ফেসবুক ওপেন করে দাও", "ফেসবুক অ্যাপ খোলো", "ফেসবুক চালু করো") ->
                 AssistantIntent.LaunchAppByName("Facebook")
-            containsAny(lower, "open whatsapp", "whatsapp open", "হোয়াটসঅ্যাপ খোলো", "হোয়াটসঅ্যাপ ওপেন করো", "व्हाट्सएप खोलो") ->
+            containsAny(lower, "open whatsapp", "open whatsapp app", "whatsapp open", "whatsapp kholo", "whatsapp open koro", "ওপেন হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ খোলো", "হোয়াটসঅ্যাপ খুলে দাও", "হোয়াটসঅ্যাপ ওপেন করো", "হোয়াটসঅ্যাপ চালু করো", "व्हाट्सएप खोलो") ->
                 AssistantIntent.LaunchAppByName("WhatsApp")
-            containsAny(lower, "open chrome", "chrome open", "ক্রোম খোলো", "ক্রোম ওপেন করো", "open browser", "ব্রাউজার খোলো") ->
+            containsAny(lower, "open chrome", "open chrome app", "chrome open", "chrome kholo", "ক্রোম খোলো", "ক্রোম খুলে দাও", "ক্রোম ওপেন করো", "open browser", "ব্রাউজার খোলো", "ব্রাউজার খুলে দাও") ->
                 AssistantIntent.LaunchAppByName("Chrome")
-            containsAny(lower, "open camera", "camera open", "ক্যামেরা খোলো", "ক্যামেরা ওপেন করো", "कैमरा खोलो") ->
+            containsAny(lower, "open camera", "open camera app", "camera open", "camera kholo", "ক্যামেরা খোলো", "ক্যামেরা খুলে দাও", "ক্যামেরা ওপেন করো", "कैमरा खोलो") ->
                 AssistantIntent.LaunchAppByName("Camera")
-            containsAny(lower, "open settings", "settings open", "সেটিংস খোলো", "সেটিংস ওপেন করো", "सेटिंग्स खोलो") ->
+            containsAny(lower, "open settings", "open settings app", "settings open", "settings kholo", "settings open koro", "সেটিংস খোলো", "সেটিংস খুলে দাও", "সেটিংস ওপেন", "সেটিংস ওপেন করো", "ওপেন সেটিংস", "সেটিংসে যাও", "সেটিংস এ যাও", "सेटिंग्स खोलो") ->
                 AssistantIntent.LaunchAppByName("Settings")
-            containsAny(lower, "open maps", "google maps", "ম্যাপস খোলো", "ম্যাপ খোলো", "गूगल मैप्स खोलो") ->
+            (lower == "open maps" || lower == "google maps" || containsAny(lower, "ম্যাপস খোলো", "ম্যাপ খোলো", "ম্যাপস খুলে দাও", "ম্যাপে যাও", "गूगल मैप्स खोलो")) ->
                 AssistantIntent.LaunchAppByName("Maps")
             containsAny(lower, "open gmail", "gmail open", "জিমেইল খোলো", "জিমেইল ওপেন করো") ->
                 AssistantIntent.LaunchAppByName("Gmail")
@@ -231,6 +231,12 @@ object IntentParser {
                 val target = raw.replace(Regex("""[- ]?এ?\s*ক্লিক করো\s*$""", RegexOption.IGNORE_CASE), "")
                     .replace(Regex("""^.*?[- ]এর\s+""", RegexOption.IGNORE_CASE), "")
                     .replace(Regex("[- ]এ$", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                    .removeSuffix(" button")
+                    .removeSuffix(" বাটনে")
+                    .removeSuffix(" বাটন")
+                    .removeSuffix(" বোতামে")
+                    .removeSuffix(" বোতাম")
                     .trim()
                 val t = target.lowercase()
                 val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")
