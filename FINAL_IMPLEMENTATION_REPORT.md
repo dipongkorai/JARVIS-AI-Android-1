@@ -49,3 +49,15 @@ The TaskAutomationRunner `replan` hook is implemented and covered by tests, but 
 Therefore `AutomationViewModel` cannot yet pass a real replanner: wiring a hook that returns `null` (stop with `requiresReplan`) is the only safe option today; a hook returning a replacement would require inventing actions, which is forbidden.
 
 Exact blocker: **no screen-context → intent-plan adapter exists**; it must be designed from real accessibility node data (targets that exist on the current screen) without guessing.
+
+## Screen-grounded replanner (production-wired)
+
+- **Baseline:** `5a301bfae9e7596e595986f1855e7a19dc2884f0`
+- **Final HEAD:** `5a4d3cacf0372bccaae87eb7bd693b06ee2f3383`
+- **CI:** `50745723625` (success) — https://github.com/dipongkorai/JARVIS-AI-Android-1/actions/runs/50745723625
+- **APK:** artifact `17414816067` (SHA256 `353ef500da0d26c2dadbdff9e6fce6acc6ffc9a96bd9675671ffd5eab12c52f6`)
+- **Test report:** artifact `17414642915`
+
+Implemented `ScreenGroundedPlanner.plan(remaining, snapshot)`: rebinds target-based intents (tap/long-press/find text) to the **actual observed element label** from a fresh `ScreenSnapshot` (no invented targets). Rejects null/empty/protected/missing/ambiguous/secure targets and dangerous side-effect actions (SMS/call/WhatsApp/email); validates the full plan with `ScreenCommandPlanner.issueFor`. Identical plans return null (no loop). Wired into `AutomationViewModel` as the real `TaskAutomationRunner` replan hook (fresh `captureScreenModel()` at replan time).
+
+Limitations: does not synthesize brand-new action types/goals beyond rebinding remaining intents to verified on-screen targets; physical-device testing NOT PERFORMED.
