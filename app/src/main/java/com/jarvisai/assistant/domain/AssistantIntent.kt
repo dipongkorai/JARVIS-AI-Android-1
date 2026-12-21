@@ -228,8 +228,8 @@ object IntentParser {
                 else AssistantIntent.AccessibilityTapText(target)
             }
             lower.endsWith(" এ ক্লিক করো") || lower.endsWith("-এ ক্লিক করো") || lower.endsWith(" ক্লিক করো") -> {
-                val target = raw.replace(Regex("[- ]?এ?\s*ক্লিক করো\s*$", RegexOption.IGNORE_CASE), "")
-                    .replace(Regex("^.*?[- ]এর\s+", RegexOption.IGNORE_CASE), "")
+                val target = raw.replace(Regex("""[- ]?এ?\s*ক্লিক করো\s*$""", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("""^.*?[- ]এর\s+""", RegexOption.IGNORE_CASE), "")
                     .replace(Regex("[- ]এ$", RegexOption.IGNORE_CASE), "")
                     .trim()
                 val t = target.lowercase()
