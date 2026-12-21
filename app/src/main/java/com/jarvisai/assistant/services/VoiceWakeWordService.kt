@@ -143,6 +143,7 @@ class VoiceWakeWordService : LifecycleService() {
     private fun markPermissionRequired() {
         loopJob?.cancel()
         loopJob = null
+        LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (permission missing)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
         ServiceStatusBus.updateWake(
@@ -163,6 +164,7 @@ class VoiceWakeWordService : LifecycleService() {
     private fun markEngineUnavailable() {
         loopJob?.cancel()
         loopJob = null
+        LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (engine unavailable)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
         ServiceStatusBus.updateWake(
@@ -181,6 +183,7 @@ class VoiceWakeWordService : LifecycleService() {
     private fun restartLoop() {
         loopJob?.cancel()
         loopJob = null
+        LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (restart)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
         ServiceStatusBus.updateWake(ServiceCommand.RESTART, "Restarting wake-word monitoring")
@@ -252,6 +255,7 @@ class VoiceWakeWordService : LifecycleService() {
                     releaseWakeLock()
                 }
 
+                LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer start (wake)")
                 recognizer.startListening(
                     language = settings.language,
                     owner = MicOwner.WAKE_WORD,
@@ -312,6 +316,11 @@ class VoiceWakeWordService : LifecycleService() {
                         }
                     },
                     onError = { message ->
+                        LifecycleDiagnostics.record(
+                            "VoiceWakeWordService",
+                            "recognizer error (${if (WakeWordPolicy.isBenignRecognitionError(message)) "benign" else "fatal"})",
+                            isError = !WakeWordPolicy.isBenignRecognitionError(message)
+                        )
                         cycleCompleted = true
                         // Benign end-of-listen conditions are normal in background/screen-off mode.
                         // Do not count them as fatal consecutive errors or the service will stop.
@@ -406,6 +415,7 @@ class VoiceWakeWordService : LifecycleService() {
     private fun cancelActiveTask() {
         loopJob?.cancel()
         loopJob = null
+        LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (task cancelled)")
         recognizer.stopListening(MicOwner.WAKE_WORD)
         releaseWakeLock()
         followUpUntilMillis = 0L
@@ -417,6 +427,7 @@ class VoiceWakeWordService : LifecycleService() {
     private fun stopService(detail: String) {
         loopJob?.cancel()
         loopJob = null
+        LifecycleDiagnostics.record("VoiceWakeWordService", "stopService: $detail")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
         satisfyForegroundStartContract("Stopping wake-word service")
@@ -480,6 +491,10 @@ class VoiceWakeWordService : LifecycleService() {
         }
         foregroundStarted = true
         startContractSatisfied = true
+        LifecycleDiagnostics.record(
+            "VoiceWakeWordService",
+            if (microphonePermitted) "startForeground(microphone) ok" else "startForeground(specialUse) ok"
+        )
         ServiceStatusBus.updateWakeRuntime(foregroundActive = true)
     }
 
@@ -488,6 +503,11 @@ class VoiceWakeWordService : LifecycleService() {
      * crashing, and stop the loop so a retry cannot spin in the background.
      */
     private fun onForegroundStartRejected(err: Exception) {
+        LifecycleDiagnostics.record(
+            "VoiceWakeWordService",
+            "startForeground rejected: ${err.javaClass.simpleName}",
+            isError = true
+        )
         ServiceStatusBus.recordWakeError(
             "Foreground voice blocked by Android: ${err.message?.take(80) ?: err.javaClass.simpleName}"
         )
@@ -497,6 +517,7 @@ class VoiceWakeWordService : LifecycleService() {
             "Open JARVIS and start voice from the app, or check battery restrictions"
         )
         loopJob?.cancel()
+        LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (foreground rejected)")
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -615,8 +636,15 @@ class VoiceWakeWordService : LifecycleService() {
     }
 
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        LifecycleDiagnostics.record("VoiceWakeWordService", "onTaskRemoved")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        LifecycleDiagnostics.record("VoiceWakeWordService", "onDestroy")
         loopJob?.cancel()
+        LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (destroy)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
         _isRunning.value = false

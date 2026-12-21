@@ -73,6 +73,7 @@ class VoiceSessionCoordinator {
             return MicRequestResult.Denied("The assistant is still speaking.")
         }
         val wasSpeaking = current.phase == VoiceSessionPhase.SPEAKING
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record("VoiceSession", "acquire ${owner.name}")
         val id = ++nextSessionId
         _state.value = current.copy(
             phase = VoiceSessionPhase.LISTENING,
@@ -181,6 +182,7 @@ class VoiceSessionCoordinator {
         val active = current.phase == VoiceSessionPhase.LISTENING || current.phase == VoiceSessionPhase.PROCESSING
         if (!active) return false
         if (owner != null && current.owner != owner) return false
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record("VoiceSession", "release ${current.owner.name}")
         _state.value = current.copy(
             phase = VoiceSessionPhase.IDLE,
             owner = MicOwner.NONE,

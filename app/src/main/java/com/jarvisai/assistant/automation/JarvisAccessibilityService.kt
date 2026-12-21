@@ -29,11 +29,22 @@ class JarvisAccessibilityService : AccessibilityService() {
     private enum class DraftStep { FIND_SEARCH, SEARCH_FIELD, CONTACT_RESULT, CHAT_COMPOSER }
     private var whatsappDraft: WhatsAppDraft? = null
 
+    private var hadConnected = false
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         _connected.value = true
-        com.jarvisai.assistant.services.LifecycleDiagnostics.record("AccessibilityService", "connected")
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record(
+            "AccessibilityService",
+            if (hadConnected) "reconnected" else "connected"
+        )
+        hadConnected = true
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record("AccessibilityService", "unbound/disconnected")
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

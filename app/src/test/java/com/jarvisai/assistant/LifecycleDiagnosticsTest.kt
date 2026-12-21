@@ -1,6 +1,8 @@
 package com.jarvisai.assistant
 
 import com.jarvisai.assistant.services.LifecycleDiagnostics
+import com.jarvisai.assistant.voice.MicOwner
+import com.jarvisai.assistant.voice.VoiceSessionCoordinator
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -38,6 +40,25 @@ class LifecycleDiagnosticsTest {
         assertNull(LifecycleDiagnostics.lastError.value)
         LifecycleDiagnostics.record("Wake", "startForeground rejected", isError = true)
         assertEquals("startForeground rejected", LifecycleDiagnostics.lastError.value?.event)
+    }
+
+    @Test
+    fun microphoneAcquireAndReleaseAreRecorded() {
+        val coordinator = VoiceSessionCoordinator()
+        coordinator.requestListening(MicOwner.CHAT)
+        coordinator.requestListening(MicOwner.VISION) // denied: must not log a second acquire
+        coordinator.cancelSession(MicOwner.CHAT)
+        val events = LifecycleDiagnostics.entries.value.filter { it.component == "VoiceSession" }
+        assertEquals(listOf("acquire CHAT", "release CHAT"), events.map { it.event })
+    }
+
+    @Test
+    fun logIsMemoryOnlyAndResetsLikeAProcessRestart() {
+        LifecycleDiagnostics.record("Process", "process start (in-memory log reset)")
+        LifecycleDiagnostics.record("Wake", "onCreate")
+        LifecycleDiagnostics.clear()
+        assertTrue(LifecycleDiagnostics.entries.value.isEmpty())
+        assertNull(LifecycleDiagnostics.lastError.value)
     }
 
     @Test

@@ -12,6 +12,7 @@ class JarvisApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record("Process", "process start (in-memory log reset)")
         startKoin {
             androidContext(this@JarvisApplication)
             modules(appModule)

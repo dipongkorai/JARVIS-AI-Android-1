@@ -197,6 +197,7 @@ class FloatingOrbService : Service(),
     }
 
     private fun stopService(detail: String) {
+        LifecycleDiagnostics.record("FloatingOrbService", "stopService: $detail")
         detachOrb()
         serviceScope.launch { settingsStore.setFloatingOrbEnabled(false) }
         ServiceStatusBus.updateOrb(ServiceCommand.STOP, detail)
@@ -367,6 +368,7 @@ class FloatingOrbService : Service(),
     private fun detachOrb() {
         pendingTap?.let { handler.removeCallbacks(it) }
         handler.removeCallbacks(longPressRunnable)
+        if (orbView != null) LifecycleDiagnostics.record("FloatingOrbService", "orb view removed")
         orbView?.let { runCatching { windowManager.removeView(it) } }
         orbView = null
         layoutParams = null
