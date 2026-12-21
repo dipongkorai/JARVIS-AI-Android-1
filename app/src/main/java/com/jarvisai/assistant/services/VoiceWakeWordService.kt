@@ -386,6 +386,8 @@ class VoiceWakeWordService : LifecycleService() {
     }
 
     private suspend fun processBackgroundCommand(command: String, ignoreUnknown: Boolean = false) {
+        val clean = command.trim()
+        if (clean.isNotBlank()) FloatingOrbTranscriptStore.setUserText(clean)
         ServiceStatusBus.updateWake(ServiceCommand.START, "Working on a voice request")
         promoteToForeground("Working on your request…", microphonePermitted = true)
         publishWakeOrbState()
