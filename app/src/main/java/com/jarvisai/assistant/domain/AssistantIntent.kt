@@ -151,8 +151,24 @@ object IntentParser {
             // Instagram
             containsAny(lower, "open reels", "instagram reels", "রেলসে যাও", "রেলস খোলো", "রিলস খোলো", "ইনস্টাগ্রাম রেলস", "रील्स") ->
                 AssistantIntent.OpenInstagramReels
-            containsAny(lower, "open instagram", "ইনস্টাগ্রাম খোলো", "इंस्टाग्राम खोलो") ->
+            containsAny(lower, "open instagram", "ইনস্টাগ্রাম খোলো", "ইনস্টাগ্রাম ওপেন করো", "इंस्टाग्राम खोलो") ->
                 AssistantIntent.OpenInstagram
+
+            // Common apps (deterministic, safe)
+            containsAny(lower, "open facebook", "facebook open", "ফেসবুক খোলো", "ফেসবুক ওপেন করো", "ফেসবুক চালু করো") ->
+                AssistantIntent.LaunchAppByName("Facebook")
+            containsAny(lower, "open whatsapp", "whatsapp open", "হোয়াটসঅ্যাপ খোলো", "হোয়াটসঅ্যাপ ওপেন করো", "व्हाट्सएप खोलो") ->
+                AssistantIntent.LaunchAppByName("WhatsApp")
+            containsAny(lower, "open chrome", "chrome open", "ক্রোম খোলো", "ক্রোম ওপেন করো", "open browser", "ব্রাউজার খোলো") ->
+                AssistantIntent.LaunchAppByName("Chrome")
+            containsAny(lower, "open camera", "camera open", "ক্যামেরা খোলো", "ক্যামেরা ওপেন করো", "कैमरा खोलो") ->
+                AssistantIntent.LaunchAppByName("Camera")
+            containsAny(lower, "open settings", "settings open", "সেটিংস খোলো", "সেটিংস ওপেন করো", "सेटिंग्स खोलो") ->
+                AssistantIntent.LaunchAppByName("Settings")
+            containsAny(lower, "open maps", "google maps", "ম্যাপস খোলো", "ম্যাপ খোলো", "गूगल मैप्स खोलो") ->
+                AssistantIntent.LaunchAppByName("Maps")
+            containsAny(lower, "open gmail", "gmail open", "জিমেইল খোলো", "জিমেইল ওপেন করো") ->
+                AssistantIntent.LaunchAppByName("Gmail")
 
             // Accessibility actions (only active when user explicitly enables Accessibility Service)
             containsAny(lower, "take screenshot", "capture screen", "স্ক্রিনশট নাও") ->
@@ -203,9 +219,19 @@ object IntentParser {
                 }.removeSuffix(" স্ক্রিনে").removeSuffix(" इस स्क्रीन पर").trim()
                 if (query.isNotBlank()) AssistantIntent.AccessibilityFindText(query) else AssistantIntent.None
             }
-            lower.startsWith("tap ") || lower.startsWith("press ") -> {
+            lower.startsWith("tap ") || lower.startsWith("press ") || lower.startsWith("click ") -> {
                 val target = raw.substringAfter(" ").trim()
                     .removeSuffix(" button").trim()
+                val t = target.lowercase()
+                val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")
+                if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None
+                else AssistantIntent.AccessibilityTapText(target)
+            }
+            lower.endsWith(" এ ক্লিক করো") || lower.endsWith("-এ ক্লিক করো") || lower.endsWith(" ক্লিক করো") -> {
+                val target = raw.replace(Regex("[- ]?এ?\s*ক্লিক করো\s*$", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("^.*?[- ]এর\s+", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("[- ]এ$", RegexOption.IGNORE_CASE), "")
+                    .trim()
                 val t = target.lowercase()
                 val blocked = listOf("to pay", "pay", "send", "delete", "buy", "purchase")
                 if (target.isBlank() || blocked.any { t == it || t.startsWith("$it ") }) AssistantIntent.None

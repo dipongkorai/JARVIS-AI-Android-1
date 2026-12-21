@@ -211,4 +211,22 @@ class IntentParserTest {
         assertTrue(IntentParser.parse("send sms to Rahim: hello") is AssistantIntent.SendSmsConfirm)
         assertTrue(IntentParser.parse("open YouTube") == AssistantIntent.OpenYouTube)
     }
+
+    @Test
+    fun commonBengaliVoiceCommandsParse() {
+        assertEquals(AssistantIntent.FlashlightOn, IntentParser.parse("ফ্ল্যাশলাইট অন করো"))
+        assertEquals(AssistantIntent.FlashlightOff, IntentParser.parse("টর্চ বন্ধ করো"))
+        assertEquals(AssistantIntent.OpenYouTube, IntentParser.parse("YouTube ওপেন করো"))
+        assertEquals(AssistantIntent.LaunchAppByName("Facebook"), IntentParser.parse("ফেসবুক খোলো"))
+        assertEquals(AssistantIntent.LaunchAppByName("Settings"), IntentParser.parse("Settings ওপেন করো"))
+        assertEquals(AssistantIntent.IncreaseVolume, IntentParser.parse("ভলিউম বাড়াও"))
+        assertEquals(AssistantIntent.DecreaseBrightness, IntentParser.parse("ব্রাইটনেস কমাও"))
+    }
+
+    @Test
+    fun clickCommandParsesTarget() {
+        val intent = IntentParser.parse("Search এ ক্লিক করো")
+        assertTrue(intent is AssistantIntent.AccessibilityTapText)
+        assertEquals("Search", (intent as AssistantIntent.AccessibilityTapText).target)
+    }
 }

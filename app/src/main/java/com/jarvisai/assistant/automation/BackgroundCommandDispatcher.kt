@@ -49,7 +49,12 @@ class BackgroundCommandDispatcher(
         val settings = settingsStore.settingsFlow.first()
         val personalization = personalizationStore.current()
         val intents = IntentParser.parseSequence(text, System.currentTimeMillis())
-        if (intents.isEmpty()) return
+        if (intents.isEmpty()) {
+            if (!ignoreUnknown) {
+                speak("I did not understand that command. Please try a simple command like open YouTube or turn on flashlight.", personalization, settings.language.code)
+            }
+            return
+        }
         if (!DeviceActionPolicy.allowsChain(intents)) {
             speak(
                 "This command chain contains a sensitive action before its last step. I stopped without running it. Give the sensitive action as a separate command.",
