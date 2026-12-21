@@ -142,6 +142,11 @@ class FloatingOrbService : Service(),
                 restartOverlay()
                 return START_STICKY
             }
+            ACTION_TOGGLE_PANEL -> {
+                expanded.value = !expanded.value
+                refreshOrbUi()
+                return START_STICKY
+            }
         }
 
         if (!overlayAllowed()) return START_NOT_STICKY
@@ -395,7 +400,7 @@ class FloatingOrbService : Service(),
         params.width = ((if (expanded.value) 280 else 220) * density).toInt()
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
         runCatching { windowManager.updateViewLayout(view, params) }
-        startOrRefreshForeground(ServiceStatusBus.orb.value.userMessage)
+        promoteToForeground(ServiceStatusBus.orb.value.detail.ifBlank { "Floating orb visible" })
     }
 
     private fun openApp(extra: Pair<String, Boolean>) {
