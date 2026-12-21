@@ -26,7 +26,11 @@ class ToolCallingActionService(
         val toolExecuted: Boolean = false
     )
 
-    suspend fun tryHandle(userText: String, systemPrompt: String): ToolActionResult {
+    suspend fun tryHandle(
+        userText: String,
+        systemPrompt: String,
+        recentHistory: List<Pair<String, String>> = emptyList()
+    ): ToolActionResult {
         val settings = appSettingsStore.settingsFlow.first()
         val provider = settings.activeProvider
         val model = appSettingsStore.providerModelFlow(provider).first()
@@ -43,7 +47,18 @@ class ToolCallingActionService(
 
         val messages = JsonArray().apply {
             add(JsonObject().apply { addProperty("role", "system"); addProperty("content", systemPrompt) })
-            add(JsonObject().apply { addProperty("role", "user"); addProperty("content", userText) })
+            // Bounded conversation context (preserve order). Exclude current user text if already present.
+            val trimmed = recentHistory.takeLast(8)
+            trimmed.forEach { (role, content) ->
+                if (role != "user" && role != "assistant") return@forEach
+                val c = content.trim()
+                if (c.isBlank()) return@forEach
+                add(JsonObject().apply { addProperty("role", role); addProperty("content", c.take(1200)) })
+            }
+            val last = trimmed.lastOrNull()
+            if (!(last?.first == "user" && last.second.trim() == userText.trim())) {
+                add(JsonObject().apply { addProperty("role", "user"); addProperty("content", userText) })
+            }
         }
         val tools = AssistantToolRouter.definitions()
         var rounds = 0

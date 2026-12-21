@@ -690,7 +690,10 @@ class ChatViewModel(
                 val toolSystemPrompt = "You are JARVIS, an Android assistant. Convert the user request into safe tool calls when an Android action is needed. " +
                     "Use only provided tools. Never claim success before tool result. Never perform sensitive actions (calls, SMS, WhatsApp send, payments, delete, buy). " +
                     "If action is unsupported/ambiguous, use answer_user with a short clear Bengali/English explanation."
-                val toolResult = runCatching { toolCallingActionService.tryHandle(text, toolSystemPrompt) }.getOrNull()
+                val historyPairs = runCatching {
+                    chatRepository.getRecentMessages(convId, 10).map { it.role to it.content }
+                }.getOrDefault(emptyList())
+                val toolResult = runCatching { toolCallingActionService.tryHandle(text, toolSystemPrompt, historyPairs) }.getOrNull()
                 if (toolResult != null && toolResult.handled && toolResult.reply.isNotBlank()) {
                     val finalReply = PersonalizationReply.decorate(toolResult.reply, personalization, effectiveLanguageCode)
                     chatRepository.saveMessage(convId, "assistant", finalReply, toolResult.sourceProviderName ?: "Tool Action")
