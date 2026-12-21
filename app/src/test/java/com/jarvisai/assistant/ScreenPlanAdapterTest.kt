@@ -4,6 +4,7 @@ import com.jarvisai.assistant.automation.AssistantIntent
 import com.jarvisai.assistant.automation.ScreenElement
 import com.jarvisai.assistant.automation.ScreenPlanAdapter
 import com.jarvisai.assistant.automation.ScreenSnapshot
+import com.jarvisai.assistant.domain.AssistantIntent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
