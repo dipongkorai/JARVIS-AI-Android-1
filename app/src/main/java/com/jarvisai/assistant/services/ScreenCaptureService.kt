@@ -236,6 +236,7 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        com.jarvisai.assistant.services.LifecycleDiagnostics.record("ScreenCaptureService", "onDestroy")
         releaseCapture()
         workerThread.quitSafely()
         super.onDestroy()

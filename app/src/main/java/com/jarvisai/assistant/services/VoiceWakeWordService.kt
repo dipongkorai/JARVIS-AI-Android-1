@@ -146,6 +146,7 @@ class VoiceWakeWordService : LifecycleService() {
         LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (permission missing)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
         ServiceStatusBus.updateWake(
             ServiceCommand.PERMISSION_MISSING,
             "Microphone permission required",
@@ -167,6 +168,7 @@ class VoiceWakeWordService : LifecycleService() {
         LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (engine unavailable)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
         ServiceStatusBus.updateWake(
             ServiceCommand.ERROR,
             "Speech recognition unavailable",
@@ -186,6 +188,7 @@ class VoiceWakeWordService : LifecycleService() {
         LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (restart)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
         ServiceStatusBus.updateWake(ServiceCommand.RESTART, "Restarting wake-word monitoring")
         startWakeLoop()
     }
@@ -337,6 +340,7 @@ class VoiceWakeWordService : LifecycleService() {
                     waited += 250
                 }
                 recognizer.stopListening(MicOwner.WAKE_WORD)
+                LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
                 releaseWakeLock()
                 if (cycleError) {
                     if (!hasMicrophonePermission()) {
@@ -406,6 +410,7 @@ class VoiceWakeWordService : LifecycleService() {
         loopJob = null
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
         ServiceStatusBus.updateWake(ServiceCommand.PAUSE, "Paused by user")
         recognizer.setWakeWordServiceActive(false)
         OrbStateBus.applyWakePhase(OrbVisualState.IDLE)
@@ -417,6 +422,7 @@ class VoiceWakeWordService : LifecycleService() {
         loopJob = null
         LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (task cancelled)")
         recognizer.stopListening(MicOwner.WAKE_WORD)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
         releaseWakeLock()
         followUpUntilMillis = 0L
         ServiceStatusBus.updateWake(ServiceCommand.START, "Task canceled; listening for wake word")
@@ -430,6 +436,7 @@ class VoiceWakeWordService : LifecycleService() {
         LifecycleDiagnostics.record("VoiceWakeWordService", "stopService: $detail")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
         satisfyForegroundStartContract("Stopping wake-word service")
         ServiceStatusBus.updateWake(ServiceCommand.STOP, detail)
         ServiceStatusBus.updateWakeRuntime(foregroundActive = false, wakeLockHeld = false)
@@ -647,6 +654,7 @@ class VoiceWakeWordService : LifecycleService() {
         LifecycleDiagnostics.record("VoiceWakeWordService", "wake loop cancelled (destroy)")
         releaseWakeLock()
         recognizer.stopListening(MicOwner.WAKE_WORD)
+        LifecycleDiagnostics.record("VoiceWakeWordService", "recognizer stop (wake)")
         _isRunning.value = false
         recognizer.setWakeWordServiceActive(false)
         OrbStateBus.applyWakePhase(OrbVisualState.IDLE)
