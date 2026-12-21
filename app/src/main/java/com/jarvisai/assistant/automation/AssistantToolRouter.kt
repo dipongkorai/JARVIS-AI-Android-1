@@ -33,7 +33,7 @@ object AssistantToolRouter {
             name = "open_android_settings",
             description = "Open an Android settings screen.",
             properties = JsonObject().apply {
-                add("target", JsonObject().apply { addProperty("type", "string"); addProperty("enum", com.google.gson.JsonArray().apply { listOf("main","wifi","bluetooth").forEach { add(it) } }); addProperty("description", "Settings target") })
+                add("target", JsonObject().apply { addProperty("type", "string"); add("enum", com.google.gson.JsonArray().apply { listOf("main","wifi","bluetooth").forEach { add(it) } }); addProperty("description", "Settings target") })
             },
             required = listOf("target")
         ),
@@ -41,7 +41,7 @@ object AssistantToolRouter {
             name = "adjust_volume",
             description = "Adjust media volume.",
             properties = JsonObject().apply {
-                add("action", JsonObject().apply { addProperty("type", "string"); addProperty("enum", com.google.gson.JsonArray().apply { listOf("up","down","mute").forEach { add(it) } }) })
+                add("action", JsonObject().apply { addProperty("type", "string"); add("enum", com.google.gson.JsonArray().apply { listOf("up","down","mute").forEach { add(it) } }) })
             },
             required = listOf("action")
         ),
@@ -49,7 +49,7 @@ object AssistantToolRouter {
             name = "adjust_brightness",
             description = "Adjust screen brightness.",
             properties = JsonObject().apply {
-                add("action", JsonObject().apply { addProperty("type", "string"); addProperty("enum", com.google.gson.JsonArray().apply { listOf("up","down").forEach { add(it) } }) })
+                add("action", JsonObject().apply { addProperty("type", "string"); add("enum", com.google.gson.JsonArray().apply { listOf("up","down").forEach { add(it) } }) })
             },
             required = listOf("action")
         ),
@@ -57,7 +57,7 @@ object AssistantToolRouter {
             name = "screen_action",
             description = "Interact with the currently visible screen via accessibility. Only for explicit user-requested UI actions.",
             properties = JsonObject().apply {
-                add("action", JsonObject().apply { addProperty("type", "string"); addProperty("enum", com.google.gson.JsonArray().apply { listOf("tap_text","read_screen","scroll_down","scroll_up").forEach { add(it) } }) })
+                add("action", JsonObject().apply { addProperty("type", "string"); add("enum", com.google.gson.JsonArray().apply { listOf("tap_text","read_screen","scroll_down","scroll_up").forEach { add(it) } }) })
                 add("target", JsonObject().apply { addProperty("type", "string"); addProperty("description", "Visible text target for tap_text") })
             },
             required = listOf("action")
