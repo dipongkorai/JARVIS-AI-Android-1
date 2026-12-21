@@ -388,6 +388,7 @@ class VoiceWakeWordService : LifecycleService() {
     private suspend fun processBackgroundCommand(command: String, ignoreUnknown: Boolean = false) {
         val clean = command.trim()
         if (clean.isNotBlank()) FloatingOrbTranscriptStore.setUserText(clean)
+        VoiceSessionController.transition(VoiceSessionState.THINKING, detail = "Processing voice command")
         ServiceStatusBus.updateWake(ServiceCommand.START, "Working on a voice request")
         promoteToForeground("Working on your request…", microphonePermitted = true)
         publishWakeOrbState()
@@ -399,6 +400,7 @@ class VoiceWakeWordService : LifecycleService() {
             }
         } finally {
             if (currentCoroutineContext().isActive && loopJob?.isActive == true && hasMicrophonePermission()) {
+                VoiceSessionController.transition(VoiceSessionState.LISTENING, detail = "Listening for follow-up")
                 followUpUntilMillis = System.currentTimeMillis() + WakeWordPolicy.FOLLOW_UP_WINDOW_MS
                 ServiceStatusBus.updateWake(ServiceCommand.START, "Listening for your next instruction")
                 promoteToForeground("Listening for your next instruction…", microphonePermitted = true)
