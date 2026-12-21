@@ -15,7 +15,7 @@ class ScreenPlanAdapterTest {
 
     @Test
     fun validPlanIsReturned() {
-        val plan = listOf(AssistantIntent.AccessibilityTapText("Inbox"))
+        val plan = listOf(AssistantIntent.IncreaseVolume)
         val snapshot = snap(ScreenElement(text = "Inbox", clickable = true))
         val result = ScreenPlanAdapter.build(plan, snapshot)
         assertEquals(plan, result)
