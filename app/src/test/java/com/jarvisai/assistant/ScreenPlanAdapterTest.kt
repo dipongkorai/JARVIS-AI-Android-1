@@ -1,6 +1,5 @@
 package com.jarvisai.assistant
 
-import com.jarvisai.assistant.automation.AssistantIntent
 import com.jarvisai.assistant.automation.ScreenElement
 import com.jarvisai.assistant.automation.ScreenPlanAdapter
 import com.jarvisai.assistant.automation.ScreenSnapshot
